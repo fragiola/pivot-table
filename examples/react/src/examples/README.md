@@ -1,6 +1,6 @@
 # Examples
 
-Each folder is one example of the site's gallery (`fragiola.com/query-builder/examples/<folder>`),
+Each folder is one example of the site's gallery (`fragiola.com/pivot-table/examples/<folder>`),
 rendered alone by this app at `index.html?id=<folder>`.
 
 ```
@@ -8,10 +8,9 @@ src/examples/
   <slug>/index.tsx     the example (default export, "use client")
   <slug>/styles.ts     how it looks: one class string (or state function) per part
   <slug>/*.ts(x)       optional sibling files, shown in the code panel
-  _kit/                shared demo content and app logic (the demo's fields and their labels, its
-                       queries, the announcements in words, the undo history, persistence, the
-                       focus after an add from an empty state); no query builder assembly, no
-                       styles
+  _kit/                shared demo content and app logic (the sales data set, the fields' words,
+                       the number and date formats, the announcements in words, the undo
+                       history, persistence); no pivot table assembly, no styles
 ```
 
 What every framework's examples share, and no reader copies, lives once in `examples/shared`
@@ -25,7 +24,7 @@ examples/shared/
   src/themes/          the five themes (one CSS file each, values only) and their list
   src/embed/messages.ts  the embed's messages to the site (`fragiola:example:*`)
   scripts/             the examples finder, the manifest builder, the loader generator
-  e2e/                 every Playwright spec (smoke with axe, themes, iframe, keyboard,
+  e2e/                 every Playwright spec (smoke with axe, themes, iframe,
                        examples/<slug>.spec.ts), run against each framework's embed
                        (`examplesE2eConfig`)
   tests/               the metadata, themes, contrast and e2e-helper checks
@@ -42,9 +41,9 @@ in sidebar order; the site export contract calls a category a `level`).
 
 | category | what belongs in it |
 |---|---|
-| `basics` | how a query is assembled and what it holds: rules, nested groups, the datatypes, multi-value operators, comparing fields |
-| `interaction` | what a person does and what the query allows: validation, locking and muting, the level limit, the keyboard, drag and drop |
-| `data` | the query as data: the formats it is exported to and parsed from, persistence, undo and redo |
+| `basics` | how a pivot table is assembled and what it shows: values, subtotals and collapse, the row layouts, a heatmap, orders |
+| `interaction` | what a person does with it: the full field list UI, drill-down, the keyboard, right to left, a large data set |
+| `data` | the data and the configuration as the app's: derived fields, a custom aggregator, export, persistence, undo and redo |
 
 ## Adding an example
 
@@ -56,36 +55,38 @@ in sidebar order; the site export contract calls a category a `level`).
    loaders).
 3. The smoke e2e visits it in every theme (with axe) and inside an iframe. Add a spec for its main
    behaviour in `examples/shared/e2e/examples/<slug>.spec.ts`: it reaches the example only through
-   `data-query-builder-part`, `data-node-id`, `data-query-builder-path`, roles, accessible names
-   and test ids, so every framework's embed runs it unchanged.
+   `data-pivot-table-part`, the position and state attributes (`data-row-index`, `data-axis`,
+   `data-collapsed`, …), roles, accessible names, text and test ids, so every framework's embed
+   runs it unchanged.
 4. Once Vue and Angular have their examples apps, write it there too: a framework of
    `COMPLETE_FRAMEWORKS` (`examples/shared/e2e/available.ts`) that lacks it fails its spec.
 
 ## Anatomy of an example
 
-A reader opens `index.tsx` and sees the logic first: what is rendered, how the query builder is
+A reader opens `index.tsx` and sees the logic first: what is rendered, how the pivot table is
 assembled, which API is called. How it looks is one click away, in `styles.ts`. The code panel
 shows the example's files, the shared demo content it imports and nothing else.
 
-- **The example assembles the query builder itself** (`<QueryBuilder.Root>` and its parts in
-  `index.tsx`, its controls with the part hooks): `_kit/` never renders a primitive or calls a
-  part hook (`tests/examples.test.ts`). Each example is whole on its own: a reader copies one
-  folder (and the `_kit/` files it imports), never another example's.
-- **Copyable imports only**: `react`, `@fragiola/query-builder-react` and its subpaths
-  (`/drag-and-drop`, `/format/sql`, …), `lucide-react`, Fragiola UI through `#/components/ui/*` and
-  `#/components/atoms/*`, `#/lib/cn`, `#/hooks/*`, and relative files.
+- **The example assembles the pivot table itself** (`<PivotTable.Root>`, the table, its rows and
+  cells in `index.tsx`, its controls with the part hooks): `_kit/` never renders a primitive or
+  calls a part hook (`tests/examples.test.ts`). Each example is whole on its own: a reader copies
+  one folder (and the `_kit/` files it imports), never another example's.
+- **Copyable imports only**: `react`, `@fragiola/pivot-table-react` and its subpaths
+  (`/drag-and-drop`, `/virtualization`, `/derive`, `/export`, `/aggregators/stats`),
+  `lucide-react`, Fragiola UI through `#/components/ui/*` and `#/components/atoms/*`, `#/lib/cn`,
+  `#/hooks/*`, and relative files.
 - **Classes live in `styles.ts`**: no class string and no `cn()` in a `.tsx`. A part whose look
-  follows its state reads its `data-*` (`data-not:`, `data-disabled:`, `data-dragging:`), or takes
-  a function of its state (`className={styles.rule}`).
+  follows its state reads its `data-*` (`data-total:`, `data-subtotal:`, `data-dragging:`,
+  `data-drop-target:`), or takes a function of its state (`className={styles.header}`,
+  `style={styles.headerStyle}` for the compact tree's indentation).
 - **Theme-agnostic**: colours are Fragiola UI's palette roles (`bg-palette-base`,
-  `text-palette-accent/85`), and sizes and shapes are the theme's `--qb-*` tokens (`gap-(--qb-gap)`,
-  `ps-(--qb-indent)`, the branch lines' `--qb-branch-*`). Never a fixed colour.
-- **A rule's element carries `palette-raised`**: Fragiola UI paints any `[data-invalid]` subtree in
-  the danger palette, and the core marks an invalid rule `data-invalid` (D9). The palette class on
-  the rule keeps its controls readable; the example shows the invalid state its own way.
-- **The children function is stable**: declared outside the component (or `useCallback`), so an
-  edit calls no child again (D5); so is the `item` props object of `QueryBuilder.Rules`.
-- **Text is the app's**: field labels come from the app's field config (`_kit/fields.ts`), operator
-  and combinator words from its own tables, announcements from `_kit/announce.ts`.
-- **Names are the app's**: every group's `aria-label`, every control's (`Field`, `Operator`,
-  `Value`), every icon button's.
+  `text-palette-accent/85`) and the theme's per-palette colours (`--pt-line`, `--pt-header-bg`,
+  `--pt-total-bg`, `--pt-heat`), and sizes and shapes are the theme's `--pt-*` tokens (the cells'
+  `--pt-cell-px` / `--pt-cell-py`, the grid lines' `--pt-grid-style`, the tree's `--pt-indent`).
+  Never a fixed colour.
+- **The children functions are stable**: declared outside the component, so a change calls them
+  again only for the rows and cells it changed (`PivotTable.Rows`, `Row`, `Cell` and
+  `HeaderCell`).
+- **Text and formats are the app's**: field, key and aggregator words come from `_kit/fields.ts`,
+  numbers and dates from `_kit/format.ts` (`Intl`), announcements from `_kit/announce.ts`.
+- **Names are the app's**: the table's `aria-label`, every toggle's, every control's.
