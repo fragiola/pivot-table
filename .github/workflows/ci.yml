@@ -1,0 +1,278 @@
+# CI: the Fragiola project jobs. From Query Builder (fragiola/pivot-table,
+# .github/workflows/ci.yml), itself from Calendar's, Tree's and Dockable's, same author and licence;
+# the rules of the guidelines (repository.md#ci). It runs on every pull request and on a manual run;
+# a push to main runs no tests (main is what its pull request tested), only the www trigger: every
+# other job is `if: github.event_name != 'push'` (Changesets: pull requests only), or needs one that
+# is.
+#
+#   Checks            Biome and the source layout (`pnpm check`), TypeScript, the unit tests (the
+#                     work-count tests included), the build (with the .d.ts check and the bundle
+#                     guard), then the size report (`pnpm size`) and the benches (`pnpm bench`),
+#                     both reports in the job summary, never gates: no size or time fails the job.
+#   Package           `pnpm check:package`: builds and packs every package with pnpm, lints the
+#                     tarballs (dist-only exports, publint, attw), and fails on a package that is
+#                     neither the core nor a listed adapter. Each adapter (from the React, Vue and
+#                     Angular Epics) adds its exact core pin check and its smoke app.
+#   Changesets        on a pull request, `pnpm changeset status` fails when the PR changes what a
+#                     package ships (`changedFilePatterns` in .changeset/config.json) without
+#                     adding a changeset. Skipped for the Version Packages PR (changeset-release/*),
+#                     which consumes them.
+#   Changes           the E2E suites the pull request can affect (scripts/e2e-suites.ts, a `git
+#                     diff --no-renames` against the base): none for docs only (site/docs, *.md,
+#                     AGENTS.md); packages/react or examples/react: the playground and examples
+#                     react; packages/vue or examples/vue: examples vue; packages/angular or
+#                     examples/angular: examples angular; anything else (the core,
+#                     examples/shared, the playground, the lockfile, root configs, .github,
+#                     scripts, site) and a manual run: every suite. A renamed file counts under
+#                     both its paths.
+#   E2E               the playground's suite and each examples app's (a matrix), in Playwright's
+#                     image (no browser install), when Changes selects them. None exists until the
+#                     React Epic: both jobs are skipped.
+#   Site export       fragiola.com builds /pivot-table from `pnpm site:export` (contract v1.8,
+#                     fragiola/www CONTRACT.md), validated the way www's deploy runs it. The export
+#                     comes with the React Epic's embed app: until `site/export.ts` exists the step
+#                     is skipped.
+#   Trigger www build on a push to main only, asks fragiola/www to rebuild fragiola.com (a
+#                     repository_dispatch of type "project-updated"). It needs the
+#                     WWW_DISPATCH_TOKEN secret: a fine-grained token with Contents: read & write
+#                     on fragiola/www. Without the secret the step is skipped, not failed.
+
+name: CI
+
+on:
+  pull_request:
+  # only for the Trigger www build job: every other job skips a push
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Reads the pnpm version from `packageManager` in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm check
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - run: pnpm build
+
+      # a report: every entry's min + gzip size, in the summary; no size fails it
+      - run: pnpm size
+
+      # a report: each bench's median, in the summary; no time fails it
+      - name: pnpm bench
+        run: |
+          {
+            echo "### Benches"
+            echo ""
+            echo "| hot path | median | samples |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          pnpm bench
+
+  package:
+    name: Package
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # builds the packages first, then packs and lints the tarballs
+      - run: pnpm check:package
+
+  changesets:
+    name: Changesets
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'changeset-release/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # `--since` diffs from the merge base with the base branch: the full history is needed
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # the root's tools only (@changesets/cli): the check reads the packages' manifests and git
+      - run: pnpm install --frozen-lockfile --filter "{.}"
+
+      - name: A changeset for every package change
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm changeset status --since="origin/$BASE_REF"
+
+  # The E2E suites the pull request can affect (scripts/e2e-suites.ts): the E2E jobs run only what
+  # it selects. It also lists the frameworks with an examples app (every examples/<framework> with
+  # a playwright.config.ts).
+  changes:
+    name: Changes
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      playground: ${{ steps.suites.outputs.playground }}
+      examples: ${{ steps.suites.outputs.examples }}
+    steps:
+      # a pull request checks out its merge commit: its first parent is the base it merges into
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - id: suites
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            node scripts/e2e-suites.ts --diff HEAD^1
+          else
+            node scripts/e2e-suites.ts --all
+          fi
+
+  # The E2E jobs run in Playwright's image, whose browsers and system libraries match
+  # @playwright/test's version (site/tests/ci-workflow.test.ts ties the tag to it): the
+  # browsers are never installed. The user 1001 is the image's, so the checkout and pnpm's store are
+  # writable.
+  e2e-playground:
+    name: E2E (playground)
+    needs: changes
+    if: needs.changes.outputs.playground == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run Playwright
+        run: pnpm --filter playground run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-playground
+          path: apps/playground/playwright-report/
+          retention-days: 14
+
+  e2e-examples:
+    name: E2E (examples ${{ matrix.framework }})
+    needs: changes
+    if: needs.changes.outputs.examples != '[]' && needs.changes.outputs.examples != ''
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ${{ fromJson(needs.changes.outputs.examples) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The examples suite builds the embed against the packages' dist.
+      - name: Build the packages
+        run: pnpm --filter "./packages/*" build
+
+      - name: Run Playwright
+        run: pnpm --filter examples-${{ matrix.framework }} run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-examples-${{ matrix.framework }}
+          path: examples/${{ matrix.framework }}/playwright-report/
+          retention-days: 14
+
+  site-export:
+    name: Site export
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # builds the packages and the embed, writes the export, validates it against the contract;
+      # skipped until the React Epic brings the export and its embed app
+      - if: hashFiles('site/export.ts') != ''
+        run: pnpm site:export --base /pivot-table --out "$RUNNER_TEMP/site-export"
+
+  trigger-www-build:
+    name: Trigger www build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      WWW_DISPATCH_TOKEN: ${{ secrets.WWW_DISPATCH_TOKEN }}
+    steps:
+      - name: Dispatch project-updated to fragiola/www
+        if: env.WWW_DISPATCH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ env.WWW_DISPATCH_TOKEN }}
+        run: |
+          gh api repos/fragiola/www/dispatches \
+            -f event_type=project-updated \
+            -f "client_payload[slug]=pivot-table" \
+            -f "client_payload[sha]=$GITHUB_SHA"
