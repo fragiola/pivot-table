@@ -16,6 +16,8 @@ your own decorations stay **yours**.
 Put `dir="rtl"` on the root, or on any ancestor (`<html dir="rtl" lang="ar">` for a whole
 interface):
 
+<Framework name="react">
+
 ```tsx title="rtl-pivot.tsx"
 import { type FieldConfig, PivotTable, type PivotTableDocumentJson } from "@fragiola/pivot-table-react";
 
@@ -36,6 +38,35 @@ export function RtlPivot({ records, fields }: { records: readonly object[]; fiel
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="rtl-pivot.vue"
+<script setup lang="ts">
+import { type FieldConfig, PivotTable, type PivotTableDocumentJson } from "@fragiola/pivot-table-vue";
+
+defineProps<{ records: readonly object[]; fields: readonly FieldConfig[] }>();
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "category"],
+    cols: ["year"],
+    values: [{ id: "units", aggregator: "sum", fields: ["units"] }],
+};
+</script>
+
+<template>
+    <PivotTable.Root :default-config="CONFIG" :records="records" :fields="fields" dir="rtl" lang="ar">
+        <PivotTable.Table aria-label="الوحدات حسب المنطقة والسنة">
+            <!-- PivotTable.Head and PivotTable.Body, as in any table -->
+        </PivotTable.Table>
+    </PivotTable.Root>
+</template>
+```
+
+</Framework>
 
 The direction is read from the root's computed `direction`, or the closest `dir` above it, each
 time a key is pressed: never cached, so an app that switches language at run time switches the

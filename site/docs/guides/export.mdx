@@ -14,8 +14,8 @@ goes (a download, the clipboard, a request) stay **yours**.
 ## From the table to text
 
 ```ts title="export.ts"
-import type { PivotTableModel } from "@fragiola/pivot-table-react";
-import { toCsv, toJson, toTsv } from "@fragiola/pivot-table-react/export";
+import type { PivotTableModel } from "@fragiola/pivot-table";
+import { toCsv, toJson, toTsv } from "@fragiola/pivot-table/export";
 
 export function exportTable(model: PivotTableModel) {
     const table = model.get("table");
@@ -49,8 +49,8 @@ what is being written, a `header-cell` (with its `axis` and `header`) or a `cell
 `row` and `col` lines), with its place in the grid.
 
 ```ts title="export-format.ts"
-import type { PivotTableModel } from "@fragiola/pivot-table-react";
-import { type ExportItem, textOf, toCsv } from "@fragiola/pivot-table-react/export";
+import type { PivotTableModel } from "@fragiola/pivot-table";
+import { type ExportItem, textOf, toCsv } from "@fragiola/pivot-table/export";
 
 /** The value labels of the app, and the numbers rounded to cents. */
 function formatFor(model: PivotTableModel) {
@@ -107,11 +107,23 @@ export function download(text: string, name: string, type: string) {
 }
 ```
 
+<Framework name="react">
+
 ```tsx
 <button type="button" onClick={() => download(csvOf(model), "revenue.csv", "text/csv")}>
     Download CSV
 </button>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<button type="button" @click="download(csvOf(model), 'revenue.csv', 'text/csv')">Download CSV</button>
+```
+
+</Framework>
 
 The clipboard takes TSV, which pastes into a spreadsheet as cells. `navigator.clipboard` can
 refuse (no permission, an insecure page), so say what happened in a status of yours:
@@ -123,6 +135,22 @@ navigator.clipboard.writeText(toTsv(model.get("table"), { guardFormulas: true })
 );
 ```
 
+<Framework name="react">
+
 To keep a preview current, write the text again after every commit, for instance with
 `useSyncExternalStore(model.subscribe, () => csvOf(model))`: a string compares by value, so the
 preview renders again only when the text changed.
+
+</Framework>
+
+<Framework name="vue">
+
+To keep a preview current, write the text again after every commit into a `shallowRef`:
+a string compares by value, so the preview renders again only when the text changed.
+
+```ts
+const csv = shallowRef(csvOf(model));
+onScopeDispose(model.subscribe(() => (csv.value = csvOf(model))));
+```
+
+</Framework>

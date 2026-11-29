@@ -44,6 +44,8 @@ and, with `dragAndDrop()`, `data-dragging` while a field is being dragged.
 
 An uncontrolled root: it makes its model from the configuration, the records and the fields.
 
+<Framework name="react">
+
 ```tsx title="sales-table.tsx"
 import {
     type Announcement,
@@ -96,7 +98,69 @@ export function SalesTable() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sales-table.vue"
+<script setup lang="ts">
+import {
+    type Announcement,
+    type FieldConfig,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-vue";
+import { ref } from "vue";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "region", datatype: "string" },
+    { name: "year", datatype: "number" },
+    { name: "revenue", datatype: "number" },
+];
+
+const RECORDS = [
+    { region: "East", year: 2024, revenue: 1200 },
+    { region: "East", year: 2025, revenue: 900 },
+    { region: "West", year: 2024, revenue: 640 },
+];
+
+const message = ref("");
+
+function announce(announcement: Announcement) {
+    if (announcement.kind === "group.toggle") {
+        message.value = announcement.collapsed ? "Collapsed" : "Expanded";
+    }
+}
+</script>
+
+<template>
+    <!-- the layout is in data-*: `.pivot[data-row-layout="tabular"]` -->
+    <PivotTable.Root :default-config="CONFIG" :records="RECORDS" :fields="FIELDS" class="pivot"
+        @announce="announce">
+        <PivotTable.Table aria-label="Revenue by region and year">
+            <!-- PivotTable.Head and PivotTable.Body -->
+        </PivotTable.Table>
+        <p role="status">{{ message }}</p>
+    </PivotTable.Root>
+</template>
+```
+
+In Vue, `onAnnounce` is the `announce` event and the props are kebab-case attributes
+(`:default-config`); a model of yours is made once in `<script setup>`, never inside `ref()` or
+`reactive()` ([Vue primitives](/docs/api/vue)).
+
+</Framework>
+
 A controlled root: the app holds the configuration and hears every change the table makes to it.
+
+<Framework name="react">
 
 ```tsx title="controlled-table.tsx"
 import {
@@ -128,6 +192,44 @@ export function ControlledTable({ records }: { records: readonly object[] }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="controlled-table.vue"
+<script setup lang="ts">
+import {
+    PivotTable,
+    type PivotTableDocument,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-vue";
+import { shallowRef } from "vue";
+
+defineProps<{ records: readonly object[] }>();
+
+// a shallow ref: the document is frozen data, it never enters Vue's reactivity
+const config = shallowRef<PivotTableDocumentJson | PivotTableDocument>({
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+});
+</script>
+
+<template>
+    <PivotTable.Root v-model:config="config" :records="records">
+        <button type="button" @click="config = { ...config, rowLayout: 'tabular' }">Tabular layout</button>
+        <PivotTable.Table aria-label="Revenue"><!-- … --></PivotTable.Table>
+    </PivotTable.Root>
+</template>
+```
+
+`v-model:config` is React's `config` with `onConfigChange` (`:config` with `@update:config` to
+hear each change yourself); a one-way `:config` puts a change the app did not take back after Vue's
+next flush.
+
+</Framework>
 
 <Example id="controlled-and-persistence" />
 
@@ -182,6 +284,8 @@ Handlers you pass are composed with the part's, the part's first. A `render` fun
 `RenderedProps` (the element's attributes, the part's `data-*` and a callback `ref`): spread them
 on the element it returns, which may be any element.
 
+<Framework name="react">
+
 ```tsx title="area-fieldset.tsx"
 import { PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
 
@@ -197,6 +301,28 @@ export function RowsArea() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Area area="rows" aria-label="Rows">
+    <template #render="{ props, children }">
+        <fieldset v-bind="props"><component :is="children" /></fieldset>
+    </template>
+    <template #default="{ item }">
+        <PivotTable.Field :field="item">{{ item }}</PivotTable.Field>
+    </template>
+</PivotTable.Area>
+```
+
+In Vue, `render` is `as` (a tag or a component: `as="fieldset"` here) or the `#render` scoped
+slot, `className` and `style` are plain `class` and `style` with no function form (the state is in
+`data-*`, and in the slot's `state`), and a template ref on a part is its component, its element
+`$el` ([Vue primitives](/docs/api/vue)).
+
+</Framework>
 
 The parts render no text and no accessible name of their own: the table's `aria-label`, a field's
 label and a toggle's name are yours. Their state is in `data-*` attributes, present (empty) or

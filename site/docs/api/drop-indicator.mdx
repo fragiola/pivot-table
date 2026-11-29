@@ -35,6 +35,8 @@ Put the indicator after the area's items and place it from its `index`: here a l
 absolutely, in the gap before the field at that index (or after the last one). It reads the layout
 only when the index changes, never on a pointer move.
 
+<Framework name="react">
+
 ```tsx title="drop-area.tsx"
 import { type AreaName, PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
 import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
@@ -92,6 +94,67 @@ export function DropArea({ area, label }: { area: AreaName; label: string }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="drop-area.vue"
+<script setup lang="ts">
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
+import DropLine from "./drop-line.vue";
+
+defineProps<{ area: AreaName; label: string }>();
+</script>
+
+<template>
+    <PivotTable.Area :area="area" :aria-label="label" class="area">
+        <template #render="{ props, children }">
+            <div v-bind="props">
+                <component :is="children" />
+                <DropLine />
+            </div>
+        </template>
+        <template #default="{ item }">
+            <PivotTable.Field :field="item" class="field">{{ item }}</PivotTable.Field>
+        </template>
+    </PivotTable.Area>
+</template>
+```
+
+```vue title="drop-line.vue"
+<script setup lang="ts">
+import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
+
+const ITEM = ':scope > [data-pivot-table-part="field"]';
+
+/** Places `line` in the gap before item `index` of its area, or after the last item. */
+function placeLine(line: HTMLElement | null, index: number) {
+    const area = line?.parentElement;
+    if (!line || !area) return;
+    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
+    const before = items[index];
+    const last = items.at(-1);
+    const x = before
+        ? before.offsetLeft - 4
+        : last
+          ? last.offsetLeft + last.offsetWidth + 4
+          : 4;
+    line.style.left = `${x}px`;
+}
+</script>
+
+<template>
+    <DropIndicator class="drop-line">
+        <!-- a function ref: Vue calls it on each patch, so the line follows the index -->
+        <template #render="{ props: line, state }">
+            <div v-bind="line" :ref="(element) => placeLine(element as HTMLElement | null, state.index)" />
+        </template>
+    </DropIndicator>
+</template>
+```
+
+</Framework>
 
 ```css title="drop-area.css"
 .area {

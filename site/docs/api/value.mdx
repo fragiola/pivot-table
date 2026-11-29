@@ -22,6 +22,8 @@ It renders a `div` with `data-pivot-table-part="value"`, `data-area="values"` an
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="value-item.tsx"
 import { PivotTable, useValueControls } from "@fragiola/pivot-table-react";
 
@@ -59,6 +61,52 @@ function AggregatorSelect({ valueId }: { valueId: string }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="value-item.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import AggregatorSelect from "./aggregator-select.vue";
+
+defineProps<{ valueId: string }>();
+</script>
+
+<template>
+    <PivotTable.Value :value-id="valueId">
+        <!-- a class from the state: the render slot's `state` -->
+        <template #render="{ props, state, children }">
+            <div v-bind="props" :class="`value value-${state.kind ?? 'none'}`"><component :is="children" /></div>
+        </template>
+        <template #default>
+            <AggregatorSelect :value-id="valueId" />
+        </template>
+    </PivotTable.Value>
+</template>
+```
+
+```vue title="aggregator-select.vue"
+<script setup lang="ts">
+import { useValueControls } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ valueId: string }>();
+const { state, setAggregator, remove } = useValueControls(() => props.valueId);
+</script>
+
+<template>
+    <template v-if="state.value">
+        <select aria-label="Aggregator" :value="state.value.aggregator"
+            @change="setAggregator(($event.target as HTMLSelectElement).value)">
+            <option v-for="each in state.aggregators" :key="each.id" :value="each.id">{{ each.id }}</option>
+        </select>
+        <button type="button" aria-label="Remove value" @click="remove">×</button>
+    </template>
+</template>
+```
+
+</Framework>
 
 <Example id="multiple-values" />
 

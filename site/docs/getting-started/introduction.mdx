@@ -4,11 +4,12 @@ description: What the headless pivot table package gives you (grouping, totals, 
 ---
 
 Fragiola Pivot Table is a **headless**, accessible pivot table for React 19
-(`@fragiola/pivot-table-react`): the sales report of a dashboard, the summary under a data grid,
-the cross-tab of an analytics tool. It groups a flat record set into a row tree and a column tree,
-with a subtotal at every level and grand totals, and fills each cell with one or more aggregated
-values. It ships that behaviour as composable primitives and part hooks over a framework-free core
-(`@fragiola/pivot-table`), which the React package re-exports, so an app installs one package.
+(`@fragiola/pivot-table-react`) and Vue 3.5 (`@fragiola/pivot-table-vue`): the sales report of a
+dashboard, the summary under a data grid, the cross-tab of an analytics tool. It groups a flat
+record set into a row tree and a column tree, with a subtotal at every level and grand totals, and
+fills each cell with one or more aggregated values. It ships that behaviour as composable primitives and part hooks (composables in Vue) over
+a framework-free core (`@fragiola/pivot-table`), which each framework's package re-exports, so an
+app installs one package.
 
 ## What it gives you
 
@@ -63,6 +64,8 @@ read in Node, in a test or on a server.
 kept across a collapse or a move, the announcements, and the features you install
 (`dragAndDrop()`, `virtualization()`). The primitives read both through per-cell subscriptions.
 
+<Framework name="react">
+
 ```tsx
 import {
     createPivotTableModel,
@@ -98,15 +101,55 @@ export function Report() {
 }
 ```
 
-`PivotTable.Root` can also make the model itself from `defaultConfig` (or a controlled `config`),
-`records` and `fields`, as [Your first pivot table](/docs/getting-started/first-pivot-table) does.
+</Framework>
+
+<Framework name="vue">
+
+```vue title="report.vue"
+<script setup lang="ts">
+import {
+    createPivotTableModel,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-vue";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+const SALES = [
+    { region: "North", year: 2024, revenue: 1200 },
+    { region: "South", year: 2024, revenue: 800 },
+    { region: "North", year: 2025, revenue: 1500 },
+];
+
+// once, in setup: the model's state is frozen data that stays out of Vue's reactivity
+const model = createPivotTableModel(CONFIG, { records: SALES });
+</script>
+
+<template>
+    <PivotTable.Root :model="model">
+        <PivotTable.Table aria-label="Revenue by region and year">
+            <!-- … -->
+        </PivotTable.Table>
+    </PivotTable.Root>
+</template>
+```
+
+</Framework>
+
+`PivotTable.Root` can also make the model itself from `defaultConfig` (or a controlled `config`;
+`default-config` and `v-model:config` in Vue), `records` and `fields`, as [Your first pivot table](/docs/getting-started/first-pivot-table) does.
 
 ## Where to go next
 
 <Cards>
-<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19, and an entry for each feature and pure helper." />
+<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19 or Vue 3.5, and an entry for each feature and pure helper." />
 <Card title="Your first pivot table" href="/docs/getting-started/first-pivot-table" description="A configuration, your records, the table's rows and cells, and a collapse toggle." />
-<Card title="Composition" href="/docs/concepts/composition" description="You render each row and each cell from a children function: the parts tree, and your own elements." />
+<Card title="Composition" href="/docs/concepts/composition" description="You render each row and each cell from a children function (a scoped slot in Vue): the parts tree, and your own elements." />
 <Card title="The primitive contract" href="/docs/concepts/primitive-contract" description="render, ref, className and style functions, composed handlers and every part attribute." />
 </Cards>
 

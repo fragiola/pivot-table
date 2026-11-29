@@ -42,6 +42,8 @@ with it; to show a value that changes, read it through a part or control hook.
 | `model` | `PivotTableModel<T, F>` | the [model](/docs/api/model): `run`, `can`, `check`, `get`, `is`, … |
 | `engine` | `PivotTableEngine<F>` | the [engine](/docs/api/engine): `run("focus", …)`, the features' keys |
 
+<Framework name="react">
+
 ```tsx title="expand-all.tsx"
 import { usePivotTable } from "@fragiola/pivot-table-react";
 
@@ -54,6 +56,28 @@ export function ExpandAll() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="expand-all.vue"
+<script setup lang="ts">
+import { usePivotTable } from "@fragiola/pivot-table-vue";
+
+const { model } = usePivotTable();
+</script>
+
+<template>
+    <button type="button" @click="model.run('groups.expand-all', { axis: 'rows' })">Expand every row</button>
+</template>
+```
+
+In Vue each hook is a composable of the same name, called in `setup`: `state` and `props` are
+computed refs, and an entity argument is a value, a ref or a getter
+(`useField(() => props.field)`) ([Vue primitives](/docs/api/vue#composables)).
+
+</Framework>
 
 ## `useField`
 
@@ -83,6 +107,8 @@ element when a drop moves it to another area: spread it with the rest.
 | `filtered` | `boolean` | a filter applies to it |
 | `dragging` | `boolean` | it is being dragged (with `dragAndDrop()`) |
 
+<Framework name="react">
+
 ```tsx title="field-chip.tsx"
 import { useField } from "@fragiola/pivot-table-react";
 
@@ -95,6 +121,26 @@ export function FieldChip({ field }: { field: string }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="field-chip.vue"
+<script setup lang="ts">
+import { useField } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ field: string }>();
+// `chip` carries the template ref that keeps the focus: bind it with the rest
+const { state, props: chip } = useField(() => props.field);
+</script>
+
+<template>
+    <li v-bind="chip" :class="state.dragging ? 'chip chip-dragging' : 'chip'">{{ field }}</li>
+</template>
+```
+
+</Framework>
 
 ## `useValue`
 
@@ -191,6 +237,8 @@ identity while it holds the same data (a cell a collapse only moved).
 
 A drill-down cell: your own `td`, with a click and a key of yours, opening the records behind it.
 
+<Framework name="react">
+
 ```tsx title="drill-cell.tsx"
 import {
     type CellState,
@@ -231,6 +279,44 @@ export function DrillCell({
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="drill-cell.vue"
+<script setup lang="ts">
+import {
+    type CellState,
+    useCell,
+    usePivotTable,
+    type ValueGridCell,
+} from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ cell: ValueGridCell }>();
+const emit = defineEmits<{ drill: [records: readonly object[], state: CellState] }>();
+const { state, props: cellProps } = useCell(() => props.cell);
+const { model } = usePivotTable();
+
+function drill() {
+    if (state.value.count === 0) return;
+    const records = model.get("cell-records-by", {
+        rowKey: state.value.rowKey,
+        colKey: state.value.colKey,
+    });
+    emit("drill", records, state.value);
+}
+</script>
+
+<template>
+    <td v-bind="cellProps" :aria-haspopup="state.count > 0 ? 'dialog' : undefined" @click="drill"
+        @keydown.enter="drill">
+        {{ typeof state.value === "number" ? state.value.toFixed(0) : "" }}
+    </td>
+</template>
+```
+
+</Framework>
+
 <Example id="drill-down" />
 
 ## `useGroupToggle`
@@ -259,6 +345,8 @@ name and icon are yours. Its props are the toggle part's: `data-pivot-table-part
 | --- | --- | --- |
 | `collapsed` | `boolean` | the group is collapsed |
 
+<Framework name="react">
+
 ```tsx title="group-toggle.tsx"
 import { type HeaderCellState, useGroupToggle } from "@fragiola/pivot-table-react";
 
@@ -275,6 +363,27 @@ export function GroupToggle({ state, label }: { state: HeaderCellState; label: s
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="group-toggle.vue"
+<script setup lang="ts">
+import { type HeaderCellState, useGroupToggle } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ state: HeaderCellState; label: string }>();
+const { state, props: toggle } = useGroupToggle(() => props.state);
+</script>
+
+<template>
+    <button type="button" v-bind="toggle" :aria-label="`${state.collapsed ? 'Expand' : 'Collapse'} ${label}`">
+        {{ state.collapsed ? "+" : "−" }}
+    </button>
+</template>
+```
+
+</Framework>
 
 ## `useFieldFilter`
 
@@ -305,6 +414,8 @@ the filter. It renders again only when its field's values or filter change
 | `values` | `readonly FieldValue[]` | the field's distinct values in its order (the search's, when there is one): `{ value, count, included }` |
 | `filtered` | `boolean` | a filter applies to the field |
 | `search` | `string` | the search typed |
+
+<Framework name="react">
 
 ```tsx title="filter-menu.tsx"
 import { useFieldFilter } from "@fragiola/pivot-table-react";
@@ -339,6 +450,38 @@ export function FilterMenu({ field }: { field: string }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="filter-menu.vue"
+<script setup lang="ts">
+import { useFieldFilter } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ field: string }>();
+const { state, toggle, only, clear, setSearch } = useFieldFilter(() => props.field);
+</script>
+
+<template>
+    <fieldset :aria-label="`Filter ${field}`">
+        <input :aria-label="`Search ${field}`" :value="state.search"
+            @input="setSearch(($event.target as HTMLInputElement).value)" />
+        <ul>
+            <li v-for="{ value, count, included } in state.values" :key="String(value)">
+                <label>
+                    <input type="checkbox" :checked="included" @change="toggle(value)" />
+                    {{ value === null ? "(none)" : String(value) }} ({{ count }})
+                </label>
+                <button type="button" @click="only(value)">Only</button>
+            </li>
+        </ul>
+        <button type="button" :disabled="!state.filtered" @click="clear">Show every value</button>
+    </fieldset>
+</template>
+```
+
+</Framework>
+
 ## `useValueControls`
 
 ```ts
@@ -367,6 +510,8 @@ read, and the value commands.
 | `aggregator` | `AggregatorInfo \| undefined` | its aggregator: `{ id, inputs, kind }` (`inputs`: how many field pickers to show) |
 | `aggregators` | `readonly AggregatorInfo[]` | every aggregator the model knows (the picker's options) |
 | `fields` | `readonly FieldInfo<T>[]` | the fields a value may read (the field pickers' options) |
+
+<Framework name="react">
 
 ```tsx title="value-fields.tsx"
 import { useValueControls } from "@fragiola/pivot-table-react";
@@ -397,6 +542,37 @@ export function ValueFields({ valueId }: { valueId: string }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="value-fields.vue"
+<script setup lang="ts">
+import { useValueControls } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ valueId: string }>();
+const { state, setFields } = useValueControls(() => props.valueId);
+
+function setField(input: number, name: string) {
+    const fields = [...(state.value.value?.fields ?? [])];
+    fields[input] = name;
+    setFields(fields);
+}
+</script>
+
+<template>
+    <template v-if="state.value">
+        <select v-for="input in state.aggregator?.inputs ?? 0" :key="input" :aria-label="`Field ${input}`"
+            :value="state.value.fields[input - 1] ?? ''"
+            @change="setField(input - 1, ($event.target as HTMLSelectElement).value)">
+            <option v-for="field in state.fields" :key="field.name" :value="field.name">{{ field.name }}</option>
+        </select>
+    </template>
+</template>
+```
+
+</Framework>
+
 ## `useOrderControl`
 
 ```ts
@@ -423,6 +599,8 @@ direction while it is active, else ascending.
 | `active` | `boolean` | the axis is ordered this control's way (by key, or by its value) |
 | `direction` | `Direction \| undefined` | `asc` or `desc` while active, else undefined |
 
+<Framework name="react">
+
 ```tsx title="sort-by-value.tsx"
 import { useOrderControl } from "@fragiola/pivot-table-react";
 
@@ -437,6 +615,35 @@ export function SortRowsByValue({ valueId }: { valueId: string }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sort-by-value.vue"
+<script setup lang="ts">
+import { useOrderControl } from "@fragiola/pivot-table-vue";
+import { computed } from "vue";
+
+const props = defineProps<{ valueId: string }>();
+const { state, toggle } = useOrderControl("rows", () => ({ valueId: props.valueId }));
+const label = computed(() =>
+    state.value.direction === "desc"
+        ? "Sorted, largest first"
+        : state.value.active
+          ? "Sorted, smallest first"
+          : "Sort",
+);
+</script>
+
+<template>
+    <button type="button" :aria-label="label" :aria-pressed="state.active" @click="toggle">
+        {{ state.direction === "desc" ? "↓" : "↑" }}
+    </button>
+</template>
+```
+
+</Framework>
 
 <Example id="sorting-and-orders" />
 
@@ -472,6 +679,8 @@ re-renders when the root mounts or unmounts, so `current` can be read in render.
 | --- | --- | --- |
 | `model` | `PivotTableModel<T, F>` | the root's model |
 | `engine` | `PivotTableEngine<F>` | the root's engine |
+
+<Framework name="react">
 
 ```tsx title="toolbar.tsx"
 import {
@@ -516,6 +725,56 @@ export function Report({ records }: { records: readonly object[] }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="report.vue"
+<script setup lang="ts">
+import {
+    PivotTable,
+    type PivotTableDocumentJson,
+    usePivotTableRef,
+} from "@fragiola/pivot-table-vue";
+import { toTsv } from "@fragiola/pivot-table-vue/export";
+
+defineProps<{ records: readonly object[] }>();
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+// `table.current` is reactive: the toolbar renders again when the root mounts or unmounts
+const table = usePivotTableRef();
+
+function copy() {
+    const model = table.current?.model;
+    if (model) void navigator.clipboard.writeText(toTsv(model.get("table")));
+}
+</script>
+
+<template>
+    <div role="toolbar" aria-label="Report">
+        <button type="button" :disabled="!table.current"
+            @click="table.current?.model.run('groups.collapse-all', { axis: 'rows' })">
+            Collapse
+        </button>
+        <button type="button" :disabled="!table.current" @click="copy">Copy</button>
+    </div>
+    <PivotTable.Root :pivot-table-ref="table" :default-config="CONFIG" :records="records">
+        <PivotTable.Table aria-label="Revenue"><!-- … --></PivotTable.Table>
+    </PivotTable.Root>
+</template>
+```
+
+In Vue, `usePivotTableRef` and `createPivotTableRef` give the same ref, its `current` reactive
+either way; the root takes it as `:pivot-table-ref`.
+
+</Framework>
+
 ## `useVirtualWindow`
 
 ```ts
@@ -540,6 +799,8 @@ spacers: read it to show where the view is, or to render the lines your own way
 | `after` | `number` | the size (px) of the lines after `end` |
 | `total` | `number` | every line's size, summed |
 
+<Framework name="react">
+
 ```tsx title="window-status.tsx"
 import { useVirtualWindow } from "@fragiola/pivot-table-react/virtualization";
 
@@ -553,5 +814,24 @@ export function WindowStatus() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="window-status.vue"
+<script setup lang="ts">
+import { useVirtualWindow } from "@fragiola/pivot-table-vue/virtualization";
+
+// a computed ref of the window, `null` without virtualization()
+const window = useVirtualWindow();
+</script>
+
+<template>
+    <p v-if="window">Rows {{ window.rows.start + 1 }} to {{ window.rows.end }}</p>
+</template>
+```
+
+</Framework>
 
 <Example id="large-data" />

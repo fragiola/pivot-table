@@ -16,7 +16,8 @@ formatting what it is; the formatting, the aggregator picker and its labels stay
 ```ts
 import { builtInAggregators, defineAggregator, sum } from "@fragiola/pivot-table";
 import { median, statsAggregators } from "@fragiola/pivot-table/aggregators/stats";
-// or, in a React app, from "@fragiola/pivot-table-react" and "@fragiola/pivot-table-react/aggregators/stats"
+// or, in a React or Vue app, from its package and its /aggregators/stats subpath
+// ("@fragiola/pivot-table-react", "@fragiola/pivot-table-vue/aggregators/stats", …)
 ```
 
 The model's `aggregators` option defaults to `builtInAggregators`; give the list your table may
@@ -85,7 +86,8 @@ them as dates.
 ## `/aggregators/stats`
 
 The statistics, kept off the root: `@fragiola/pivot-table/aggregators/stats`, re-exported by the
-React package on the same subpath (`@fragiola/pivot-table-react/aggregators/stats`).
+React and Vue packages on the same subpath (`@fragiola/pivot-table-react/aggregators/stats`,
+`@fragiola/pivot-table-vue/aggregators/stats`).
 `statsAggregators` is all four, to spread beside `builtInAggregators`.
 
 | aggregator | inputs | kind | value | options |

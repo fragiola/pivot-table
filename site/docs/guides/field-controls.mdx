@@ -15,9 +15,10 @@ popovers, icons and every label stay **yours**.
 ## The field list
 
 `PivotTable.Areas` is the element that holds the areas. Each `PivotTable.Area` names one of four
-areas, `unused` (the fields on neither axis), `rows`, `cols` or `values`, and calls its children
-function once per item, in order: a field's name, or for the values area a value's id. A module
-function (or a `useCallback`) is called again only for the items that change.
+areas, `unused` (the fields on neither axis), `rows`, `cols` or `values`, and renders each item,
+in order: a field's name, or for the values area a value's id.
+
+<Framework name="react">
 
 ```tsx title="field-list.tsx"
 import { type AreaName, PivotTable } from "@fragiola/pivot-table-react";
@@ -60,6 +61,53 @@ function renderValue(valueId: string) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+Its default scoped slot, `v-slot="{ item }"`, renders each item; a stable slot (one in a
+component of its own, not inside a `v-for`) is called again only for the items that change, so
+each area is a component:
+
+```vue title="field-list.vue"
+<script setup lang="ts">
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
+import AreaItems from "./area-items.vue";
+
+const AREAS: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+</script>
+
+<template>
+    <PivotTable.Areas class="areas">
+        <AreaItems v-for="area in AREAS" :key="area" :area="area" />
+    </PivotTable.Areas>
+</template>
+```
+
+```vue title="area-items.vue"
+<script setup lang="ts">
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ area: AreaName }>();
+
+const AREA_LABELS: Record<AreaName, string> = {
+    unused: "Fields",
+    rows: "Rows",
+    cols: "Columns",
+    values: "Values",
+};
+</script>
+
+<template>
+    <PivotTable.Area :area="area" :aria-label="AREA_LABELS[area]" class="area" v-slot="{ item }">
+        <PivotTable.Value v-if="area === 'values'" :value-id="item" class="value">{{ item }}</PivotTable.Value>
+        <PivotTable.Field :field="item" class="field">{{ item }}</PivotTable.Field>
+    </PivotTable.Area>
+</template>
+```
+
+</Framework>
+
 Put the field list inside `PivotTable.Root`, beside the table, laid out as you like. Each part
 carries its attributes: `data-pivot-table-part`, `data-area` on an area and a field,
 `data-field`, `data-value-id`, and `data-filtered` on a field whose filter applies. An empty area
@@ -71,9 +119,11 @@ The fields an area lists come from the fields config: a `hidden` field is listed
 
 ## Fields on your own element
 
-`useField(field)` is `PivotTable.Field`'s hook, for an element of yours: `state` has the field's
+`useField(field)` is `PivotTable.Field`'s hook (a composable in Vue), for an element of yours: `state` has the field's
 `area`, its `datatype`, `filtered` and `dragging`, and `props` carries its attributes and a ref
 that keeps the focus on it when a drop moves it to another area.
+
+<Framework name="react">
 
 ```tsx title="field-chip.tsx"
 import { useField } from "@fragiola/pivot-table-react";
@@ -88,6 +138,28 @@ export function FieldChip({ field, label }: { field: string; label: string }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="field-chip.vue"
+<script setup lang="ts">
+import { useField } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ field: string; label: string }>();
+const { state, props: field } = useField(() => props.field);
+</script>
+
+<template>
+    <li v-bind="field" class="field">
+        {{ label }}
+        <span v-if="state.filtered" class="dot" aria-label="filtered" />
+    </li>
+</template>
+```
+
+</Framework>
 
 Without [drag and drop](/docs/guides/drag-and-drop), a field moves by its own buttons or menus:
 `field.move` puts it on an axis at an index (the end by default), or out of both.
@@ -107,6 +179,8 @@ A value is an aggregator over zero, one or two input fields: `count` reads none,
 `state.value` (its aggregator, fields and options), `state.aggregator` (its `inputs` and `kind`),
 `state.aggregators` (every aggregator the model knows, the picker's options) and `state.fields`
 (the fields a value may read). Its actions are `setAggregator`, `setFields`, `move` and `remove`.
+
+<Framework name="react">
 
 ```tsx title="value-controls.tsx"
 import { useValueControls } from "@fragiola/pivot-table-react";
@@ -165,6 +239,54 @@ function renderValue(valueId: string) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="value-controls.vue"
+<script setup lang="ts">
+import { useValueControls } from "@fragiola/pivot-table-vue";
+import { computed } from "vue";
+
+const props = defineProps<{ valueId: string }>();
+const { state, setAggregator, setFields, remove } = useValueControls(() => props.valueId);
+const inputs = computed(() => state.value.aggregator?.inputs ?? 0);
+
+function setField(input: number, field: string) {
+    const value = state.value.value;
+    if (!value) return;
+    const fields = [...value.fields];
+    fields[input] = field;
+    setFields(fields);
+}
+</script>
+
+<template>
+    <template v-if="state.value">
+        <select aria-label="Aggregator" :value="state.value.aggregator"
+            @change="setAggregator(($event.target as HTMLSelectElement).value)">
+            <option v-for="each in state.aggregators" :key="each.id" :value="each.id">{{ each.id }}</option>
+        </select>
+        <!-- one select per input, in order -->
+        <select v-for="input in inputs" :key="input" :aria-label="inputs > 1 ? `Field ${input}` : 'Field'"
+            :value="state.value.fields[input - 1] ?? ''"
+            @change="setField(input - 1, ($event.target as HTMLSelectElement).value)">
+            <option value="" disabled>Choose a field</option>
+            <option v-for="each in state.fields" :key="each.name" :value="each.name">{{ each.name }}</option>
+        </select>
+        <button type="button" aria-label="Remove value" @click="remove">×</button>
+    </template>
+</template>
+```
+
+```vue
+<PivotTable.Value v-if="area === 'values'" :value-id="item" class="value">
+    <ValueControls :value-id="item" />
+</PivotTable.Value>
+```
+
+</Framework>
+
 The aggregator ids are data: show them through your own words (`sum` as "Sum", `fractionOfRow`
 as "Share of row"). A new aggregator that reads fewer fields keeps the first ones; one that reads
 more than the value has is `refused`, so pick its fields first or add a new value. `useValue`
@@ -192,6 +314,8 @@ and whether each is kept, a search, `toggle`, `only` and `clear`. Each axis' sor
 Both are on [Filters and orders](/docs/guides/filters-and-orders), with copyable menus. In a
 field list, the filter menu sits inside its field, and the order button beside its area's title:
 
+<Framework name="react">
+
 ```tsx
 function renderField(field: string) {
     return (
@@ -203,12 +327,25 @@ function renderField(field: string) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Field :field="item" class="field">
+    {{ item }}
+    <FilterMenu :field="item" :label="item" />
+</PivotTable.Field>
+```
+
+</Framework>
+
 A control inside a field keeps its own keys: the field list's keys (Space to grab a field, with
 drag and drop) are heard only when the field itself has the focus.
 
 ## What stays in sync
 
-Every control reads through a hook that subscribes to its own slice of the model: a filter menu
+Every control reads through a hook (a composable) that subscribes to its own slice of the model: a filter menu
 renders again when its field's values or filter change, a value's controls when that value
 changes, nothing else. The same commands run whether a control, a drag, the keyboard, your code or
 an [assistant](/docs/guides/ai-and-automation) issues them, so the field list and the table never

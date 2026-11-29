@@ -95,6 +95,8 @@ derivation, a comparator) is `refused` with the error's message, and the state i
 `model.can` and `model.check` run a command without committing it, so a control can be disabled
 exactly when its command would be refused, with the reason beside it:
 
+<Framework name="react">
+
 ```tsx
 import { usePivotTable } from "@fragiola/pivot-table-react";
 
@@ -115,6 +117,36 @@ function MoveToColumns({ field }: { field: string }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="move-to-columns.vue"
+<script setup lang="ts">
+import { usePivotTable } from "@fragiola/pivot-table-vue";
+import { computed, onScopeDispose, shallowRef } from "vue";
+
+const props = defineProps<{ field: string }>();
+const { model } = usePivotTable();
+// the model is no reactive state: a version moved by its commits re-reads the check
+const version = shallowRef(0);
+onScopeDispose(model.subscribe(() => version.value++));
+const payload = computed(() => ({ field: props.field, to: { area: "cols" as const } }));
+const check = computed(() => {
+    version.value;
+    return model.check("field.move", payload.value);
+});
+</script>
+
+<template>
+    <button type="button" :disabled="!check.ok" :title="check.ok ? undefined : check.error.message"
+        @click="model.run('field.move', payload)">
+        To columns
+    </button>
+</template>
+```
+
+</Framework>
 A dry run never asks your `createId` for an id. With `dragAndDrop()`, a drag asks `can` for every
 place it passes, so the pointer and the keyboard never stop where a command would be refused.
 

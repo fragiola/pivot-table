@@ -1,14 +1,14 @@
 ---
 title: Composition
-description: You assemble the table from its parts. Collection parts call your function per row, row part and area item; part hooks wire your own elements.
+description: You assemble the table from its parts. Collection parts render your function or slot per row, row part and area item; part hooks wire your own elements.
 ---
 
 A pivot table is not one component with a hundred props: you assemble it from parts, and each part
 renders one element (or, for a collection, none) with its role, its attributes and its state. The
 lists are yours to render: `PivotTable.Cols`, `PivotTable.Rows`, `PivotTable.Row` and
-`PivotTable.Area` call a **children function** once per item, and you return the part for it, with
-your own content and classes. Where a part's element is not enough, a **part hook** puts the same
-behaviour on an element of your own.
+`PivotTable.Area` call a **children function** (in Vue, their default scoped slot) once per item,
+and you return the part for it, with your own content and classes. Where a part's element is not
+enough, a **part hook** (a composable in Vue) puts the same behaviour on an element of your own.
 
 ## The parts
 
@@ -47,8 +47,12 @@ Each collection part calls your function with what it needs to render one item, 
 | `PivotTable.Row` | each part of the row, in order: `corner`, `header-cell` or `cell` (a `GridCell`) | `PivotTable.Corner`, `PivotTable.HeaderCell` or `PivotTable.Cell` |
 | `PivotTable.Area` | a field's name, or a value's id in the values area | `PivotTable.Field` or `PivotTable.Value` |
 
-`PivotTable.HeaderCell` and `PivotTable.Cell` take either nodes or a function of their state as
-children: the header's key, kind and flags, the cell's value, kind and count.
+`PivotTable.HeaderCell` and `PivotTable.Cell` give their state to their content: the header's key,
+kind and flags, the cell's value, kind and count.
+
+<Framework name="react">
+
+The content is either nodes or a function of the state:
 
 ```tsx
 function renderCell(cell: GridCell) {
@@ -65,10 +69,40 @@ function renderCell(cell: GridCell) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+Each list part gives its item as its default slot's scope: `Cols` `v-slot="{ rowIndex }"`,
+`Rows` `v-slot="{ row }"`, `Row` `v-slot="{ cell }"`, `Area` `v-slot="{ item }"`; `HeaderCell` and
+`Cell` give their state (`v-slot="state"`):
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+import HeaderText from "./header-text.vue";
+import ValueText from "./value-text.vue";
+
+defineProps<{ cell: GridCell }>();
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" v-slot="state">
+        <HeaderText :state="state" />
+    </PivotTable.HeaderCell>
+    <PivotTable.Cell v-else :cell="cell" v-slot="state"><ValueText :state="state" /></PivotTable.Cell>
+</template>
+```
+
+</Framework>
+
 You can branch on anything the item carries: a row's `line.kind` (`total`, `subtotal`, `group`,
-`leaf`), a header's `axis` or `header.kind`, a cell's `row` and `col`. The function is called again
-only for an item that changed, as long as the function itself is stable: write it at module level,
-or keep it with `useCallback`
+`leaf`), a header's `axis` or `header.kind`, a cell's `row` and `col`. The item renders again only
+when it changed, as long as what renders it is stable: in React, write the function at module
+level, or keep it with `useCallback`; in Vue, a slot that reads only its scope is stable, so put
+each level (a row, a cell) in a component of its own rather than nesting a slot in a slot or a
+`v-for`
 ([The computation and performance](/docs/concepts/computation#keep-the-children-functions-stable)).
 
 ## The field list
@@ -77,6 +111,8 @@ or keep it with `useCallback`
 and put your own controls inside a field or a value: a filter menu, an aggregator select, a remove
 button. With `dragAndDrop()` the fields move between the areas by pointer or by keyboard
 ([Drag and drop](/docs/guides/drag-and-drop)).
+
+<Framework name="react">
 
 ```tsx
 import { type AreaName, PivotTable } from "@fragiola/pivot-table-react";
@@ -119,14 +155,62 @@ function renderValueItem(valueId: string) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="field-list.vue"
+<script setup lang="ts">
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
+import FieldArea from "./field-area.vue";
+
+const AREAS: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+</script>
+
+<template>
+    <PivotTable.Areas>
+        <!-- one component per area: its slot stays stable, outside the v-for -->
+        <FieldArea v-for="area in AREAS" :key="area" :area="area" />
+    </PivotTable.Areas>
+</template>
+```
+
+```vue title="field-area.vue"
+<script setup lang="ts">
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
+import { AREA_LABELS, fieldLabel } from "./fields";
+import FilterMenu from "./filter-menu.vue";
+import ValueControls from "./value-controls.vue";
+
+defineProps<{ area: AreaName }>();
+</script>
+
+<template>
+    <PivotTable.Area :area="area" :aria-label="AREA_LABELS[area]" v-slot="{ item }">
+        <PivotTable.Value v-if="area === 'values'" :value-id="item">
+            <ValueControls :value-id="item" />
+        </PivotTable.Value>
+        <PivotTable.Field v-else :field="item">
+            {{ fieldLabel(item) }}
+            <FilterMenu :field="item" />
+        </PivotTable.Field>
+    </PivotTable.Area>
+</template>
+```
+
+</Framework>
+
 `FilterMenu` and `ValueControls` are your components, wired by `useFieldFilter` and
 `useValueControls` ([Field controls](/docs/guides/field-controls)).
 
 ## Part hooks on your own elements
 
-Every part that stands for an entity has its hook, which gives its state and the props to spread:
+Every part that stands for an entity has its hook (its composable in Vue, of the same name), which
+gives its state and the props to spread (`v-bind` in Vue):
 `useHeaderCell`, `useCell`, `useField`, `useValue`. The part is then your element, with your
 handlers, and keeps the role, the position attributes, the tab stop and the keyboard:
+
+<Framework name="react">
 
 ```tsx
 import { useCell, type ValueGridCell } from "@fragiola/pivot-table-react";
@@ -143,6 +227,29 @@ function ClickableCell({ cell }: { cell: ValueGridCell }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="clickable-cell.vue"
+<script setup lang="ts">
+import { useCell, type ValueGridCell } from "@fragiola/pivot-table-vue";
+import { formatValue, styleOf } from "./format";
+import { openRecords } from "./records";
+
+const props = defineProps<{ cell: ValueGridCell }>();
+const { state, props: cellProps } = useCell(() => props.cell);
+</script>
+
+<template>
+    <td v-bind="cellProps" @click="openRecords(state.rowKey, state.colKey)">
+        {{ formatValue(state.value, styleOf(state.kind, [])) }}
+    </td>
+</template>
+```
+
+</Framework>
+
 The controls the package has no element for are hooks only: `useGroupToggle` on your collapse
 button, `useFieldFilter`, `useValueControls` and `useOrderControl` on your menus, selects and
 buttons. `usePivotTable` gives the model and the engine anywhere inside the root, and
@@ -150,9 +257,12 @@ buttons. `usePivotTable` gives the model and the engine anywhere inside the root
 
 ## The render prop
 
-Each part also takes `render`, to replace its element while keeping everything it sets: an
-element whose props are merged with the part's, or a function of the props and the state. An area
-as a `fieldset` with its drop indicator inside:
+Each part can also replace its element while keeping everything it sets: in React with `render`,
+an element whose props are merged with the part's, or a function of the props and the state; in
+Vue with `as` (a tag or a component) or the `render` scoped slot. An area as a `fieldset` with its
+drop indicator inside:
+
+<Framework name="react">
 
 ```tsx
 import { PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
@@ -173,6 +283,33 @@ export const RowsArea = () => (
     </PivotTable.Area>
 );
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="rows-area.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
+</script>
+
+<template>
+    <PivotTable.Area area="rows" aria-label="Rows">
+        <template #render="{ props, children }">
+            <fieldset v-bind="props">
+                <component :is="children" />
+                <DropIndicator class="drop-line" />
+            </fieldset>
+        </template>
+        <template #default="{ item }">
+            <PivotTable.Field :field="item">{{ item }}</PivotTable.Field>
+        </template>
+    </PivotTable.Area>
+</template>
+```
+
+</Framework>
 
 [The primitive contract](/docs/concepts/primitive-contract) lists what every part accepts.
 

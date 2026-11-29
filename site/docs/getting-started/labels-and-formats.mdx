@@ -40,7 +40,7 @@ header is `data-missing` and its state's `missing` is true, and the word for it 
 has an empty key, a subtotal the key of its group.
 
 ```ts title="fields.ts"
-import type { KeyPath, LineKind, Scalar } from "@fragiola/pivot-table-react";
+import type { KeyPath, LineKind, Scalar } from "@fragiola/pivot-table";
 import { monthName } from "./format";
 
 /** A key's label: a month's name, a quarter's `Q2`, the missing bucket's `Not set`. */
@@ -63,7 +63,9 @@ export function headerLabel(
 }
 ```
 
-A header cell's children function reads the configuration's fields for its axis:
+A header cell's content reads the configuration's fields for its axis:
+
+<Framework name="react">
 
 ```tsx title="header.tsx"
 import {
@@ -81,6 +83,33 @@ export function Header({ state }: { state: HeaderCellState }) {
         : headerLabel(state, config[state.axis]);
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="header-label.vue"
+<script setup lang="ts">
+import { type HeaderCellState, usePivotTable } from "@fragiola/pivot-table-vue";
+import { computed } from "vue";
+import { headerLabel, valueLabel } from "./fields";
+
+// `<PivotTable.HeaderCell :cell="cell" v-slot="state"><HeaderLabel :state="state" /></…>`
+const props = defineProps<{ state: HeaderCellState }>();
+const { model } = usePivotTable();
+const label = computed(() => {
+    const config = model.get("pivot-table-json");
+    const value = config.values.find((each) => each.id === props.state.valueId);
+    return props.state.kind === "value" && value
+        ? valueLabel(value)
+        : headerLabel(props.state, config[props.state.axis]);
+});
+</script>
+
+<template>{{ label }}</template>
+```
+
+</Framework>
 
 ## Label the aggregators and the values
 
@@ -123,7 +152,7 @@ with no record, or no value to show, is `null`, never `NaN`.
 Make each `Intl.NumberFormat` once and keep it: a table formats thousands of cells.
 
 ```ts title="format.ts"
-import type { AggregatorKind, CellValue } from "@fragiola/pivot-table-react";
+import type { AggregatorKind, CellValue } from "@fragiola/pivot-table";
 
 export type ValueStyle = "currency" | "integer" | "decimal" | "percent";
 
@@ -169,7 +198,9 @@ export function formatValue(value: CellValue, style: ValueStyle, locale = "en-US
 }
 ```
 
-A cell's children function reads its value's fields from the configuration:
+A cell's content reads its value's fields from the configuration:
+
+<Framework name="react">
 
 ```tsx title="value.tsx"
 import { type CellState, usePivotTable } from "@fragiola/pivot-table-react";
@@ -183,6 +214,32 @@ export function Value({ state }: { state: CellState }) {
     return formatValue(state.value, styleOf(state.kind, value?.fields ?? []));
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="value-text.vue"
+<script setup lang="ts">
+import { type CellState, usePivotTable } from "@fragiola/pivot-table-vue";
+import { computed } from "vue";
+import { formatValue, styleOf } from "./format";
+
+// `<PivotTable.Cell :cell="cell" v-slot="state"><ValueText :state="state" /></PivotTable.Cell>`
+const props = defineProps<{ state: CellState }>();
+const { model } = usePivotTable();
+const text = computed(() => {
+    const value = model
+        .get("pivot-table-json")
+        .values.find((each) => each.id === props.state.valueId);
+    return formatValue(props.state.value, styleOf(props.state.kind, value?.fields ?? []));
+});
+</script>
+
+<template>{{ text }}</template>
+```
+
+</Framework>
 
 ## Format dates and date parts
 
@@ -221,13 +278,25 @@ The package sets the roles, the tab stop and the state, and no name. Give each o
 - **an area of the field list**: `aria-label` on `PivotTable.Area`, `"Rows"`, `"Columns"`;
 - **a filter button, an aggregator select, an order button**: your controls, your names
   (`"Filter Region"`, `"Aggregator"`);
-- **what changed**: the engine announces each command and each drag step as data (`onAnnounce`),
-  and your live region says it in your words
+- **what changed**: the engine announces each command and each drag step as data (`onAnnounce`,
+  the `announce` event in Vue), and your live region says it in your words
   ([Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)).
+
+<Framework name="react">
 
 ```tsx
 <PivotTable.Table aria-label="Revenue by region and year">{/* … */}</PivotTable.Table>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Table aria-label="Revenue by region and year"><!-- … --></PivotTable.Table>
+```
+
+</Framework>
 
 A header cell's accessible name is its content, so it holds its toggle's name too
 (`Collapse Europe Europe`): the toggle stays an exposed button, reached by the pointer and by a

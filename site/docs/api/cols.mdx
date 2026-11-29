@@ -17,6 +17,8 @@ element: it calls your children function with each head row's grid row index, an
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="head-rows.tsx"
 import { type GridCell, PivotTable } from "@fragiola/pivot-table-react";
 
@@ -42,6 +44,41 @@ function renderCell(cell: GridCell) {
     return <PivotTable.Cell cell={cell} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="head-rows.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import HeadRow from "./head-row.vue";
+</script>
+
+<template>
+    <PivotTable.Head>
+        <PivotTable.Cols v-slot="{ rowIndex }"><HeadRow :row-index="rowIndex" /></PivotTable.Cols>
+    </PivotTable.Head>
+</template>
+```
+
+```vue title="head-row.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableCell from "./table-cell.vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <PivotTable.Row :row-index="rowIndex" class="head-row" v-slot="{ cell }"><TableCell :cell="cell" /></PivotTable.Row>
+</template>
+```
+
+`table-cell.vue` renders the corner, a header cell or a cell by `cell.part`, as on
+[Body](/docs/api/body).
+
+</Framework>
 
 ## Props
 

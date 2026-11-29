@@ -13,10 +13,12 @@ size, the borders and the look of the sticky parts stay **yours**.
 
 ## Installing the feature
 
-Import `virtualization` from `@fragiola/pivot-table-react/virtualization` and give it to the
+Import `virtualization` from your package's `/virtualization` entry and give it to the
 model, through the root's `features` prop or `createPivotTableModel`'s `features` option.
 `PivotTable.Rows` and `PivotTable.Row` render the window by themselves, with their spacers: the
 rest of your table does not change.
+
+<Framework name="react">
 
 ```tsx title="large-pivot.tsx"
 import {
@@ -77,6 +79,74 @@ function renderCell(cell: GridCell) {
 
 The children functions live outside the component: stable, they are called again only for the
 lines that enter the window or change.
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="large-pivot.vue"
+<script setup lang="ts">
+import {
+    type DefaultTypes,
+    type FieldConfig,
+    type PivotTableDocumentJson,
+    typedPivotTable,
+} from "@fragiola/pivot-table-vue";
+import { virtualization } from "@fragiola/pivot-table-vue/virtualization";
+import TableRow from "./table-row.vue";
+
+defineProps<{ records: readonly object[]; fields: readonly FieldConfig[] }>();
+
+const FEATURES = [virtualization({ estimateRowSize: 34, estimateColSize: 96, overscan: 6 })];
+
+// the namespace typed by the features, so that the root takes them
+const PivotTable = typedPivotTable<DefaultTypes, typeof FEATURES>();
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country", "product", "month"],
+    cols: ["year", "quarter"],
+    values: [{ id: "units", aggregator: "sum", fields: ["units"] }],
+};
+</script>
+
+<template>
+    <PivotTable.Root :default-config="CONFIG" :records="records" :fields="fields" :features="FEATURES"
+        class="pivot-scroller">
+        <PivotTable.Table aria-label="Units by region, country, product and month" class="pivot">
+            <PivotTable.Head>
+                <PivotTable.Cols v-slot="{ rowIndex }"><TableRow :row-index="rowIndex" /></PivotTable.Cols>
+            </PivotTable.Head>
+            <PivotTable.Body>
+                <PivotTable.Rows v-slot="{ row }"><TableRow :row-index="row.rowIndex" /></PivotTable.Rows>
+            </PivotTable.Body>
+        </PivotTable.Table>
+    </PivotTable.Root>
+</template>
+```
+
+```vue title="table-row.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <PivotTable.Row :row-index="rowIndex" v-slot="{ cell }">
+        <PivotTable.Corner v-if="cell.part === 'corner'" />
+        <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" v-slot="state">
+            {{ state.kind === "total" ? "Total" : String(state.key.at(-1)) }}
+        </PivotTable.HeaderCell>
+        <PivotTable.Cell v-else :cell="cell" v-slot="state">{{ String(state.value ?? "") }}</PivotTable.Cell>
+    </PivotTable.Row>
+</template>
+```
+
+The slots read only their scope, each in a component of its own: Vue keeps them stable, so they
+are called again only for the lines that enter the window or change.
+
+</Framework>
 
 ## The scroll element
 
@@ -150,9 +220,11 @@ scrolled away, the tab stop is the window's first line, in the same column.
 
 ## Reading the window
 
-`useVirtualWindow()` gives the window the root renders, for a status line or a renderer of your
+`useVirtualWindow()` (from `/virtualization`) gives the window the root renders, for a status line or a renderer of your
 own: `rows` and `cols`, each with `start` and `end` (the line indexes rendered, `end` past the
 last), `before` and `after` (the size of the lines left out on each side) and `total`.
+
+<Framework name="react">
 
 ```tsx title="window-status.tsx"
 import { useVirtualWindow } from "@fragiola/pivot-table-react/virtualization";
@@ -167,6 +239,24 @@ export function WindowStatus() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="window-status.vue"
+<script setup lang="ts">
+import { useVirtualWindow } from "@fragiola/pivot-table-vue/virtualization";
+
+const view = useVirtualWindow();
+</script>
+
+<template>
+    <p v-if="view">Rows {{ view.rows.start + 1 }} to {{ view.rows.end }} rendered</p>
+</template>
+```
+
+</Framework>
 
 It is `null` without the feature, and renders again only when the window changes, never on a
 scroll inside it.

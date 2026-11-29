@@ -39,6 +39,8 @@ In a right-to-left table, Left and Right swap: each arrow moves the way it point
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="sales-grid.tsx"
 import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
 
@@ -78,6 +80,50 @@ function renderCell(cell: GridCell) {
     return <PivotTable.Cell cell={cell}>{(state) => String(state.value ?? "")}</PivotTable.Cell>;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sales-grid.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableRow from "./table-row.vue";
+</script>
+
+<template>
+    <!-- the layout is in data-*: `.table[data-row-layout="tabular"]` -->
+    <PivotTable.Table aria-label="Revenue by region and year" class="table">
+        <PivotTable.Head>
+            <PivotTable.Cols v-slot="{ rowIndex }"><TableRow :row-index="rowIndex" /></PivotTable.Cols>
+        </PivotTable.Head>
+        <PivotTable.Body>
+            <PivotTable.Rows v-slot="{ row }"><TableRow :row-index="row.rowIndex" /></PivotTable.Rows>
+        </PivotTable.Body>
+    </PivotTable.Table>
+</template>
+```
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ cell: GridCell }>();
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" v-slot="state">
+        {{ state.total ? "Total" : String(state.key.at(-1)) }}
+    </PivotTable.HeaderCell>
+    <PivotTable.Cell v-else :cell="cell" v-slot="state">{{ String(state.value ?? "") }}</PivotTable.Cell>
+</template>
+```
+
+`table-row.vue` is a `PivotTable.Row` whose slot renders `table-cell.vue`, as on
+[Row](/docs/api/row).
+
+</Framework>
 
 <Example id="keyboard" />
 

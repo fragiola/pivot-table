@@ -18,6 +18,8 @@ It renders a `tbody` with `data-pivot-table-part="body"` and `role="rowgroup"`.
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="body.tsx"
 import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
 
@@ -40,6 +42,54 @@ function renderCell(cell: GridCell) {
     return <PivotTable.Cell cell={cell} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="table-body.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableRow from "./table-row.vue";
+</script>
+
+<template>
+    <PivotTable.Body class="body">
+        <PivotTable.Rows v-slot="{ row }"><TableRow :row-index="row.rowIndex" /></PivotTable.Rows>
+    </PivotTable.Body>
+</template>
+```
+
+```vue title="table-row.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableCell from "./table-cell.vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <PivotTable.Row :row-index="rowIndex" v-slot="{ cell }"><TableCell :cell="cell" /></PivotTable.Row>
+</template>
+```
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ cell: GridCell }>();
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" />
+    <PivotTable.Cell v-else :cell="cell" />
+</template>
+```
+
+Each level is a component of its own, so every slot reads only its scope and stays stable: Vue renders a row or a cell again only when it changed ([Vue primitives](/docs/api/vue)).
+
+</Framework>
 
 ## Props
 

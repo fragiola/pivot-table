@@ -34,6 +34,8 @@ Render the value cells on your own `td` with `useCell`: its `props` carry the ce
 attributes and tab stop, and a click or a key is yours to add. Enter on a cell is free (the table
 uses Enter only on group headers), so it can open the records too.
 
+<Framework name="react">
+
 ```tsx title="drill-cell.tsx"
 import { type CellState, useCell, type ValueGridCell } from "@fragiola/pivot-table-react";
 
@@ -74,7 +76,60 @@ function renderCell(cell: GridCell) {
 `drill` comes from the app: a module function, or a React context the component that owns the
 dialog provides, so the children function stays stable.
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="drill-cell.vue"
+<script setup lang="ts">
+import { type CellState, useCell, type ValueGridCell } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ cell: ValueGridCell }>();
+const emit = defineEmits<{ drill: [state: CellState] }>();
+const { state, props: cellProps } = useCell(() => props.cell);
+
+function open() {
+    if (state.value.count > 0) emit("drill", state.value);
+}
+</script>
+
+<template>
+    <td v-bind="cellProps" :aria-haspopup="state.count > 0 ? 'dialog' : undefined" @click="open"
+        @keydown.enter.prevent="open">{{ state.value === null ? "" : String(state.value) }}</td>
+</template>
+```
+
+In the component of `PivotTable.Row`'s slot, render it for the value cells:
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type CellState, type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+import { inject } from "vue";
+import DrillCell from "./drill-cell.vue";
+import { DRILL } from "./drill";
+
+defineProps<{ cell: GridCell }>();
+const drill = inject(DRILL, (_cell: CellState) => {});
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" v-slot="state">
+        {{ String(state.key.at(-1) ?? "Total") }}
+    </PivotTable.HeaderCell>
+    <DrillCell v-else :cell="cell" @drill="drill" />
+</template>
+```
+
+`drill` comes from the app: the component that owns the dialog provides it
+(`provide(DRILL, open)`, with `DRILL` an `InjectionKey<(cell: CellState) => void>` of yours), so
+no prop goes through every row.
+
+</Framework>
+
 ## The dialog
+
+<Framework name="react">
 
 The dialog reads the records when it opens, from the cell's keys. The example keeps the cell
 shown in its own state, apart from the dialog's `open`, so the content stays during the exit
@@ -123,6 +178,62 @@ export function Records({ model, cell }: { model: PivotTableModel; cell: CellSta
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+The dialog reads the records when it opens, from the cell's keys. The example keeps the cell
+shown in its own `shallowRef`, apart from the dialog's `open`, so the content stays while the
+dialog closes:
+
+```vue title="records.vue"
+<script setup lang="ts">
+import type { CellState, PivotTableModel } from "@fragiola/pivot-table-vue";
+import { computed } from "vue";
+
+interface Sale {
+    readonly date: string;
+    readonly product: string;
+    readonly revenue: number;
+}
+
+/** How many records the dialog lists. */
+const SHOWN = 100;
+
+const props = defineProps<{ model: PivotTableModel; cell: CellState }>();
+const records = computed(
+    () =>
+        props.model.get("cell-records-by", {
+            rowKey: props.cell.rowKey,
+            colKey: props.cell.colKey,
+        }) as readonly Sale[],
+);
+</script>
+
+<template>
+    <h2>{{ records.length }} sales</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Product</th>
+                <th>Revenue</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- the records have no id -->
+            <tr v-for="(sale, index) in records.slice(0, SHOWN)" :key="index">
+                <td>{{ sale.date }}</td>
+                <td>{{ sale.product }}</td>
+                <td>{{ sale.revenue }}</td>
+            </tr>
+        </tbody>
+    </table>
+</template>
+```
+
+</Framework>
 
 The example uses Fragiola UI's `Dialog` (a modal, its focus trapped and given back to the cell on
 close); a native `<dialog>` works the same way. A typed model

@@ -128,14 +128,27 @@ export const toggle =
 export const area = "min-h-10 rounded border p-2 data-drop-target:border-blue-500";
 ```
 
+<Framework name="react">
+
 ```tsx
 <PivotTable.Cell cell={cell} className={styles.cell}>
     {renderValue}
 </PivotTable.Cell>
 ```
 
-A `className` function of the state does the same when you prefer it in code
-([The primitive contract](/docs/concepts/primitive-contract)).
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Cell :cell="cell" :class="styles.cell" v-slot="state">{{ valueText(state) }}</PivotTable.Cell>
+```
+
+</Framework>
+
+In React, a `className` function of the state does the same when you prefer it in code
+([The primitive contract](/docs/concepts/primitive-contract)); in Vue, the state is in the
+`data-*` attributes, the `#render` slot's scope and the part's composable.
 
 ## Select them in a test
 

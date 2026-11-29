@@ -17,7 +17,7 @@ and what it may touch are **yours**. To set up your own coding agent with these 
 Schema. Map them onto your provider's tool definitions:
 
 ```ts title="tools.ts"
-import type { PivotTableModel } from "@fragiola/pivot-table-react";
+import type { PivotTableModel } from "@fragiola/pivot-table";
 
 /** The commands an assistant may call, as tool definitions. */
 export function toolsOf(model: PivotTableModel) {
@@ -44,7 +44,7 @@ envelope and the payload against the command's schema, and runs it like `run` wo
 middleware. It never throws: it returns a `CommandResult` the assistant can read and retry on.
 
 ```ts title="run-tool-call.ts"
-import type { PivotTableModel } from "@fragiola/pivot-table-react";
+import type { PivotTableModel } from "@fragiola/pivot-table";
 
 export function runToolCall(model: PivotTableModel, call: { name: string; input: unknown }): string {
     const result = model.dispatch(
@@ -122,7 +122,7 @@ const result = model.dispatch(
 reader's: limit what it may touch, ask first, log it.
 
 ```ts title="assistant-rules.ts"
-import { type PivotTableModel, veto } from "@fragiola/pivot-table-react";
+import { type PivotTableModel, veto } from "@fragiola/pivot-table";
 
 /** The assistant may reshape the table, not drop the reader's filters. */
 export function assistantRules(model: PivotTableModel) {
