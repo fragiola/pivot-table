@@ -3,6 +3,11 @@
 // sees what the batch did so far. A read keeps its result's identity while what it reads is the
 // same, so an adapter re-renders only what changed.
 import type { AggregatorKind } from "../aggregators/define-aggregator";
+import {
+    type AttributesGetMap,
+    attributeGetters,
+} from "../attributes/part-attributes";
+import { buildGrid } from "../attributes/table-grid";
 import type { CommandDefinition } from "../commands/define";
 import type { ValueCells } from "../compute/aggregate-value";
 import { findNode, isUnder, type Trie } from "../compute/build-trie";
@@ -78,8 +83,9 @@ export interface PivotTableData<T extends PivotTableTypes = DefaultTypes> {
     readonly cells: readonly (readonly (Cell | null)[])[];
 }
 
-/** The `get` keys: each one's payload and result. */
-export interface GetMap<T extends PivotTableTypes = DefaultTypes> {
+/** The `get` keys: each one's payload and result (the part attributes' among them, D7). */
+export interface GetMap<T extends PivotTableTypes = DefaultTypes>
+    extends AttributesGetMap {
     /** the document, for storage or a server */
     "pivot-table-json": {
         payload: undefined;
@@ -269,13 +275,25 @@ export function getters(context: ReadContext): {
         (_rows: AxisView, _cols: AxisView, _values: readonly Value[]) =>
             new Map<string, ValueScale>(),
     );
+    const grid = memo(buildGrid);
+    const valueIds = memo((values: readonly Value[]) =>
+        freeze(values.map((value) => value.id)),
+    );
+    const fieldList = () =>
+        fields(computation.index(), doc().rows, doc().cols, doc().filters);
+    const collapsed = questions(context)["group-collapsed"];
     return {
+        ...attributeGetters({
+            grid: () => grid(view("rows"), view("cols"), doc().rowLayout),
+            fields: fieldList,
+            valueIds: () => valueIds(doc().values),
+            collapsed: (axis, key) => collapsed({ axis, key }),
+        }),
         "pivot-table-json": () => doc(),
         records: () => state().records,
         commands: () => commands,
         aggregators: () => aggregators,
-        fields: () =>
-            fields(computation.index(), doc().rows, doc().cols, doc().filters),
+        fields: fieldList,
         "field-values-by": ({ field, search }) => {
             const index = computation.index();
             const filter = doc().filters[field];

@@ -3,8 +3,7 @@
 // refuse what belongs to a feature that is not installed with the feature named (a `not_found`
 // result; a read of one is `undefined`, a question `false`); the code of a feature lives only in its
 // own entry (`@fragiola/pivot-table/<feature>`), which the root never imports. The features keep
-// their state in the engine (a drag, a virtual window), so their model lists are empty; Issue #3
-// fills the engine's.
+// their state in the engine (a drag, a virtual window), so their model lists are empty.
 
 /** One feature's keys. */
 export interface FeatureKeys {
@@ -23,8 +22,8 @@ export const FEATURE_KEYS: Readonly<Record<string, FeatureKeys>> =
             commands: [],
             get: [],
             is: [],
-            engineRun: [],
-            engineGet: [],
+            engineRun: ["grab", "drop", "cancel-drag"],
+            engineGet: ["drag"],
             engineIs: [],
         },
         virtualization: {
@@ -32,7 +31,7 @@ export const FEATURE_KEYS: Readonly<Record<string, FeatureKeys>> =
             get: [],
             is: [],
             engineRun: [],
-            engineGet: [],
+            engineGet: ["virtual-window"],
             engineIs: [],
         },
     });

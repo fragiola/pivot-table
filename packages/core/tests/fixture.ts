@@ -1,8 +1,11 @@
 // The tests' shared data: a small orchard's harvest log, written for these tests. Every suite
 // builds its model through `modelOf`, so the setup is never copied.
 import {
+    type AnyFeature,
     createPivotTableModel,
+    type DefaultTypes,
     type PivotTableDocumentJson,
+    type PivotTableModel,
     type PivotTableOptions,
 } from "../src/index";
 
@@ -110,11 +113,11 @@ export const HARVEST: readonly Picking[] = [
 ];
 
 /** A model over the harvest (or other records), with the options given. */
-export function modelOf(
+export function modelOf<const F extends readonly AnyFeature[] = []>(
     json: Partial<PivotTableDocumentJson> = {},
-    options: Partial<PivotTableOptions> = {},
-) {
-    return createPivotTableModel(
+    options: Partial<PivotTableOptions<DefaultTypes, F>> = {},
+): PivotTableModel<DefaultTypes, F> {
+    return createPivotTableModel<DefaultTypes, F>(
         { version: 1, ...json },
         { records: HARVEST, ...options },
     );
@@ -122,7 +125,7 @@ export function modelOf(
 
 /** Values to read a cell with: the first value of the document by default. */
 export function cellOf(
-    model: ReturnType<typeof modelOf>,
+    model: PivotTableModel,
     rowKey: readonly (string | number | boolean | null)[],
     colKey: readonly (string | number | boolean | null)[],
     valueId = model.get("pivot-table-json").values[0]?.id ?? "",

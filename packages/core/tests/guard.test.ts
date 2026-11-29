@@ -36,15 +36,31 @@ function offendersOf(pattern: RegExp, scan = codeOnly): string[] {
 
 const keep = (source: string) => source;
 
-/** The one file that may write a style: `touch-action` on drag handles (D10), when it exists. */
+/**
+ * The one file that names a style: the structural records the engine and its features give the
+ * adapters (sticky headers, spacers, `touch-action` on a draggable field, D10).
+ */
 const STRUCTURAL_STYLE = "src/engine/structural-style.ts";
 
-/** The style properties `structural-style.ts` may write. */
+/** The style properties `structural-style.ts` may write or name (structural only). */
 const STRUCTURAL_PROPERTIES: ReadonlySet<string> = new Set([
+    "position",
+    "insetBlockStart",
+    "insetInlineStart",
+    "blockSize",
+    "inlineSize",
     "touchAction",
     "setProperty",
     "removeProperty",
 ]);
+
+/** The properties of the `StructuralStyle` record a source declares. */
+function structuralKeys(source: string): string[] {
+    const body =
+        /export interface StructuralStyle \{([\s\S]*?)\n\}/.exec(source)?.[1] ??
+        "";
+    return [...body.matchAll(/readonly (\w+)\?:/g)].map(([, key]) => key ?? "");
+}
 
 // the core never reaches for the browser globals: DOM access goes through an element's
 // ownerDocument/defaultView or the engine's injected host, so it runs inside an iframe or a popup
@@ -188,6 +204,12 @@ describe("core package guard", () => {
         expect(named.filter((property) => property !== "touch-action")).toEqual(
             [],
         );
+        // the structural records name structural properties only
+        const keys = structuralKeys(readFileSync(file, "utf8"));
+        expect(keys.length).toBeGreaterThan(0);
+        expect(keys.filter((key) => !STRUCTURAL_PROPERTIES.has(key))).toEqual(
+            [],
+        );
     });
 
     it("has no ported code: no file names an upstream origin (Provenance)", () => {
@@ -307,6 +329,14 @@ describe("the guard's own patterns", () => {
             true,
         );
         expect(hits(NODE_ONLY, "process.env.TZ")).toBe(true);
+    });
+
+    it("finds a cosmetic property in the structural record", () => {
+        expect(
+            structuralKeys(
+                "export interface StructuralStyle {\n    readonly position?: string;\n    readonly color?: string;\n}",
+            ),
+        ).toEqual(["position", "color"]);
     });
 
     it("finds `any` in an export, not in a local", () => {

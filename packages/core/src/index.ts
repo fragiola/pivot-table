@@ -1,5 +1,5 @@
-// The root entry of @fragiola/pivot-table: the document, the model, its configuration and the
-// built-in aggregators. Features (`/drag-and-drop`, `/virtualization`) and the pure subpaths
+// The root entry of @fragiola/pivot-table: the document, the model, its configuration, the
+// built-in aggregators, the part attributes, the engine and the feature registry. Features (`/drag-and-drop`, `/virtualization`) and the pure subpaths
 // (`/derive`, `/export`, `/aggregators/stats`) live on their own entries and are never imported
 // from here.
 export { builtInAggregators } from "./aggregators/built-in-aggregators";
@@ -20,6 +20,19 @@ export {
     sum,
     sumOverSum,
 } from "./aggregators/sums";
+export type {
+    AreaName,
+    AttributesGetMap,
+    PartAttributes,
+    PartName,
+    StructuralPart,
+} from "./attributes/part-attributes";
+export type {
+    GridCell,
+    GridPlace,
+    GridWindow,
+    TableGrid,
+} from "./attributes/table-grid";
 export type {
     CommandEnvelope,
     CommandError,
@@ -63,7 +76,35 @@ export {
     validatePivotTable,
 } from "./document/validate-pivot-table";
 export { PIVOT_TABLE_DOCUMENT_VERSION } from "./document/version";
-export type { AnyFeature, Feature } from "./features/feature-types";
+export type {
+    Announcement,
+    DropPlace,
+    EngineGetMap,
+    EngineIsMap,
+    EngineRunMap,
+    GridPosition,
+    StyleRequest,
+} from "./engine/engine-types";
+export {
+    createPivotTableEngine,
+    type PivotTableEngine,
+    type PivotTableEngineOptions,
+} from "./engine/pivot-table-engine";
+export type { StructuralStyle } from "./engine/structural-style";
+export {
+    defineFeature,
+    type FeatureTypes,
+} from "./features/define-feature";
+export type {
+    AnyFeature,
+    EngineKit,
+    Feature,
+    FeatureEngine,
+    FeatureEngineGetOf,
+    FeatureRunOf,
+    KeyTarget,
+    MutableAttributes,
+} from "./features/feature-types";
 export type {
     Datatype,
     FieldArea,
