@@ -124,21 +124,27 @@ export function stop(scope: Scope, rowIndex: number, colIndex: number) {
         );
 }
 
-/** A header cell by its text: a row's (`rowheader`) or a column's (`columnheader`). */
+/** A header cell's selector, by its exact text (a group's accessible name also holds its toggle's). */
+function headerSelector(axis: "rows" | "cols", text: string): string {
+    // `:text-is` matches the smallest element with that text: the cell itself, or its label's
+    const is = `:text-is(${JSON.stringify(text)})`;
+    return `[data-pivot-table-part="header-cell"][data-axis="${axis}"]:is(${is}, :has(${is}))`;
+}
+
+/** A header cell by its text, its label, on the rows or the columns. */
 export function header(
     scope: Scope,
     axis: "rows" | "cols",
-    name: string | RegExp,
+    text: string,
 ): Locator {
-    return scope.getByRole(axis === "rows" ? "rowheader" : "columnheader", {
-        name,
-        exact: typeof name === "string",
-    });
+    return scope.locator(headerSelector(axis, text));
 }
 
-/** The body row a row header names: its `row` element. */
-export function rowOf(scope: Scope, name: string | RegExp): Locator {
-    return scope.getByRole("row").filter({ has: header(scope, "rows", name) });
+/** The row whose row header has this text: its `row` element. */
+export function rowOf(scope: Scope, text: string): Locator {
+    return scope.locator(
+        `[data-pivot-table-part="row"]:has(${headerSelector("rows", text)})`,
+    );
 }
 
 /** The texts of a row's cells (its value cells only). */
