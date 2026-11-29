@@ -27,7 +27,9 @@
         "check:package": "pnpm --filter \"./packages/*\" build && node scripts/check-package.ts",
         "changeset": "changeset",
         "release:version": "changeset version",
-        "e2e": "pnpm --workspace-concurrency=1 --filter \"./apps/*\" --filter \"./examples/*\" --if-present e2e"
+        "e2e": "pnpm --workspace-concurrency=1 --filter \"./apps/*\" --filter \"./examples/*\" --if-present e2e",
+        "site:export": "node site/export.ts",
+        "site:dev": "node site/dev.ts"
     },
     "devDependencies": {
         "@arethetypeswrong/cli": "0.18.5",

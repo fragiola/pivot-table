@@ -51,7 +51,7 @@ in sidebar order; the site export contract calls a category a `level`).
    `examples/shared/src/meta/<slug>.ts` (see `meta-types.ts`).
 2. `pnpm dev` at the root lists it in the playground (`apps/playground`), with hot reload and the
    five themes: `http://localhost:5173/?example=<slug>`. The embed alone is
-   `pnpm --filter examples-react dev` (`http://localhost:5198/?id=<slug>`, it regenerates the
+   `pnpm --filter examples-react dev` (`http://localhost:5199/?id=<slug>`, it regenerates the
    loaders).
 3. The smoke e2e visits it in every theme (with axe) and inside an iframe. Add a spec for its main
    behaviour in `examples/shared/e2e/examples/<slug>.spec.ts`: it reaches the example only through
