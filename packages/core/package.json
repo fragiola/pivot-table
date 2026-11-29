@@ -46,6 +46,12 @@
             "import": "./dist/drag-and-drop.js",
             "default": "./dist/drag-and-drop.js"
         },
+        "./virtualization": {
+            "@fragiola/source": "./src/features/virtualization/index.ts",
+            "types": "./dist/virtualization.d.ts",
+            "import": "./dist/virtualization.js",
+            "default": "./dist/virtualization.js"
+        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -70,6 +76,11 @@
                 "types": "./dist/drag-and-drop.d.ts",
                 "import": "./dist/drag-and-drop.js",
                 "default": "./dist/drag-and-drop.js"
+            },
+            "./virtualization": {
+                "types": "./dist/virtualization.d.ts",
+                "import": "./dist/virtualization.js",
+                "default": "./dist/virtualization.js"
             },
             "./package.json": "./package.json"
         }
