@@ -7,6 +7,7 @@ export default defineConfig({
     entry: {
         index: "src/index.ts",
         "aggregators-stats": "src/aggregators/stats/index.ts",
+        "drag-and-drop": "src/features/drag-and-drop/index.ts",
     },
     format: "esm",
     platform: "browser",
