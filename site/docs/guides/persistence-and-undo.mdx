@@ -241,15 +241,13 @@ touch keep their computation. Three choices of the app are written in it:
 - the history's own `document.set` is no step (it marks it with a `meta` of its own);
 - a `records.set` is new data, not a step: a commit that leaves the document as it was is skipped.
 
-<Framework name="react">
-
 ```ts title="undo.ts"
 import type {
     CommandEvent,
     PivotTableDocument,
     PivotTableDocumentJson,
     PivotTableModel,
-} from "@fragiola/pivot-table-react";
+} from "@fragiola/pivot-table";
 
 /** What an {@link UndoHistory} shows: the same object until something changes. */
 export interface UndoSnapshot {
@@ -290,7 +288,7 @@ export class UndoHistory {
         this.swap(this.redoBuffer, this.undoBuffer);
     }
 
-    /** The current state, the same object until it changes (bound, for `useSyncExternalStore`). */
+    /** The current state, the same object until it changes (bound, to pass as is: to `useSyncExternalStore` in React). */
     getSnapshot = (): UndoSnapshot => this.snapshot;
 
     /** Calls `listener` whenever the snapshot changes; returns its remover (bound). */
@@ -334,104 +332,6 @@ export class UndoHistory {
     }
 }
 ```
-
-</Framework>
-
-<Framework name="vue">
-
-```ts title="undo.ts"
-import type {
-    CommandEvent,
-    PivotTableDocument,
-    PivotTableDocumentJson,
-    PivotTableModel,
-} from "@fragiola/pivot-table-vue";
-
-/** What an {@link UndoHistory} shows: the same object until something changes. */
-export interface UndoSnapshot {
-    readonly canUndo: boolean;
-    readonly canRedo: boolean;
-    /** the commands undo goes back through, the next one last */
-    readonly undoSteps: readonly string[];
-}
-
-interface Step {
-    readonly command: string;
-    readonly document: PivotTableDocument;
-}
-
-/** The history's own `document.set`s: the history never records them. */
-const OWN = Object.freeze({ source: "undo-history" });
-
-export class UndoHistory {
-    private readonly model: PivotTableModel;
-    private undoBuffer: Step[] = [];
-    private redoBuffer: Step[] = [];
-    private readonly listeners = new Set<() => void>();
-    private snapshot: UndoSnapshot;
-    /** stops listening to the model */
-    readonly dispose: () => void;
-
-    constructor(model: PivotTableModel) {
-        this.model = model;
-        this.dispose = model.subscribe(this.onCommit);
-        this.snapshot = this.createSnapshot();
-    }
-
-    undo() {
-        this.swap(this.undoBuffer, this.redoBuffer);
-    }
-
-    redo() {
-        this.swap(this.redoBuffer, this.undoBuffer);
-    }
-
-    /** The current state, the same object until it changes (bound, to pass as is). */
-    getSnapshot = (): UndoSnapshot => this.snapshot;
-
-    /** Calls `listener` whenever the snapshot changes; returns its remover (bound). */
-    subscribe = (listener: () => void): (() => void) => {
-        this.listeners.add(listener);
-        return () => {
-            this.listeners.delete(listener);
-        };
-    };
-
-    private readonly onCommit = (event: CommandEvent) => {
-        // a step of a continuous gesture, the history's own step, or a change of the data only
-        if (event.transient || event.meta === OWN || event.before.document === event.after.document) {
-            return;
-        }
-        this.undoBuffer.push({ command: event.command, document: event.before.document });
-        this.redoBuffer = [];
-        this.changed();
-    };
-
-    private swap(from: Step[], to: Step[]) {
-        const step = from.pop();
-        if (!step) return;
-        to.push({ command: step.command, document: this.model.get("pivot-table-json") });
-        // the model's document is the JSON it loaded, read-only: `document.set` takes it back
-        this.model.run("document.set", { document: step.document as PivotTableDocumentJson }, { meta: OWN });
-        this.changed();
-    }
-
-    private changed() {
-        this.snapshot = this.createSnapshot();
-        for (const listener of [...this.listeners]) listener();
-    }
-
-    private createSnapshot(): UndoSnapshot {
-        return {
-            canUndo: this.undoBuffer.length > 0,
-            canRedo: this.redoBuffer.length > 0,
-            undoSteps: this.undoBuffer.map((step) => step.command),
-        };
-    }
-}
-```
-
-</Framework>
 
 <Framework name="react">
 
