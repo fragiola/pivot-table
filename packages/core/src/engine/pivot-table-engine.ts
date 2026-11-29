@@ -31,6 +31,7 @@ import type {
     Middleware,
     PivotTableModel,
 } from "../model/pivot-table-model";
+import { directionOf } from "./direction";
 import type {
     Announcement,
     EngineGetMap,
@@ -125,6 +126,14 @@ const MOVES: Readonly<Record<string, Move>> = {
     PageUp: "page-up",
     PageDown: "page-down",
 };
+
+/** Left for Right and Right for Left; any other key as it is. */
+const flipped = (key: string): string =>
+    key === "ArrowLeft"
+        ? "ArrowRight"
+        : key === "ArrowRight"
+          ? "ArrowLeft"
+          : key;
 
 /** A set of listeners: `add` returns the removal, `emit` calls each. */
 function listenersOf<A extends unknown[]>() {
@@ -289,7 +298,13 @@ export function createPivotTableEngine<
                 : at;
         const header = stop.part === "header-cell" ? stop : undefined;
         const group = header?.header.kind === "group";
-        if ((event.key === "Enter" || event.key === " ") && header) {
+        // in a right-to-left table the columns run from the right: Left and Right swap, so each
+        // moves the way it points (and the tree column expands and collapses the way it reads)
+        const pressed =
+            root && directionOf(root) === "rtl"
+                ? flipped(event.key)
+                : event.key;
+        if ((pressed === "Enter" || pressed === " ") && header) {
             if (!group) return false;
             runCommand("group.toggle", {
                 axis: header.axis,
@@ -303,7 +318,7 @@ export function createPivotTableEngine<
             g.rowLayout === "compact" &&
             header.header.level === 0 &&
             header.header.kind !== "value";
-        if (tree && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+        if (tree && (pressed === "ArrowRight" || pressed === "ArrowLeft")) {
             const { key, collapsed } = header.header;
             const toggle = (to: boolean) =>
                 runCommand("group.set-collapsed", {
@@ -311,7 +326,7 @@ export function createPivotTableEngine<
                     key,
                     collapsed: to,
                 });
-            if (event.key === "ArrowRight" && group) {
+            if (pressed === "ArrowRight" && group) {
                 if (collapsed) toggle(false);
                 else
                     focusAt({
@@ -320,7 +335,7 @@ export function createPivotTableEngine<
                     });
                 return true;
             }
-            if (event.key === "ArrowLeft") {
+            if (pressed === "ArrowLeft") {
                 if (group && !collapsed) {
                     toggle(true);
                     return true;
@@ -344,9 +359,7 @@ export function createPivotTableEngine<
             }
         }
         const move =
-            MOVES[
-                event.ctrlKey || event.metaKey ? `ctrl+${event.key}` : event.key
-            ];
+            MOVES[event.ctrlKey || event.metaKey ? `ctrl+${pressed}` : pressed];
         if (!move) return false;
         const page =
             parts.reduce<number | undefined>(

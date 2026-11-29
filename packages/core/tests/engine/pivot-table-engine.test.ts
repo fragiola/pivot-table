@@ -183,6 +183,28 @@ describe("the keyboard of a compact table (a treegrid)", () => {
         ]);
     });
 
+    it("swaps Left and Right in a right-to-left table: each moves and toggles the way it points", () => {
+        const { model, view, focus, walk } = setup();
+        view.root.setAttribute("dir", "rtl");
+        focus(2, 1);
+        expect(walk("ArrowLeft", "ArrowRight")).toEqual([
+            [2, 2], // Left goes on to the next column, which lies to the left
+            [2, 1],
+        ]);
+        focus(3, 0); // North / pear
+        expect(walk("ArrowRight", "ArrowRight")).toEqual([
+            [1, 0], // to North
+            [1, 0], // collapses it
+        ]);
+        expect(
+            model.is("group-collapsed", { axis: "rows", key: ["North"] }),
+        ).toBe(true);
+        expect(walk("ArrowLeft", "ArrowLeft")).toEqual([
+            [1, 0], // expands it
+            [2, 0], // into its first child
+        ]);
+    });
+
     it("toggles a group header with Enter and Space, rows and columns", () => {
         const { model, focus, walk } = setup({
             rows: ["orchard", "fruit"],
