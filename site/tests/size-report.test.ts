@@ -45,6 +45,9 @@ describe("the size report", () => {
             "core /aggregators/stats",
             "core /drag-and-drop",
             "core /virtualization",
+            "react root",
+            "react /drag-and-drop",
+            "react /virtualization",
         ]);
         expect(
             ENTRIES.find((entry) => entry.name === "core /aggregators/stats")
@@ -53,6 +56,10 @@ describe("the size report", () => {
         expect(
             ENTRIES.find((entry) => entry.name === "core /drag-and-drop")?.over,
         ).toBe("packages/core/dist/index.js");
+        expect(
+            ENTRIES.find((entry) => entry.name === "react /virtualization")
+                ?.over,
+        ).toBe("packages/react/dist/index.js");
     });
 
     it("measures a large entry and an entry not built, and fails on neither", async () => {

@@ -4,17 +4,31 @@
 import { describe, expect, it } from "vitest";
 import {
     ADAPTERS,
+    corePinProblem,
     exportProblems,
     publishedExportsProblems,
     unlistedPackages,
 } from "../../scripts/check-package.ts";
 
 describe("the package check", () => {
-    it("lists no adapter yet, and fails a package that is neither the core nor listed", () => {
-        expect(ADAPTERS).toEqual([]);
-        expect(unlistedPackages(["core"])).toEqual([]);
-        expect(unlistedPackages(["core", "react"])).toEqual(["react"]);
-        expect(unlistedPackages(["core", "react"], ["react"])).toEqual([]);
+    it("lists the React adapter, and fails a package that is neither the core nor listed", () => {
+        expect(ADAPTERS.map(({ dir, framework }) => [dir, framework])).toEqual([
+            ["react", "react"],
+        ]);
+        expect(unlistedPackages(["core", "react"])).toEqual([]);
+        expect(unlistedPackages(["core", "react", "vue"])).toEqual(["vue"]);
+        expect(unlistedPackages(["core", "vue"], [{ dir: "vue" }])).toEqual([]);
+    });
+
+    it("wants an adapter to depend on the core at its exact version", () => {
+        const adapter = (pin: string) => ({
+            name: "@fragiola/pivot-table-react",
+            dependencies: { "@fragiola/pivot-table": pin },
+        });
+        expect(corePinProblem(adapter("0.1.0"), "0.1.0")).toBeUndefined();
+        expect(corePinProblem(adapter("^0.1.0"), "0.1.0")).toMatch(
+            /not at 0.1.0/,
+        );
     });
 
     it("refuses a published source condition, a target outside dist or one the tarball lacks", () => {
