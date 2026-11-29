@@ -1,0 +1,143 @@
+---
+title: Derived fields
+description: Group by fields the records do not have - a date's year or month, numbers binned into ranges, any function of a record - with derive in the fields config.
+---
+
+A derived field is computed from a record, once per record when the records are indexed, and then
+groups, filters, orders and aggregates like any field the records hold. The fields config gives
+each one a `derive` function; `/derive` makes the two most common ones, `datePart` and `bin`. The
+derived field's name, its labels (a month's name, a bin's range) and its time zone stay
+**yours**.
+
+<Example id="derived-fields" />
+
+## A derive function
+
+`derive` takes the record as given (before any datatype is applied) and returns a scalar: a
+string, a number, a boolean or `null` (the missing bucket). Functions never enter the
+configuration document: the document names the field, the fields config says how it is made.
+
+```ts title="fields.ts"
+import type { FieldConfig } from "@fragiola/pivot-table-react";
+
+interface Sale {
+    readonly product: string;
+    readonly units: number;
+    readonly revenue: number;
+}
+
+export const FIELDS: readonly FieldConfig[] = [
+    { name: "product", datatype: "string" },
+    { name: "units", datatype: "number", areas: ["values"] },
+    { name: "revenue", datatype: "number", areas: ["values"] },
+    // a field of its own, from two of the record's
+    {
+        name: "bulk",
+        derive: (record) => ((record as Sale).units >= 10 ? "Bulk" : "Single"),
+    },
+    {
+        name: "unitPrice",
+        datatype: "number",
+        areas: ["values"],
+        derive: (record) => {
+            const sale = record as Sale;
+            return sale.units === 0 ? null : sale.revenue / sale.units;
+        },
+    },
+];
+```
+
+```ts title="config.ts"
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+
+export const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["bulk", "product"],
+    values: [{ id: "price", aggregator: "average", fields: ["unitPrice"] }],
+};
+```
+
+A derived field is listed by `get("fields")` with `derived: true`. A command that runs a `derive`
+function that throws is `refused`, with the error's message, and the state is put back. A typed model (`createPivotTableModel<{ record: Sale; field: ... }>`) gives
+`derive` the record's type, without the cast.
+
+## Parts of a date
+
+`datePart(field, part, { timeZone? })` reads a date from the record's `field` (a `Date`, epoch
+milliseconds, or a string `Date.parse` reads) and returns one part of it:
+
+| part | value |
+| --- | --- |
+| `year` | `2024` |
+| `quarter` | `1` to `4` |
+| `month` | `1` to `12` |
+| `day` | `1` to `31` |
+| `weekday` | `1` (Monday) to `7` (Sunday) |
+| `hour` | `0` to `23` |
+| `minute` | `0` to `59` |
+| `date` | `"2024-03-08"` |
+| `year-month` | `"2024-03"` |
+
+Parts are numbers or sortable keys, never names: they sort right in natural order, and the
+month's or the weekday's name is yours (`Intl.DateTimeFormat`, see
+[Labels and formats](/docs/getting-started/labels-and-formats)). A record with no date is in the
+missing bucket.
+
+```ts title="fields.ts"
+import type { FieldConfig } from "@fragiola/pivot-table-react";
+import { datePart } from "@fragiola/pivot-table-react/derive";
+
+export const FIELDS: readonly FieldConfig[] = [
+    { name: "date", datatype: "string", areas: ["values"] },
+    { name: "orderYear", derive: datePart("date", "year") },
+    { name: "orderQuarter", derive: datePart("date", "quarter") },
+    { name: "orderMonth", derive: datePart("date", "year-month", { timeZone: "Europe/Lisbon" }) },
+];
+```
+
+The parts are read in UTC by default, or in the IANA zone you give, through `Intl`; the zone of
+the machine running the code is never read, so a server and a browser group the same dates the
+same way. A date-only string (`"2024-03-08"`) is midnight UTC: read it in UTC. An unknown time
+zone throws a `RangeError` when the config is written, not while indexing.
+
+## Numbers in ranges
+
+`bin(field, width)` puts a number into a bin of that width and returns the bin's lower bound: a
+number, so the bins sort numerically.
+
+```ts
+import type { FieldConfig } from "@fragiola/pivot-table-react";
+import { bin } from "@fragiola/pivot-table-react/derive";
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "size", derive: bin("units", 10) }, // 0, 10, 20, ...
+    { name: "priceBand", derive: bin("revenue", 250) }, // 0, 250, 500, ...
+];
+```
+
+It reads numbers and numeric strings; anything else is `null`. A negative number falls in the
+bin below (`-3` with a width of 10 is `-10`). A zero, negative or non-finite width throws a
+`RangeError` when the config is written. The bin's label is yours:
+
+```ts
+/** A size bin's words: `10–19 units`. */
+const sizeLabel = (value: number) => `${value}–${value + 9} units`;
+```
+
+## Grouping by the derived fields
+
+The configuration names a derived field like any other, on an axis, in a filter or as a value's
+input:
+
+```ts
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["orderYear", "orderQuarter"],
+    cols: ["size"],
+    values: [{ id: "orders", aggregator: "count", fields: [] }],
+    filters: { orderYear: { include: [2024] } },
+};
+```
+
+The derivations run once per record set (the records are indexed once, for each `records.set`), never on a regroup, a
+filter or an order: changing what the table shows does not compute them again.

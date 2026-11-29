@@ -1,0 +1,146 @@
+---
+title: JSON document
+description: The pivot configuration's types and JSON Schema - axes, values, filters, orders, collapsed groups, totals and layout - and validatePivotTable.
+---
+
+A pivot table is configured by a JSON document: which fields group the rows and the columns,
+which values the cells show, the filters, the orders, the collapsed groups, the totals and the
+row layout. It is what the model loads, what `model.get("pivot-table-json")` gives back and what
+`document.set` replaces. It holds no data and no function: the records, the fields' datatypes,
+orders and derivations are model options ([the configuration document](/docs/concepts/document)).
+Storing it, sending it and migrating it stay yours.
+
+```json title="pivot-table.json"
+{
+    "version": 1,
+    "rows": ["region", "country"],
+    "cols": ["year"],
+    "values": [
+        { "id": "revenue", "aggregator": "sum", "fields": ["revenue"] },
+        { "id": "p90", "aggregator": "quantile", "fields": ["revenue"], "options": { "q": 0.9 } }
+    ],
+    "valuesAxis": "cols",
+    "filters": { "channel": { "exclude": [null] } },
+    "order": {
+        "rows": { "by": "value", "valueId": "revenue", "direction": "desc" },
+        "cols": { "by": "key", "direction": "asc" }
+    },
+    "collapsed": { "rows": [["North"]], "cols": [] },
+    "totals": { "rows": true, "cols": true, "subtotals": true },
+    "rowLayout": "compact"
+}
+```
+
+`quantile` comes from [`/aggregators/stats`](/docs/api/aggregators): a document naming it loads on
+a model given that aggregator.
+
+## `PivotTableDocument`
+
+The document as the model writes it (`get("pivot-table-json")`): every field filled, frozen.
+
+| field | type | description |
+| --- | --- | --- |
+| `version` | `1` | the document's format version, `PIVOT_TABLE_DOCUMENT_VERSION` |
+| `rows` | `readonly FieldName<T>[]` | the fields that group the rows, outermost first (default `[]`) |
+| `cols` | `readonly FieldName<T>[]` | the fields that group the columns, outermost first (default `[]`); a field is on one axis at most |
+| `values` | `readonly Value<T>[]` | the values the cells show, in order (default `[]`) |
+| `valuesAxis` | `Axis` | the axis the values are laid along when there are several: `cols` (the default) or `rows` |
+| `filters` | `{ [field]: Filter }` | each field's value filter (default `{}`) |
+| `order` | `{ rows: Order, cols: Order }` | how each axis orders the children of each group (default by key, ascending) |
+| `collapsed` | `{ rows: KeyPath[], cols: KeyPath[] }` | the collapsed groups of each axis, by key path (default none) |
+| `totals` | `Totals` | which totals the table shows (default all of them) |
+| `rowLayout` | `RowLayout` | `compact` (the default: one tree column, a treegrid) or `tabular` (one column per row field, a grid) |
+
+`PivotTableDocumentJson<T>` is the document as a model loads it: every field but `version`
+optional, and a value's `id` too (a `ValueJson<T>`): the defaults fill the rest at load, and the
+model's `createId` makes the missing ids.
+
+## `Value`
+
+A value the cells show: an aggregator over 0, 1 or 2 input fields.
+
+| field | type | description |
+| --- | --- | --- |
+| `id` | `string` | unique in the document; what orders, scales and commands name it by |
+| `aggregator` | `string` | an aggregator's id (`sum`, `countUnique`, one of yours) the model knows |
+| `fields` | `readonly FieldName<T>[]` | its input fields, as many as the aggregator's `inputs` (`[]` for `count`) |
+| `options` | `AggregatorOptions` | optional: the aggregator's options, as JSON (`{ q: 0.9 }`, `{ over: "count" }`, `{ population: true }`) |
+
+## `Totals`
+
+| field | type | description |
+| --- | --- | --- |
+| `rows` | `boolean` | the grand total row (default `true`) |
+| `cols` | `boolean` | the grand total column (default `true`) |
+| `subtotals` | `boolean` | every group's subtotal (default `true`) |
+
+An axis with no field always shows its total line. Every level is aggregated whatever the flags
+say: they and the collapsed groups only change what is shown.
+
+## The other types
+
+- `Scalar`: `string | number | boolean | null`, a value a record holds for a field. `null` is the
+  **missing** bucket (a missing attribute, `null` or `undefined` in a record), distinct from the
+  string `"null"`.
+- `KeyPath`: `readonly Scalar[]`, a group on an axis: the values of the axis' fields from its root
+  (`["North", "Norway"]`; `[]` is the grand total). Only a group above the last field collapses.
+- `Filter`: `{ exclude: Scalar[] }` (the values left out) or `{ include: Scalar[] }` (the only
+  values kept). An empty exclusion is no filter; an empty inclusion keeps nothing.
+- `Order`: `{ by: "key", direction }` (the field's order: natural, explicit or a comparator) or
+  `{ by: "value", valueId, direction }` (each group's children by their total of that value, ties by
+  key; a group with no value last).
+- `Direction`: `asc` or `desc`. A descending key order keeps the missing bucket last.
+- `Axis`: `rows` or `cols`. `RowLayout`: `compact` or `tabular`.
+- `AggregatorOptions`: `{ [name: string]: JsonValue }`, an aggregator's options.
+- `FieldName<T>`: a field's name, `T["field"]`, typed by the registry.
+- `PivotTableTypes`: the registry, its `record` (one record's shape) and its `field` (the field
+  names); `DefaultTypes` is the registry a model without one uses (any object, any string).
+
+```ts title="types.ts"
+import type { PivotTableDocumentJson, PivotTableTypes } from "@fragiola/pivot-table";
+
+interface Types extends PivotTableTypes {
+    readonly record: { region: string; year: number; revenue: number };
+    readonly field: "region" | "year" | "revenue";
+}
+
+export const config: PivotTableDocumentJson<Types> = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ aggregator: "sum", fields: ["revenue"] }],
+};
+```
+
+## Validation
+
+```ts
+function validatePivotTable(json: unknown, options?: ValidateOptions): readonly ValidationIssue[];
+```
+
+`validatePivotTable` gives every issue of a document (none when it is valid), each at its JSON
+path: its shape against the JSON Schema and, given the model's options, what the schema cannot
+say: an unknown aggregator, a wrong number of input fields, a field hidden or out of its areas, a
+field on both axes, a duplicate value id, an order by a value that is not there, a collapsed
+grand total or leaf. Check an untrusted document with it before `createPivotTableModel`, which
+throws a `PivotTableValidationError` (an `Error` with the same `issues`) on one.
+
+`ValidateOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `aggregators` | `readonly Aggregator[]` | `builtInAggregators` | the aggregators a value may name, the model's |
+| `fields` | `readonly FieldConfig[]` | `[]` | the fields configuration, for `hidden` and `areas` |
+
+```ts
+import { validatePivotTable } from "@fragiola/pivot-table";
+
+validatePivotTable({ version: 1, rows: ["region"], cols: ["region"], values: [{ aggregator: "avg" }] });
+// [
+//     { path: "/values/0", message: 'unknown aggregator "avg"' },
+//     { path: "/cols/0", message: 'field "region" is already on the rows' },
+// ]
+```
+
+`pivotTableSchema` is the document's JSON Schema (a JSON Schema 2020-12 subset, plain data), to check a
+document elsewhere or to describe it to an assistant; `validatePivotTable` checks the same shape.

@@ -1,0 +1,130 @@
+---
+title: PivotTable.HeaderCell
+description: A row or column header - a th with its role, spans, level and collapse state, a stop of the roving focus, whose label and toggle are yours.
+---
+
+`PivotTable.HeaderCell` renders a header as a `th`: a `columnheader` in the head or a `rowheader`
+in the body, with its spans. `PivotTable.Row`'s children function gives its `cell`
+(`cell.part === "header-cell"`). Its content is yours: the key's label (the package formats
+nothing), and on a group a collapse toggle wired by
+[`useGroupToggle`](/docs/api/hooks#usegrouptoggle). Its part hook,
+[`useHeaderCell`](/docs/api/hooks#useheadercell), gives the same state and attributes for a `th` of
+your own.
+
+## Behaviour
+
+- A header stands for a group (`kind: "group"`), a leaf, a subtotal, the grand total (`key` is
+  `[]`) or, with two values or more along its axis, a value (`kind: "value"`, with its `valueId`).
+- Its `children` are nodes, or a function of its state called again only when the state changes:
+  a collapse that only moves the header below does not call it.
+- `missing` marks the missing bucket (a record with no value, `null` or `undefined` for the
+  field): its label is yours ("(none)", "Unknown").
+- It is a stop of the roving focus; `tabStop` says it holds the table's tab stop, `focused` that
+  it has the focus.
+- With `virtualization()`, a tabular row header cut by the window's start is repeated in the
+  window's first line (`continued`), the row headers stay in view by structural sticky style, and
+  each header carries `aria-colindex`.
+
+It renders a `th` with `data-pivot-table-part="header-cell"`, `role="columnheader"` or
+`role="rowheader"`, `colspan` and `rowspan` past one, `tabindex` (`0` on the tab stop, else `-1`),
+`data-pivot-table-path`, `data-axis`, `data-level`, `data-row-index`, `data-col-index`,
+`data-value-id` (a value's header) and, present or absent, `data-subtotal`, `data-total`,
+`data-collapsed`, `data-expanded`, `data-missing`, `data-continued` and `data-focused`.
+
+## Keyboard
+
+| key | action |
+| --- | --- |
+| Enter, Space | on a group, collapse or expand it (`group.toggle`) |
+| Right | in the compact tree column, expand a collapsed group, or go to its first child |
+| Left | in the compact tree column, collapse an expanded group, or go to its parent |
+
+The other keys move the focus over the table ([`PivotTable.Table`](/docs/api/table)).
+
+## Usage
+
+```tsx title="header.tsx"
+import {
+    type HeaderCellState,
+    type HeaderGridCell,
+    PivotTable,
+    useGroupToggle,
+} from "@fragiola/pivot-table-react";
+
+export function Header({ cell }: { cell: HeaderGridCell }) {
+    return (
+        <PivotTable.HeaderCell
+            cell={cell}
+            className={(state) => (state.total ? "header header-total" : "header")}
+        >
+            {renderHeader}
+        </PivotTable.HeaderCell>
+    );
+}
+
+// a module function of the state: called again only when the header's state changes
+const renderHeader = (state: HeaderCellState) => <HeaderContent state={state} />;
+
+function labelOf(state: HeaderCellState) {
+    if (state.total) return "Total";
+    if (state.kind === "value") return state.valueId ?? "";
+    if (state.missing) return "(none)";
+    return String(state.key.at(-1));
+}
+
+function HeaderContent({ state }: { state: HeaderCellState }) {
+    const label = labelOf(state);
+    return (
+        <span className="header-content">
+            {state.group && <GroupToggle state={state} label={label} />}
+            {label}
+        </span>
+    );
+}
+
+function GroupToggle({ state, label }: { state: HeaderCellState; label: string }) {
+    const toggle = useGroupToggle(state);
+    return (
+        <button
+            type="button"
+            {...toggle.props}
+            aria-label={`${toggle.state.collapsed ? "Expand" : "Collapse"} ${label}`}
+        >
+            {toggle.state.collapsed ? "▸" : "▾"}
+        </button>
+    );
+}
+```
+
+<Example id="subtotals-and-collapse" />
+
+## Props
+
+The header's own props (`HeaderCellProps`). It also takes the
+[common props](/docs/api/root#common-props) and every `th` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `cell` | `HeaderGridCell` | required | the header cell part `PivotTable.Row`'s children function gives |
+| `children` | `ReactNode \| ((state: HeaderCellState) => ReactNode)` | | its content (the key's label, a collapse toggle), or a function of its state, called again only when the state changes |
+
+## State
+
+What `className`, `style`, `render` and a children function receive (`HeaderCellState`, the same
+as [`useHeaderCell`](/docs/api/hooks#useheadercell)'s):
+
+| field | type | description |
+| --- | --- | --- |
+| `axis` | `Axis` | `rows` (a row header) or `cols` (a column header) |
+| `key` | `KeyPath` | the group's key from the axis root (`[]` for the grand total) |
+| `kind` | `LineKind \| "value"` | `group`, `leaf`, `subtotal`, `total`, or `value` for a value's header |
+| `level` | `number` | its header level (a column header's row, a row header's column) |
+| `valueId` | `string \| null` | the value a value's header (or its line) stands for |
+| `group` | `boolean` | a group that can collapse and expand (Enter or Space toggles it) |
+| `collapsed` | `boolean` | the group is collapsed |
+| `subtotal` | `boolean` | a subtotal's header |
+| `total` | `boolean` | the grand total's header |
+| `missing` | `boolean` | a key of the missing bucket (a missing value, `null` or `undefined`): its label is yours |
+| `continued` | `boolean` | a header cut by a virtual window's start, repeated in its first line |
+| `tabStop` | `boolean` | it is the table's tab stop (`tabindex="0"`) |
+| `focused` | `boolean` | it has the focus |

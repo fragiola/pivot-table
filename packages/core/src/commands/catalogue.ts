@@ -1,6 +1,7 @@
 // Every command of the core, in the order `get("commands")` lists them.
 import { batch } from "./batch";
 import type { CommandDefinition } from "./define";
+import { documentSet } from "./document";
 import { fieldMove } from "./field";
 import {
     filterClear,
@@ -46,5 +47,6 @@ export const CATALOGUE = [
     totalsSet,
     layoutSet,
     recordsSet,
+    documentSet,
     batch,
 ] as unknown as readonly CommandDefinition[];

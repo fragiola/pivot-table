@@ -26,9 +26,9 @@
 #                     scripts, site) and a manual run: every suite. A renamed file counts under
 #                     both its paths.
 #   E2E               the playground's suite and each examples app's (a matrix), in Playwright's
-#                     image (no browser install), when Changes selects them. None exists until the
-#                     React Epic: both jobs are skipped.
-#   Site export       fragiola.com builds /pivot-table from `pnpm site:export` (contract v1.8,
+#                     image (no browser install), when Changes selects them: apps/playground and
+#                     examples/react (every examples/<framework> with a playwright.config.ts).
+#   Site export       fragiola.com builds /pivot-table from `pnpm site:export` (contract v1.9,
 #                     fragiola/www CONTRACT.md), validated the way www's deploy runs it. The export
 #                     comes with the React Epic's embed app: until `site/export.ts` exists the step
 #                     is skipped.

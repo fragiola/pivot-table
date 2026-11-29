@@ -1,0 +1,147 @@
+---
+title: Drill-down
+description: Open the records behind a cell - read them with cell-records-by, or the criteria that select them with cell-filter-by, and show them in a dialog of your own.
+---
+
+Every cell, subtotal and total of a pivot table stands for a set of records. Drilling down shows
+them. The model answers two questions about a cell: which records it holds
+(`get("cell-records-by")`) and which field values select them (`get("cell-filter-by")`), the
+second for a server that holds the data. What opens (a dialog, a side panel, a new page), what it
+lists and how it formats it stay **yours**.
+
+<Example id="drill-down" />
+
+## A cell's records
+
+A cell is found by its row's key and its column's key: the paths of its groups from each axis
+root (`[]` for a grand total). `useCell` gives both in its state, with the cell's `count`:
+
+```ts
+const records = model.get("cell-records-by", {
+    rowKey: ["Furniture", "Desk"],
+    colKey: [2024],
+});
+```
+
+The records are the model's own (an array of objects is kept as given, never copied), in record order,
+and the document's filters apply: a record a filter leaves out is in no cell. A subtotal's key is
+its group's (`["Furniture"]`), and the grand total's is `[]` on both axes, so the same call
+drills into any line.
+
+## A cell that opens them
+
+Render the value cells on your own `td` with `useCell`: its `props` carry the cell's role,
+attributes and tab stop, and a click or a key is yours to add. Enter on a cell is free (the table
+uses Enter only on group headers), so it can open the records too.
+
+```tsx title="drill-cell.tsx"
+import { type CellState, useCell, type ValueGridCell } from "@fragiola/pivot-table-react";
+
+export function DrillCell({ cell, onDrill }: { cell: ValueGridCell; onDrill: (state: CellState) => void }) {
+    const { state, props } = useCell(cell);
+    const open = () => {
+        if (state.count > 0) onDrill(state);
+    };
+    return (
+        <td
+            {...props}
+            aria-haspopup={state.count > 0 ? "dialog" : undefined}
+            onClick={open}
+            onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                open();
+            }}
+        >
+            {state.value === null ? "" : String(state.value)}
+        </td>
+    );
+}
+```
+
+In `PivotTable.Row`'s children function, return it for the value cells:
+
+```tsx
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") {
+        return <PivotTable.HeaderCell cell={cell}>{renderHeader}</PivotTable.HeaderCell>;
+    }
+    return <DrillCell cell={cell} onDrill={drill} />;
+}
+```
+
+`drill` comes from the app: a module function, or a React context the component that owns the
+dialog provides, so the children function stays stable.
+
+## The dialog
+
+The dialog reads the records when it opens, from the cell's keys. The example keeps the cell
+shown in its own state, apart from the dialog's `open`, so the content stays during the exit
+animation:
+
+```tsx title="drill-down.tsx"
+import type { CellState, PivotTableModel } from "@fragiola/pivot-table-react";
+
+interface Sale {
+    readonly date: string;
+    readonly product: string;
+    readonly revenue: number;
+}
+
+/** How many records the dialog lists. */
+const SHOWN = 100;
+
+export function Records({ model, cell }: { model: PivotTableModel; cell: CellState }) {
+    const records = model.get("cell-records-by", {
+        rowKey: cell.rowKey,
+        colKey: cell.colKey,
+    }) as readonly Sale[];
+    return (
+        <>
+            <h2>{records.length} sales</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Product</th>
+                        <th>Revenue</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {records.slice(0, SHOWN).map((sale, index) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the records have no id
+                        <tr key={index}>
+                            <td>{sale.date}</td>
+                            <td>{sale.product}</td>
+                            <td>{sale.revenue}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </>
+    );
+}
+```
+
+The example uses Fragiola UI's `Dialog` (a modal, its focus trapped and given back to the cell on
+close); a native `<dialog>` works the same way. A typed model
+(`createPivotTableModel<{ record: Sale; field: keyof Sale & string }>(...)`) types the records
+without the cast.
+
+## The criteria instead of the records
+
+When the records live on a server and the table was computed from a summary, ask for the field
+values that select the cell, and send them as a query:
+
+```ts
+const criteria = model.get("cell-filter-by", {
+    rowKey: ["Furniture", "Desk"],
+    colKey: [2024],
+});
+// { category: "Furniture", product: "Desk", year: 2024 }
+```
+
+The criteria are the axes' keys only: the document's own filters (`get("pivot-table-json").filters`)
+apply besides, so send both. `null` is the missing bucket (a record without the field). A key
+longer than its axis has fields gives `undefined`.

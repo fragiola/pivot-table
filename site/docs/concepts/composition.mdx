@@ -1,0 +1,185 @@
+---
+title: Composition
+description: You assemble the table from its parts. Collection parts call your function per row, row part and area item; part hooks wire your own elements.
+---
+
+A pivot table is not one component with a hundred props: you assemble it from parts, and each part
+renders one element (or, for a collection, none) with its role, its attributes and its state. The
+lists are yours to render: `PivotTable.Cols`, `PivotTable.Rows`, `PivotTable.Row` and
+`PivotTable.Area` call a **children function** once per item, and you return the part for it, with
+your own content and classes. Where a part's element is not enough, a **part hook** puts the same
+behaviour on an element of your own.
+
+## The parts
+
+```text
+PivotTable.Root                  div       the model, the engine, the subscriptions
+├── PivotTable.Areas             div       the field list
+│   └── PivotTable.Area          div       an area: unused, rows, cols, values      (item) => …
+│       ├── PivotTable.Field     div       a field, in unused, rows or cols
+│       ├── PivotTable.Value     div       a value, in the values area
+│       └── DropIndicator        div       where a drag would drop (/drag-and-drop)
+└── PivotTable.Table             table     a treegrid (compact) or a grid (tabular)
+    ├── PivotTable.Head          thead
+    │   └── PivotTable.Cols      (none)    one per column header level              (rowIndex) => …
+    │       └── PivotTable.Row   tr                                                 (cell) => …
+    │           ├── PivotTable.Corner      td   above the row headers
+    │           └── PivotTable.HeaderCell  th   a column header
+    └── PivotTable.Body          tbody
+        └── PivotTable.Rows      (none)    one per visible row line                 ({ rowIndex, line }) => …
+            └── PivotTable.Row   tr                                                 (cell) => …
+                ├── PivotTable.HeaderCell  th   a row header
+                └── PivotTable.Cell        td   a value
+```
+
+Everything is optional but the root: a report with no field list renders only the table, a
+settings panel only the areas, and you may put both in any layout (a sidebar, a popover, two
+columns), with your own elements between them.
+
+## The children functions
+
+Each collection part calls your function with what it needs to render one item, and nothing more:
+
+| part | called with | render |
+| --- | --- | --- |
+| `PivotTable.Cols` | a head row's grid `rowIndex` | a `PivotTable.Row` |
+| `PivotTable.Rows` | `{ rowIndex, line }`: the row's grid index and its visible line (key, depth, kind) | a `PivotTable.Row` |
+| `PivotTable.Row` | each part of the row, in order: `corner`, `header-cell` or `cell` (a `GridCell`) | `PivotTable.Corner`, `PivotTable.HeaderCell` or `PivotTable.Cell` |
+| `PivotTable.Area` | a field's name, or a value's id in the values area | `PivotTable.Field` or `PivotTable.Value` |
+
+`PivotTable.HeaderCell` and `PivotTable.Cell` take either nodes or a function of their state as
+children: the header's key, kind and flags, the cell's value, kind and count.
+
+```tsx
+function renderCell(cell: GridCell) {
+    switch (cell.part) {
+        case "corner":
+            return <PivotTable.Corner />;
+        case "header-cell":
+            return (
+                <PivotTable.HeaderCell cell={cell}>{renderHeader}</PivotTable.HeaderCell>
+            );
+        case "cell":
+            return <PivotTable.Cell cell={cell}>{renderValue}</PivotTable.Cell>;
+    }
+}
+```
+
+You can branch on anything the item carries: a row's `line.kind` (`total`, `subtotal`, `group`,
+`leaf`), a header's `axis` or `header.kind`, a cell's `row` and `col`. The function is called again
+only for an item that changed, as long as the function itself is stable: write it at module level,
+or keep it with `useCallback`
+([The computation and performance](/docs/concepts/computation#keep-the-children-functions-stable)).
+
+## The field list
+
+`PivotTable.Areas` holds the four areas; each `PivotTable.Area` lists its items. Name each one,
+and put your own controls inside a field or a value: a filter menu, an aggregator select, a remove
+button. With `dragAndDrop()` the fields move between the areas by pointer or by keyboard
+([Drag and drop](/docs/guides/drag-and-drop)).
+
+```tsx
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-react";
+import { FilterMenu, ValueControls } from "./controls";
+import { AREA_LABELS, fieldLabel } from "./fields";
+
+const AREAS: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+
+export function FieldList() {
+    return (
+        <PivotTable.Areas>
+            {AREAS.map((area) => (
+                <PivotTable.Area
+                    key={area}
+                    area={area}
+                    aria-label={AREA_LABELS[area]}
+                >
+                    {area === "values" ? renderValueItem : renderField}
+                </PivotTable.Area>
+            ))}
+        </PivotTable.Areas>
+    );
+}
+
+function renderField(name: string) {
+    return (
+        <PivotTable.Field field={name}>
+            {fieldLabel(name)}
+            <FilterMenu field={name} />
+        </PivotTable.Field>
+    );
+}
+
+function renderValueItem(valueId: string) {
+    return (
+        <PivotTable.Value valueId={valueId}>
+            <ValueControls valueId={valueId} />
+        </PivotTable.Value>
+    );
+}
+```
+
+`FilterMenu` and `ValueControls` are your components, wired by `useFieldFilter` and
+`useValueControls` ([Field controls](/docs/guides/field-controls)).
+
+## Part hooks on your own elements
+
+Every part that stands for an entity has its hook, which gives its state and the props to spread:
+`useHeaderCell`, `useCell`, `useField`, `useValue`. The part is then your element, with your
+handlers, and keeps the role, the position attributes, the tab stop and the keyboard:
+
+```tsx
+import { useCell, type ValueGridCell } from "@fragiola/pivot-table-react";
+import { formatValue, styleOf } from "./format";
+import { openRecords } from "./records";
+
+function ClickableCell({ cell }: { cell: ValueGridCell }) {
+    const { state, props } = useCell(cell);
+    return (
+        <td {...props} onClick={() => openRecords(state.rowKey, state.colKey)}>
+            {formatValue(state.value, styleOf(state.kind, []))}
+        </td>
+    );
+}
+```
+
+The controls the package has no element for are hooks only: `useGroupToggle` on your collapse
+button, `useFieldFilter`, `useValueControls` and `useOrderControl` on your menus, selects and
+buttons. `usePivotTable` gives the model and the engine anywhere inside the root, and
+`createPivotTableRef` / `usePivotTableRef` outside it.
+
+## The render prop
+
+Each part also takes `render`, to replace its element while keeping everything it sets: an
+element whose props are merged with the part's, or a function of the props and the state. An area
+as a `fieldset` with its drop indicator inside:
+
+```tsx
+import { PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
+import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
+
+function renderArea(props: RenderedProps) {
+    return (
+        <fieldset {...props}>
+            {props.children}
+            <DropIndicator className="drop-line" />
+        </fieldset>
+    );
+}
+
+export const RowsArea = () => (
+    <PivotTable.Area area="rows" aria-label="Rows" render={renderArea}>
+        {renderField}
+    </PivotTable.Area>
+);
+```
+
+[The primitive contract](/docs/concepts/primitive-contract) lists what every part accepts.
+
+## The whole UI
+
+The [full UI](/examples/full-ui) example assembles every part: the four areas with draggable
+fields, a filter menu per field, an aggregator and field select per value, an order per axis, the
+table with its collapse toggles, and a live region that says what happened in the app's words.
+
+<Example id="full-ui" />

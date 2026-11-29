@@ -1,0 +1,234 @@
+---
+title: Labels and formats
+description: The package has no text and formats nothing. Label fields, keys, totals and aggregators yourself, and format each value by its kind with Intl.
+---
+
+The package renders **no word and no formatted number**. A header gives its key as data (the
+values of the axis' fields from the root), a cell gives its value as a number, a list or a scalar
+with its aggregator's `kind`, and the table, the toggles and the controls have no accessible name
+of their own. What a reader sees and hears is your app's: its language, its locale, its currency,
+its word for a missing value.
+
+The examples keep every word in one copyable file, `_kit/fields.ts`, and every format in
+`_kit/format.ts` (open them from any example's code panel).
+
+## Label the fields
+
+A field's name is a key of your records (`region`, `revenue`); its label sits beside the fields
+configuration, in your app:
+
+```ts title="fields.ts"
+const FIELD_LABELS: Readonly<Record<string, string>> = {
+    region: "Region",
+    country: "Country",
+    year: "Year",
+    month: "Month",
+    revenue: "Revenue",
+};
+
+export function fieldLabel(field: string): string {
+    return FIELD_LABELS[field] ?? field;
+}
+```
+
+## Label the keys and the missing bucket
+
+A header's `key` is a key path: `["Europe", "France"]` for a country under its region. Its last
+part is the header's own value, read by the field at its level (`config.rows[key.length - 1]`).
+`null` is the missing bucket (a record without the field, or with `null` or `undefined`): the
+header is `data-missing` and its state's `missing` is true, and the word for it is yours. A total
+has an empty key, a subtotal the key of its group.
+
+```ts title="fields.ts"
+import type { KeyPath, LineKind, Scalar } from "@fragiola/pivot-table-react";
+import { monthName } from "./format";
+
+/** A key's label: a month's name, a quarter's `Q2`, the missing bucket's `Not set`. */
+export function keyLabel(field: string | undefined, value: Scalar): string {
+    if (value === null) return "Not set";
+    if (field === "month" && typeof value === "number") return monthName(value);
+    if (field === "quarter") return `Q${value}`;
+    return String(value);
+}
+
+/** A header's label: its key's last part, or the words of a total or a subtotal. */
+export function headerLabel(
+    header: { key: KeyPath; kind: LineKind | "value" },
+    fields: readonly string[],
+): string {
+    const { key, kind } = header;
+    if (kind === "total") return "Total";
+    const last = keyLabel(fields[key.length - 1], key.at(-1) ?? null);
+    return kind === "subtotal" ? `${last} total` : last;
+}
+```
+
+A header cell's children function reads the configuration's fields for its axis:
+
+```tsx title="header.tsx"
+import {
+    type HeaderCellState,
+    usePivotTable,
+} from "@fragiola/pivot-table-react";
+import { headerLabel, valueLabel } from "./fields";
+
+export function Header({ state }: { state: HeaderCellState }) {
+    const { model } = usePivotTable();
+    const config = model.get("pivot-table-json");
+    const value = config.values.find((each) => each.id === state.valueId);
+    return state.kind === "value" && value
+        ? valueLabel(value)
+        : headerLabel(state, config[state.axis]);
+}
+```
+
+## Label the aggregators and the values
+
+An aggregator is an id (`sum`, `countUnique`, your own). With two values or more, the values make
+a header level of their own (`kind: "value"`), and its label is yours too:
+
+```ts title="fields.ts"
+const AGGREGATOR_LABELS: Readonly<Record<string, string>> = {
+    count: "Count",
+    countUnique: "Count unique",
+    sum: "Sum",
+    average: "Average",
+    fractionOfTotal: "Share of total",
+};
+
+export function aggregatorLabel(id: string): string {
+    return AGGREGATOR_LABELS[id] ?? id;
+}
+
+/** A value's label: `Sum of Revenue`, `Count`. */
+export function valueLabel(value: {
+    aggregator: string;
+    fields: readonly string[];
+}): string {
+    const name = aggregatorLabel(value.aggregator);
+    return value.fields.length === 0
+        ? name
+        : `${name} of ${value.fields.map(fieldLabel).join(" over ")}`;
+}
+```
+
+## Format a value by its kind
+
+Every aggregator declares the `kind` of its value, and a cell's state carries it, so one function
+formats every value in its style: `count` a whole number, `ratio` a percentage (a fraction of the
+total is `0.25`, not `25`), `number` a measure (money when the field is money), `text` a list of
+distinct values (`listUnique`), `scalar` a value as the records hold it (`first`, `last`). A cell
+with no record, or no value to show, is `null`, never `NaN`.
+
+Make each `Intl.NumberFormat` once and keep it: a table formats thousands of cells.
+
+```ts title="format.ts"
+import type { AggregatorKind, CellValue } from "@fragiola/pivot-table-react";
+
+export type ValueStyle = "currency" | "integer" | "decimal" | "percent";
+
+const OPTIONS: Record<ValueStyle, Intl.NumberFormatOptions> = {
+    currency: { style: "currency", currency: "USD", maximumFractionDigits: 0 },
+    integer: { maximumFractionDigits: 0 },
+    decimal: { maximumFractionDigits: 1 },
+    percent: { style: "percent", maximumFractionDigits: 1 },
+};
+
+const formats = new Map<string, Intl.NumberFormat>();
+
+export function numberFormat(style: ValueStyle, locale = "en-US") {
+    const id = `${locale}:${style}`;
+    let format = formats.get(id);
+    if (!format) {
+        format = new Intl.NumberFormat(locale, OPTIONS[style]);
+        formats.set(id, format);
+    }
+    return format;
+}
+
+/** A ratio as a share, a count as a whole number, money for a money field, else a measure. */
+export function styleOf(
+    kind: AggregatorKind | undefined,
+    fields: readonly string[],
+): ValueStyle {
+    if (kind === "ratio") return "percent";
+    if (kind === "count") return "integer";
+    return fields.includes("revenue") ? "currency" : "decimal";
+}
+
+/** A cell's value as text: a number in its style, a list joined, nothing for `null`. */
+export function formatValue(value: CellValue, style: ValueStyle, locale = "en-US") {
+    if (value === null) return "";
+    if (typeof value === "number") return numberFormat(style, locale).format(value);
+    if (Array.isArray(value)) {
+        return new Intl.ListFormat(locale, { style: "narrow", type: "unit" }).format(
+            value.map(String),
+        );
+    }
+    return String(value);
+}
+```
+
+A cell's children function reads its value's fields from the configuration:
+
+```tsx title="value.tsx"
+import { type CellState, usePivotTable } from "@fragiola/pivot-table-react";
+import { formatValue, styleOf } from "./format";
+
+export function Value({ state }: { state: CellState }) {
+    const { model } = usePivotTable();
+    const value = model
+        .get("pivot-table-json")
+        .values.find((each) => each.id === state.valueId);
+    return formatValue(state.value, styleOf(state.kind, value?.fields ?? []));
+}
+```
+
+## Format dates and date parts
+
+Dates group best as sortable keys: a `datePart` derived field
+([Derived fields](/docs/guides/derived-fields)) gives a month as `1` to `12`, a day as
+`YYYY-MM-DD`, never a name. The name is an `Intl.DateTimeFormat` away, read in UTC so it never
+shifts by the reader's time zone:
+
+```ts title="format.ts"
+const monthFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** A month's name (1 to 12) in a locale: `Mar`, `March`. */
+export function monthName(
+    month: number,
+    locale = "en-US",
+    width: "short" | "long" = "short",
+): string {
+    const id = `${locale}:${width}`;
+    let format = monthFormats.get(id);
+    if (!format) {
+        format = new Intl.DateTimeFormat(locale, { month: width, timeZone: "UTC" });
+        monthFormats.set(id, format);
+    }
+    return format.format(Date.UTC(2000, month - 1, 1));
+}
+```
+
+## Name the table and its controls
+
+The package sets the roles, the tab stop and the state, and no name. Give each one yours:
+
+- **the table**: `aria-label` (or `aria-labelledby`) on `PivotTable.Table`,
+  `"Revenue by region and year"`;
+- **a collapse toggle**: `aria-label` on the button `useGroupToggle` wires, with the group's own
+  label, `"Collapse Europe"` or `"Expand Europe"` from its state's `collapsed`;
+- **an area of the field list**: `aria-label` on `PivotTable.Area`, `"Rows"`, `"Columns"`;
+- **a filter button, an aggregator select, an order button**: your controls, your names
+  (`"Filter Region"`, `"Aggregator"`);
+- **what changed**: the engine announces each command and each drag step as data (`onAnnounce`),
+  and your live region says it in your words
+  ([Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)).
+
+```tsx
+<PivotTable.Table aria-label="Revenue by region and year">{/* … */}</PivotTable.Table>
+```
+
+A header cell's accessible name is its content, so it holds its toggle's name too
+(`Collapse Europe Europe`): the toggle stays an exposed button, reached by the pointer and by a
+screen reader's own navigation, while the keyboard toggles the group from its header.

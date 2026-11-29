@@ -1,0 +1,94 @@
+---
+title: Export
+description: toCsv, toTsv and toJson from /export - the computed table as text, laid out as it shows, with raw values and your format callback.
+---
+
+`@fragiola/pivot-table/export` writes the computed table, `model.get("table")`, as CSV, TSV or
+JSON text. The functions are pure and need no model: a server writes the same text from a
+`PivotTableData` it received. The React package re-exports them on the same subpath,
+`@fragiola/pivot-table-react/export`.
+
+The table is laid out as the grid shows it: the head's rows (one per column header level) over
+the row headers' columns, then one row per row line, the corner empty. A spanned header is
+written in its first slot, the slots it spans left empty (a spreadsheet's merged cells). Every
+value is raw; the labels (a total's, the missing bucket's, a value's name), the number formats,
+the file name and the download stay yours, through `format` ([export](/docs/guides/export)).
+
+```ts title="export-csv.ts"
+import type { PivotTableModel } from "@fragiola/pivot-table";
+import { type ExportItem, textOf, toCsv } from "@fragiola/pivot-table/export";
+
+/** The table as CSV: the totals named, the numbers rounded to cents. */
+export function csvOf(model: PivotTableModel): string {
+    const format = (value: Parameters<typeof textOf>[0], item: ExportItem) => {
+        if (item.part === "header-cell" && item.header.kind === "total") return "Total";
+        if (item.part === "header-cell" && value === null) return "Not set";
+        if (typeof value === "number") return String(Math.round(value * 100) / 100);
+        return textOf(value);
+    };
+    return toCsv(model.get("table"), { format, guardFormulas: true });
+}
+```
+
+For rows `region`, columns `year` and one `sum`, without `format`:
+
+```csv
+,2024,2025,
+North,1200,860,2060
+West,,1540.5,1540.5
+,1200,2400.5,3600.5
+```
+
+<Example id="export" />
+
+## `toCsv`
+
+```ts
+function toCsv(table: PivotTableData, options?: CsvOptions): string;
+```
+
+RFC 4180: a field holding the separator, a double quote, a carriage return or a line feed is
+quoted, its quotes doubled; every record ends with the newline, the last one too.
+
+## `toTsv`
+
+```ts
+function toTsv(table: PivotTableData, options?: ExportOptions): string;
+```
+
+Tab-separated values, one line per row, each ending with `\n`, the last one too. A tab, a line
+feed, a carriage return or a backslash inside a value is escaped (`\t`, `\n`, `\r`, `\\`), so
+every line is a row and every tab a column: what a clipboard paste into a spreadsheet reads.
+
+## `toJson`
+
+```ts
+function toJson(table: PivotTableData): string;
+```
+
+The computed table as JSON text, raw values and all (lines, headers, cells): `JSON.parse` gives
+`get("table")` back, for a server, a file or a chart ([`PivotTableData`](/docs/api/model#pivottabledata)).
+
+## Options
+
+`ExportOptions`, what `toTsv` and `toCsv` take:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `format` | `(value: CellValue, item: ExportItem) => string` | `textOf` | the text of a header or a cell. A header's value is its key's last part (`null` for a total), a value header's its value id; a cell's is its raw value |
+| `guardFormulas` | `boolean` | `false` | prefixes `'` to a text starting with `=`, `+`, `-`, `@`, a tab or a carriage return, which a spreadsheet would run as a formula; a number's text is left as is |
+
+`CsvOptions` adds:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `separator` | `string` | `","` | the field separator (`";"` where a comma is the decimal mark) |
+| `newline` | `string` | `"\r\n"` | the record terminator |
+
+`textOf(value)` is the default text: `""` for `null`, a list's items joined with `", "`, anything
+else `String(value)`. Call it from a `format` that labels only some items.
+
+An `ExportItem` is what a written slot holds, with its place in the written rows (`rowIndex`,
+`colIndex`, 0-based from the top start): a header, `{ part: "header-cell", axis, header }` (a
+[`HeaderCell`](/docs/api/model#headercell)), or a cell, `{ part: "cell", cell, row, col }` (the
+`Cell` and its row and column `VisibleLine`s).

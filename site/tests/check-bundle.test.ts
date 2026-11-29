@@ -6,7 +6,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { bundleProblems, SUBPATHS } from "../../scripts/check-bundle.ts";
+import {
+    bundleProblems,
+    PACKAGES,
+    REACT_SUBPATHS,
+    SUBPATHS,
+} from "../../scripts/check-bundle.ts";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -44,6 +49,29 @@ describe("the bundle guard", () => {
             "derive.js",
             "export.js",
             "aggregators-stats.js",
+        ]);
+    });
+
+    it("guards the core and the React adapter, its features' parts and re-exports", () => {
+        expect(PACKAGES.map((pkg) => pkg.dir)).toEqual(["core", "react"]);
+        expect(REACT_SUBPATHS.map((subpath) => subpath.folders[0])).toEqual([
+            "src/drag-and-drop/",
+            "src/virtualization/",
+            "src/derive/",
+            "src/export/",
+            "src/aggregators/stats/",
+        ]);
+        const dir = built({
+            "index.js": {
+                imports: ["indicator.js"],
+                sources: ["src/index.ts", "src/components/root.tsx"],
+            },
+            "indicator.js": {
+                sources: ["src/drag-and-drop/drop-indicator.tsx"],
+            },
+        });
+        expect(bundleProblems(dir, REACT_SUBPATHS)).toEqual([
+            "index.js carries src/drag-and-drop/drop-indicator.tsx",
         ]);
     });
 

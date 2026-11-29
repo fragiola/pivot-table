@@ -14,6 +14,7 @@
         "node": ">=24"
     },
     "scripts": {
+        "dev": "pnpm --filter playground dev",
         "check": "biome check && pnpm check:layout && pnpm check:commands",
         "check:layout": "node scripts/check-layout.ts",
         "check:commands": "pnpm --filter @fragiola/pivot-table build && node packages/core/scripts/generate-command-docs.ts --check",
@@ -26,7 +27,9 @@
         "check:package": "pnpm --filter \"./packages/*\" build && node scripts/check-package.ts",
         "changeset": "changeset",
         "release:version": "changeset version",
-        "e2e": "pnpm --workspace-concurrency=1 --filter \"./apps/*\" --filter \"./examples/*\" --if-present e2e"
+        "e2e": "pnpm --workspace-concurrency=1 --filter \"./apps/*\" --filter \"./examples/*\" --if-present e2e",
+        "site:export": "node site/export.ts",
+        "site:dev": "node site/dev.ts"
     },
     "devDependencies": {
         "@arethetypeswrong/cli": "0.18.5",

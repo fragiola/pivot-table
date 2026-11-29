@@ -1,0 +1,59 @@
+---
+title: Pivot Table — headless, accessible, for React
+description: A headless, accessible pivot table. It ships grouping, totals, aggregators, the keyboard and drag and drop; every control, pixel and word is yours.
+layout: landing
+---
+
+<Hero
+    eyebrow="@fragiola/pivot-table · React"
+    title="A pivot table that brings the behaviour, and none of the looks."
+    description="A flat record set grouped into row and column trees, with subtotals at every level, grand totals, several values side by side, filters, orders, collapse, drill-down and heatmap scales. It ships the computation, the commands and the accessibility. The menus, the selects and every pixel are yours."
+    actions={[
+        { label: "Browse the {examples} examples", href: "/examples", variant: "primary", icon: "arrow" },
+        { label: "Set up your agent", href: "/ai", variant: "secondary" },
+        { label: "Read the docs", href: "/docs/getting-started/introduction", variant: "ghost" },
+    ]}
+/>
+
+<Example
+    id="full-ui"
+    variant="showcase"
+    theme="light"
+    label="The whole field list and table, five themes:"
+/>
+
+<Features columns={4}>
+<Feature title="A configuration as data">
+A versioned JSON document of rows, columns, values, filters, orders and collapsed groups, beside
+your records. Every change is a command with a JSON Schema: run it from a click, a server or an
+assistant, and veto it with middleware.
+</Feature>
+<Feature title="A staged computation">
+Records are indexed once, grouped when the axes or filters change, aggregated when the values
+change, and ordered and flattened on their own. Each stage is skipped when its inputs are the same.
+</Feature>
+<Feature title="Keyboard and drag and drop">
+One tab stop for the whole table, a treegrid of row groups that the arrows expand and collapse,
+and fields moved between the areas by pointer or by keyboard, each drop one command.
+</Feature>
+<Feature title="Your controls">
+Part hooks wire your own filter menus, aggregator selects, order buttons and collapse toggles to
+the model. Values come out as numbers with a kind, for you to format with `Intl`.
+</Feature>
+</Features>
+
+<Section title="What it never ships">
+<Pills strike items={["CSS", "Icons", "Text", "Number formats", "Menus", "Selects", "Buttons"]} />
+
+The state is exposed as `data-*` attributes and ARIA, so any styling solution works: Tailwind,
+plain CSS, CSS modules, CSS-in-JS. Field labels, key labels and every announcement are your words;
+the examples use Fragiola UI and its palettes.
+</Section>
+
+<Section title="Start here">
+<Cards>
+<Card title="Your first pivot table" href="/docs/getting-started/first-pivot-table" description="A configuration, your records, the table's rows and cells, and a collapse toggle." />
+<Card title="The model and commands" href="/docs/concepts/commands" description="Every change is a command: run it, ask whether it would succeed, or veto it." />
+<Card title="The computation and performance" href="/docs/concepts/computation" description="A staged, memoised pipeline, and per-cell subscriptions that render only what changed." />
+</Cards>
+</Section>

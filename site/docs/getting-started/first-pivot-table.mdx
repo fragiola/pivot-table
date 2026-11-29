@@ -1,0 +1,241 @@
+---
+title: Your first pivot table
+description: Revenue by region, country and year, from your records and a configuration to the table's rows, headers, cells and a collapse toggle.
+---
+
+This page builds the [basic](/examples/basic) example: sales records grouped by region and
+country down the rows and by year across the columns, the sum of the revenue in every cell, a
+subtotal for each region and grand totals. The package computes the table, gives every part its
+role and its position, and runs the keyboard. The labels, the number format, the toggle's icon and
+every pixel are yours.
+
+<Example id="basic" />
+
+## Describe the records and the fields
+
+Records are plain objects (or rows under a header row,
+[Records and fields](/docs/concepts/records-and-fields)). The fields configuration is optional: it
+gives a datatype, and says where a field may go. Here the numbers are values only, so a
+drag (or a command) cannot put `revenue` on an axis.
+
+```ts title="sales.ts"
+import type { FieldConfig } from "@fragiola/pivot-table-react";
+
+export interface Sale {
+    region: string;
+    country: string;
+    year: number;
+    revenue: number;
+}
+
+export const SALES: Sale[] = [
+    { region: "Europe", country: "France", year: 2024, revenue: 1200 },
+    { region: "Europe", country: "Spain", year: 2024, revenue: 800 },
+    { region: "Europe", country: "France", year: 2025, revenue: 1450 },
+    { region: "Americas", country: "Brazil", year: 2024, revenue: 950 },
+    { region: "Americas", country: "Canada", year: 2025, revenue: 1100 },
+];
+
+export const FIELDS: readonly FieldConfig[] = [
+    { name: "region", datatype: "string" },
+    { name: "country", datatype: "string" },
+    { name: "year", datatype: "number" },
+    { name: "revenue", datatype: "number", areas: ["values"] },
+];
+```
+
+## Write the configuration
+
+The configuration is a JSON document: which fields group the rows and the columns, and which
+values fill the cells. Everything else (filters, orders, collapsed groups, totals, the row layout)
+takes its default ([The configuration document](/docs/concepts/document)).
+
+```ts title="config.ts"
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+
+export const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+```
+
+## Render the root and the table
+
+`PivotTable.Root` makes the model from `defaultConfig`, `records` and `fields` once, at mount, and
+attaches the engine to its element. Inside it, `PivotTable.Table` is the `table` (a `treegrid` in
+the default compact layout), with its `PivotTable.Head` and `PivotTable.Body`. `PivotTable.Cols`
+calls your function once per row of the head (one per column header level), and
+`PivotTable.Rows` once per visible row line. The table's accessible name is yours.
+
+```tsx title="sales-report.tsx"
+import {
+    type BodyRow,
+    type CellState,
+    type GridCell,
+    type HeaderCellState,
+    PivotTable,
+} from "@fragiola/pivot-table-react";
+import { CONFIG } from "./config";
+import { FIELDS, SALES } from "./sales";
+
+export function SalesReport() {
+    return (
+        <PivotTable.Root defaultConfig={CONFIG} records={SALES} fields={FIELDS}>
+            <PivotTable.Table aria-label="Revenue by region and year">
+                <PivotTable.Head>
+                    <PivotTable.Cols>{renderHeadRow}</PivotTable.Cols>
+                </PivotTable.Head>
+                <PivotTable.Body>
+                    <PivotTable.Rows>{renderBodyRow}</PivotTable.Rows>
+                </PivotTable.Body>
+            </PivotTable.Table>
+        </PivotTable.Root>
+    );
+}
+```
+
+## Render each row and its cells
+
+`PivotTable.Row` is a `tr`. It calls your function once per part of the row, in order: the
+`corner` (above the row headers), a `header-cell` (a column or a row header, with its spans) or a
+`cell` (a value). Render `PivotTable.Corner`, `PivotTable.HeaderCell` or `PivotTable.Cell` for
+each, passing the part as `cell`.
+
+```tsx title="sales-report.tsx"
+// Module functions: stable, so each is called again only for a row or a cell that changed.
+function renderHeadRow(rowIndex: number) {
+    return <PivotTable.Row rowIndex={rowIndex}>{renderCell}</PivotTable.Row>;
+}
+
+function renderBodyRow(row: BodyRow) {
+    return (
+        <PivotTable.Row rowIndex={row.rowIndex}>{renderCell}</PivotTable.Row>
+    );
+}
+
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") {
+        return (
+            <PivotTable.HeaderCell cell={cell}>{renderHeader}</PivotTable.HeaderCell>
+        );
+    }
+    return <PivotTable.Cell cell={cell}>{renderValue}</PivotTable.Cell>;
+}
+```
+
+The children functions live outside the component: a function made inside it would be a new one
+on every render, and every row and cell would be called again
+([The computation and performance](/docs/concepts/computation)).
+
+## Label the headers and format the values
+
+A header cell's children can be a function of its state: its `key` (the group's values from the
+axis root), its `kind` (`group`, `leaf`, `subtotal`, `total`, or `value` for a value's header) and
+whether it is the `missing` bucket. A cell's state carries its `value`, its aggregator's `kind`
+and its record `count`. The words and the number format are yours
+([Labels and formats](/docs/getting-started/labels-and-formats)).
+
+```tsx title="sales-report.tsx"
+const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+function headerLabel(state: HeaderCellState): string {
+    if (state.kind === "total") return "Total";
+    if (state.kind === "value") return "Revenue";
+    const last = state.key.at(-1) ?? null;
+    const name = last === null ? "Not set" : String(last);
+    return state.kind === "subtotal" ? `${name} total` : name;
+}
+
+const renderHeader = (state: HeaderCellState) => <Header state={state} />;
+
+const renderValue = (state: CellState) =>
+    typeof state.value === "number" ? money.format(state.value) : "";
+```
+
+## Add a collapse toggle
+
+In the compact layout every region is a group row: Enter or Space on its header collapses it, and
+the arrows expand, collapse and walk the tree. A toggle for the pointer is your own button,
+wired by `useGroupToggle`: it gets `aria-expanded`, `tabIndex` -1 (the table keeps one tab stop)
+and a click that runs `group.toggle`. Its name and its icon are yours.
+
+```tsx title="sales-report.tsx"
+import { useGroupToggle } from "@fragiola/pivot-table-react";
+
+function Header({ state }: { state: HeaderCellState }) {
+    const label = headerLabel(state);
+    return (
+        <span className="header">
+            {state.group && <GroupToggle state={state} label={label} />}
+            {label}
+        </span>
+    );
+}
+
+function GroupToggle(props: { state: HeaderCellState; label: string }) {
+    const toggle = useGroupToggle(props.state);
+    return (
+        <button
+            type="button"
+            {...toggle.props}
+            aria-label={`${toggle.state.collapsed ? "Expand" : "Collapse"} ${props.label}`}
+        >
+            ›
+        </button>
+    );
+}
+```
+
+The hook runs inside a component of its own (`Header`, `GroupToggle`), never in the children
+function itself.
+
+## Style it from its state
+
+Every element carries `data-pivot-table-part` and its state as `data-*` attributes, present or
+absent ([Part and state attributes](/docs/concepts/state-attributes)), and each part also takes a
+`className` function of its state ([The primitive contract](/docs/concepts/primitive-contract)):
+
+```css title="sales-report.css"
+[data-pivot-table-part="table"] {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+[data-pivot-table-part="header-cell"],
+[data-pivot-table-part="cell"] {
+    border: 1px solid #e5e7eb;
+    padding: 4px 8px;
+}
+[data-pivot-table-part="cell"] {
+    text-align: end;
+}
+[data-pivot-table-part="cell"][data-subtotal] {
+    font-weight: 500;
+}
+[data-total] {
+    background: #f3f4f6;
+    font-weight: 600;
+}
+[data-pivot-table-part="toggle"][data-expanded] {
+    rotate: 90deg;
+}
+[data-focused] {
+    outline: 2px solid #2563eb;
+    outline-offset: -2px;
+}
+```
+
+## Where to go next
+
+<Cards>
+<Card title="Labels and formats" href="/docs/getting-started/labels-and-formats" description="Field, key, aggregator and missing-bucket labels, and Intl formats by a cell's kind." />
+<Card title="Composition" href="/docs/concepts/composition" description="The parts tree, children functions, and part hooks on your own elements." />
+<Card title="Aggregators" href="/docs/concepts/aggregators" description="The built-ins, their kinds and options, several values side by side, and your own." />
+<Card title="Filters and orders" href="/docs/guides/filters-and-orders" description="A filter menu per field, key and value orders, and explicit orders." />
+</Cards>

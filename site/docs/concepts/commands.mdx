@@ -1,0 +1,212 @@
+---
+title: The model and commands
+description: The configuration and the records live behind a model. Every change is a command you run, check, veto or rewrite, and every question is a key.
+---
+
+The configuration and the records live in a **model**, `createPivotTableModel(json, options)`:
+plain, frozen, JSON-shaped state that only commands change. The model needs no DOM: it runs in
+Node, in a test, on a server or behind an assistant. The primitives read it; your controls, the
+engine's keyboard, a drop and an assistant change it the same way, through one command bus.
+
+## Five verbs
+
+| verb | what it does |
+| --- | --- |
+| `model.run(command, payload)` | changes the state, through the middleware chain |
+| `model.can(command, payload)` | whether `run` would succeed (nothing is committed) |
+| `model.check(command, payload)` | what `run` would return, refusal included (nothing is committed) |
+| `model.get(key, payload?)` | reads: `"pivot-table-json"`, `"fields"`, `"visible-rows"`, `"cell-by"`, `"cell-records-by"`, `"table"`, `"commands"`, … |
+| `model.is(key, payload?)` | a yes or no: `"group-collapsed"`, `"value-filtered"`, `"field-filtered"` |
+
+Plus `model.dispatch(envelope)` (`run` for untrusted JSON), `model.use(middleware)` and
+`model.subscribe(listener)`. [Model](/docs/api/model) lists every key.
+
+```ts
+import { createPivotTableModel } from "@fragiola/pivot-table";
+import { SALES } from "./sales";
+
+const model = createPivotTableModel(
+    {
+        version: 1,
+        rows: ["region", "country"],
+        cols: ["year"],
+        values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+    },
+    { records: SALES },
+);
+
+model.run("group.toggle", { axis: "rows", key: ["Europe"] }); // { ok: true, value: { collapsed: true } }
+model.is("group-collapsed", { axis: "rows", key: ["Europe"] }); // true
+
+model.can("group.toggle", { axis: "rows", key: ["Europe", "France"] }); // false: a leaf
+model.get("cell-by", { rowKey: ["Europe"], colKey: [2024], valueId: "revenue" });
+// { value: 2000, kind: "number", count: 2 }
+```
+
+## The commands
+
+Every command is named `<entity>.<verb>`. [Commands](/docs/api/commands) lists each one with its
+payload, its result and an example, generated from the catalogue.
+
+| command | what it does |
+| --- | --- |
+| `field.move` | puts a field on the rows or the columns at an index, or out of both (`unused`) |
+| `value.add`, `value.remove` | adds a value (returns its `valueId`), removes one |
+| `value.set-aggregator`, `value.set-fields` | changes a value's aggregator or its input fields |
+| `value.move` | moves a value among the values |
+| `values.set-axis` | lays the values along the columns or the rows |
+| `filter.set` | sets a field's filter: the values left out, or the only ones kept |
+| `filter.toggle-value`, `filter.only` | leaves one value out or in, keeps only one value |
+| `filter.clear` | clears a field's filter, or every filter |
+| `order.set` | orders an axis by key or by a value's totals |
+| `group.toggle`, `group.set-collapsed` | collapses or expands a group |
+| `groups.collapse-all`, `groups.expand-all` | every group of an axis, or one level of them |
+| `totals.set` | shows or hides the grand totals and the subtotals |
+| `layout.set` | the row layout: `compact` or `tabular` |
+| `records.set` | replaces the records |
+| `document.set` | replaces the whole configuration |
+| `batch` | runs several commands as one, all or none |
+
+## Commands never throw
+
+A command returns a `CommandResult`: `{ ok: true, value }`, or `{ ok: false, error }` with a
+`code`, a `message` and, when it applies, the `path` in the payload. Nonsense is refused, never
+repaired:
+
+| code | when |
+| --- | --- |
+| `invalid_payload` | the payload does not fit the command's JSON Schema |
+| `not_found` | no command of that name, no field, value or group of that name (or a command of a feature the model does not have) |
+| `refused` | a rule says no: a field hidden or not allowed in that area, an unknown aggregator, the wrong number of input fields, collapsing a leaf, a taken value id |
+| `vetoed` | a middleware said no |
+| `middleware_error` | a middleware threw |
+
+```ts
+const result = model.run("field.move", { field: "zip", to: { area: "rows" } });
+if (!result.ok) result.error; // { code: "not_found", message: 'no field "zip"', path: "/field" }
+```
+
+Only loading an invalid document throws (`PivotTableValidationError`,
+[The configuration document](/docs/concepts/document)). A command whose app callback throws (a
+derivation, a comparator) is `refused` with the error's message, and the state is put back.
+
+## Ask before you offer
+
+`model.can` and `model.check` run a command without committing it, so a control can be disabled
+exactly when its command would be refused, with the reason beside it:
+
+```tsx
+import { usePivotTable } from "@fragiola/pivot-table-react";
+
+function MoveToColumns({ field }: { field: string }) {
+    const { model } = usePivotTable();
+    const payload = { field, to: { area: "cols" as const } };
+    const check = model.check("field.move", payload);
+    return (
+        <button
+            type="button"
+            disabled={!check.ok}
+            title={check.ok ? undefined : check.error.message}
+            onClick={() => model.run("field.move", payload)}
+        >
+            To columns
+        </button>
+    );
+}
+```
+
+A dry run never asks your `createId` for an id. With `dragAndDrop()`, a drag asks `can` for every
+place it passes, so the pointer and the keyboard never stop where a command would be refused.
+
+## Veto or rewrite with middleware
+
+`model.use(middleware)` adds a function that sees every command before it runs: its `command`, its
+`payload`, the `state` before it, `get` as the command sees it, the `meta` you passed, and whether
+it is a `dryRun`. Return `next()` to let it run, `veto(message)` to refuse it, or change
+`context.payload` first (the rewritten payload is validated again). It returns its removal.
+
+```ts
+import { veto } from "@fragiola/pivot-table";
+
+const stop = model.use((context, next) => {
+    if (
+        context.command === "field.move" &&
+        context.payload.field === "region" &&
+        context.payload.to.area === "unused"
+    ) {
+        return veto("the report is by region");
+    }
+    if (
+        context.command === "value.add" &&
+        context.payload.aggregator === "listUnique"
+    ) {
+        context.payload = { ...context.payload, aggregator: "countUnique" };
+    }
+    return next();
+});
+```
+
+A veto holds for every caller: a click, a key, a drop and an assistant.
+
+## Listen to every commit
+
+`model.subscribe(listener)` hears each commit once, with a `CommandEvent`: the `command`, its
+`payload` and `result`, the state `before` and `after` (`{ document, records }`), `transient`, the
+`meta` you passed to `run`, and a batch's `commands`. A refused command and a dry run commit
+nothing, so they are not heard. It returns the unsubscription.
+
+```ts
+const unsubscribe = model.subscribe((event) => {
+    if (event.before.document !== event.after.document) {
+        localStorage.setItem("report", JSON.stringify(event.after.document));
+    }
+});
+```
+
+The package keeps no history: undo and redo are app code over these events or over
+`document.set` ([undo and redo](/examples/undo-redo)), and so is persistence
+([Persistence and undo](/docs/guides/persistence-and-undo)).
+
+## Batch commands
+
+`batch` runs a list of commands as one commit, all or none: if one fails, nothing of the batch is
+left behind and the result is that command's error. Listeners hear one event. Inside a batch, a
+later command sees what the earlier ones did.
+
+```ts
+model.run("batch", {
+    commands: [
+        {
+            command: "field.move",
+            payload: { field: "channel", to: { area: "cols", index: 0 } },
+        },
+        {
+            command: "value.add",
+            payload: { aggregator: "count", fields: [], id: "orders" },
+        },
+        {
+            command: "order.set",
+            payload: {
+                axis: "rows",
+                order: { by: "value", valueId: "orders", direction: "desc" },
+            },
+        },
+    ],
+});
+```
+
+## Run untrusted JSON
+
+`model.dispatch({ command, payload })` takes a command as JSON from anywhere (a server, a
+WebSocket, an assistant's tool call), validates the envelope and the payload against their JSON
+Schemas, and runs it like `run`. Nothing it receives can throw.
+
+```ts
+const call: unknown = await assistant.nextToolCall();
+const result = model.dispatch(call);
+if (!result.ok) await assistant.sendError(result.error);
+```
+
+`model.get("commands")` lists every command's name and description with its payload and result
+JSON Schemas, ready to become an assistant's tools
+([AI and automation](/docs/guides/ai-and-automation)).

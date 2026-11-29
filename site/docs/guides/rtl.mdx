@@ -1,0 +1,125 @@
+---
+title: Right-to-left
+description: Lay a pivot table out right to left with dir="rtl" - the columns run from the right, the arrows follow the reading direction, and logical CSS does the rest.
+---
+
+A pivot table in Arabic, Hebrew or Persian reads from the right: its row headers on the right,
+its columns running leftwards, its tree indented from the right. The package needs no option for
+it. The table is a native `table`, which the browser lays out by the writing direction, and the
+keyboard reads the direction when a key is pressed. The words, the digits and the CSS that mirrors
+your own decorations stay **yours**.
+
+<Example id="rtl" />
+
+## Setting the direction
+
+Put `dir="rtl"` on the root, or on any ancestor (`<html dir="rtl" lang="ar">` for a whole
+interface):
+
+```tsx title="rtl-pivot.tsx"
+import { type FieldConfig, PivotTable, type PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "category"],
+    cols: ["year"],
+    values: [{ id: "units", aggregator: "sum", fields: ["units"] }],
+};
+
+export function RtlPivot({ records, fields }: { records: readonly object[]; fields: readonly FieldConfig[] }) {
+    return (
+        <PivotTable.Root defaultConfig={CONFIG} records={records} fields={fields} dir="rtl" lang="ar">
+            <PivotTable.Table aria-label="الوحدات حسب المنطقة والسنة">
+                {/* PivotTable.Head and PivotTable.Body, as in any table */}
+            </PivotTable.Table>
+        </PivotTable.Root>
+    );
+}
+```
+
+The direction is read from the root's computed `direction`, or the closest `dir` above it, each
+time a key is pressed: never cached, so an app that switches language at run time switches the
+keys with it.
+
+## The keys follow the direction
+
+In a right-to-left table each arrow moves the way it points:
+
+| key | left to right | right to left |
+| --- | --- | --- |
+| Right | the next column | the previous column |
+| Left | the previous column | the next column |
+| Right on a row group (compact) | expands it, or goes into its first child | collapses it, or goes to its parent |
+| Left on a row group (compact) | collapses it, or goes to its parent | expands it, or goes into its first child |
+
+Home and End go to the row's first and last stop in reading order; Up, Down, PageUp and PageDown
+do not change. See [Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility) for
+every key.
+
+## Logical CSS
+
+Whatever you style with physical sides (`left`, `padding-left`, `text-align: left`) stays on the
+left in a right-to-left table. Use logical properties and it follows the direction:
+
+```css title="pivot.css"
+[data-pivot-table-part="header-cell"] {
+    text-align: start;
+    /* the compact tree's indentation, from the reading start */
+    padding-inline-start: calc(0.75rem + var(--depth, 0) * 1rem);
+    padding-inline-end: 0.75rem;
+}
+
+[data-pivot-table-part="cell"] {
+    text-align: end;
+}
+
+.drop-line {
+    inset-inline-start: 0;
+}
+```
+
+The package's own structural style is logical already: with `virtualization()` the sticky row
+headers use `inset-inline-start`, so they stick to the right in a right-to-left table.
+
+Icons that point are yours to mirror. A chevron that points to the reading end when collapsed,
+and down when expanded:
+
+```css
+.toggle svg {
+    transition: rotate 150ms;
+}
+
+.toggle[aria-expanded="true"] svg {
+    rotate: 90deg;
+}
+
+[dir="rtl"] .toggle svg {
+    scale: -1 1;
+}
+
+[dir="rtl"] .toggle[aria-expanded="true"] svg {
+    rotate: -90deg;
+}
+```
+
+A gradient legend, a heatmap's scale or anything else that runs along the inline axis turns the
+same way (`linear-gradient(to left, ...)` under `[dir="rtl"]`).
+
+## Words and digits
+
+Every text is the app's, so a right-to-left table is labelled in its language: field names, keys,
+totals, the announcements of your live region. Numbers are formatted by `Intl.NumberFormat` in
+the reader's locale, which picks the digits too:
+
+```ts
+const units = new Intl.NumberFormat("ar-EG");
+units.format(1234); // "١٬٢٣٤"
+
+const year = new Intl.NumberFormat("ar-EG", { useGrouping: false });
+year.format(2024); // "٢٠٢٤"
+```
+
+The [labels and formats](/docs/getting-started/labels-and-formats) page shows where each label
+comes from. With [drag and drop](/docs/guides/drag-and-drop), a pointer drag reads the direction
+when it starts, so the places in an area run in reading order; a drop line you place yourself
+reads the area's computed `direction`, as the full UI example's does.

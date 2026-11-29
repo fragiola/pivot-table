@@ -1,17 +1,28 @@
 // Fails when a package cannot be published as it is. Run by `pnpm check:package`, after the
-// packages built. From Query Builder (fragiola/query-builder, scripts/check-package.ts, its
-// core-only version), itself from Calendar (fragiola/calendar) and Dockable (fragiola/dockable),
-// same author and licence, without the adapters' smoke apps until the adapters' Epics add them.
+// packages built. From Query Builder (fragiola/query-builder, scripts/check-package.ts), itself
+// from Calendar (fragiola/calendar) and Dockable (fragiola/dockable), same author and licence; the
+// Vue and Angular smoke apps come with their Epics.
 // Each package is packed with pnpm, which applies `publishConfig` as the publish does, then:
 //
 // - its packed `exports` (from `publishConfig.exports`) are the repo's `exports` without the source
 //   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
 //   that the tarball holds;
 // - publint (strict) and attw (`esm-only` profile) pass on the tarball;
-// - every package is the core or an adapter of `ADAPTERS` (none yet: each adapter's Epic adds its
-//   exact core pin check and its smoke app).
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+// - every package is the core or an adapter of `ADAPTERS` (React today), and each adapter depends
+//   on the core at its exact version and passes its smoke test: a scratch app outside the workspace
+//   that installs the adapter's tarball only (the core tarball comes as its dependency),
+//   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
+//   React package's own devDependencies).
+import { execFileSync, spawn } from "node:child_process";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SOURCE_CONDITION } from "./source-condition.ts";
@@ -20,9 +31,6 @@ const root = join(import.meta.dirname, "..");
 
 /** The only conditions a published `exports` may use: ESM, with its types. */
 const PUBLISHED_CONDITIONS = ["types", "import", "default"];
-
-/** The adapters' directories under packages/ (each adapter's Epic adds its own, with a smoke app). */
-export const ADAPTERS: readonly string[] = [];
 
 /**
  * What is wrong with published `exports`: a condition other than `types`, `import` and `default`,
@@ -75,16 +83,8 @@ export function publishedExportsProblems(
         : [`published exports ${actual} are not the exports ${expected}`];
 }
 
-/** The packages/ directories that are neither the core nor an adapter of `adapters`. */
-export function unlistedPackages(
-    dirs: readonly string[],
-    adapters: readonly string[] = ADAPTERS,
-): string[] {
-    return dirs.filter((dir) => dir !== "core" && !adapters.includes(dir));
-}
-
-function run(command: string, args: string[]): void {
-    execFileSync(command, args, { cwd: root, stdio: "inherit" });
+function run(command: string, args: string[], cwd = root): void {
+    execFileSync(command, args, { cwd, stdio: "inherit" });
 }
 
 /** `pnpm pack` of `packages/<name>` into `dir`; returns the tarball's path. */
@@ -120,8 +120,380 @@ function lint(name: string, tarball: string): string[] {
     ].map((problem) => `${manifest.name}: ${problem}`);
 }
 
-function main(): void {
+/** The frameworks an adapter is written for. */
+export type Framework = "react" | "vue" | "angular";
+
+/** What `check:package` checks of an adapter, besides what every package gets. */
+export interface AdapterCheck {
+    /** its directory, `packages/<dir>` */
+    dir: string;
+    framework: Framework;
+    /**
+     * Its smoke test, in an empty scratch directory outside the workspace: an app that installs
+     * the adapter's tarball only (the core tarball comes as its dependency), typechecks, builds and
+     * loads its dev server. Throws on any failure.
+     */
+    smoke: (
+        app: string,
+        tarballs: { core: string; adapter: string },
+    ) => Promise<void>;
+}
+
+/**
+ * The version the smoke app installs of `name`: the pin of `dir` (`packages/react`: the adapter's
+ * devDependencies, what its tests run on; `examples/vue`: what a Vue app installs, the Vite plugin
+ * of its components and vue-tsc's TypeScript 6 included, with its Epic). A pin missing from it fails.
+ */
+function smokeVersion(dir: string, name: string): string {
+    const manifest = JSON.parse(
+        readFileSync(join(root, dir, "package.json"), "utf8"),
+    ) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+    };
+    const version =
+        manifest.devDependencies?.[name] ?? manifest.dependencies?.[name];
+    if (version === undefined) {
+        throw new Error(`${dir} does not pin ${name}`);
+    }
+    return version;
+}
+
+// Everything from the React package, the core included: a React app installs that one only. A
+// pivot table with every primitive and part hook, drag and drop and virtualization from their
+// entries, a derived field and an export, typed by the registry.
+const REACT_SMOKE_MAIN = `import {
+    type BodyRow,
+    type CellState,
+    createPivotTableModel,
+    type GridCell,
+    PivotTable,
+    useFieldFilter,
+    useGroupToggle,
+    useOrderControl,
+    usePivotTableRef,
+    useValueControls,
+} from "@fragiola/pivot-table-react";
+import { median } from "@fragiola/pivot-table-react/aggregators/stats";
+import { bin } from "@fragiola/pivot-table-react/derive";
+import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-react/drag-and-drop";
+import { toCsv } from "@fragiola/pivot-table-react/export";
+import { useVirtualWindow, virtualization } from "@fragiola/pivot-table-react/virtualization";
+import { builtInAggregators } from "@fragiola/pivot-table-react";
+import { createRoot } from "react-dom/client";
+
+type Sale = { region: string; year: number; units: number };
+type Types = { record: Sale; field: "region" | "year" | "units" | "band" };
+const records: Sale[] = [
+    { region: "North", year: 2024, units: 3 },
+    { region: "South", year: 2025, units: 5 },
+];
+const features = [dragAndDrop(), virtualization({ rowSize: 24 })] as const;
+const model = createPivotTableModel<Types, typeof features>(
+    { version: 1, rows: ["region"], cols: ["year"], values: [{ id: "u", aggregator: "sum", fields: ["units"] }] },
+    {
+        records,
+        fields: [{ name: "band", derive: bin("units", 5) }],
+        aggregators: [...builtInAggregators, median],
+        features,
+    },
+);
+
+function Filter() {
+    const { state, toggle } = useFieldFilter<Types>("region");
+    return (
+        <ul>
+            {state.values.map((each) => (
+                <li key={String(each.value)}>
+                    <input type="checkbox" aria-label={String(each.value)} checked={each.included} onChange={() => toggle(each.value)} />
+                </li>
+            ))}
+        </ul>
+    );
+}
+function Aggregator() {
+    const { state, setAggregator } = useValueControls<Types>("u");
+    return (
+        <select aria-label="Aggregator" value={state.value?.aggregator} onChange={(event) => setAggregator(event.target.value)}>
+            {state.aggregators.map((each) => <option key={each.id}>{each.id}</option>)}
+        </select>
+    );
+}
+function Sort() {
+    const { state, toggle } = useOrderControl("rows", { valueId: "u" });
+    return <button type="button" aria-pressed={state.active} onClick={toggle}>Sort</button>;
+}
+function Toggle(props: { cell: Extract<GridCell, { part: "header-cell" }> }) {
+    const { props: toggle } = useGroupToggle({ axis: props.cell.axis, key: props.cell.header.key });
+    return <button type="button" aria-label="Toggle" {...toggle} />;
+}
+function Window() {
+    const window = useVirtualWindow();
+    return <output>{window ? window.rows.end - window.rows.start : 0}</output>;
+}
+const value = (state: CellState) => (state.value === null ? "" : String(state.value));
+function cell(each: GridCell) {
+    if (each.part === "corner") return <PivotTable.Corner />;
+    if (each.part === "header-cell") {
+        return (
+            <PivotTable.HeaderCell cell={each} className={(state) => (state.total ? "total" : "")}>
+                {String(each.header.key.at(-1) ?? "Total")}
+                {each.header.kind === "group" && <Toggle cell={each} />}
+            </PivotTable.HeaderCell>
+        );
+    }
+    return <PivotTable.Cell cell={each} render={(props, state) => <td {...props} data-kind={state.kind} />}>{value}</PivotTable.Cell>;
+}
+function App() {
+    const table = usePivotTableRef<Types, typeof features>();
+    return (
+        <PivotTable.Root<Types, typeof features> model={model} pivotTableRef={table} onAnnounce={(each) => console.log(each.kind)}>
+            <PivotTable.Areas>
+                <PivotTable.Area area="rows">
+                    {(name) => <PivotTable.Field field={name}>{name}</PivotTable.Field>}
+                </PivotTable.Area>
+                <PivotTable.Area area="values">
+                    {(id) => <PivotTable.Value valueId={id}>{id}</PivotTable.Value>}
+                </PivotTable.Area>
+                <DropIndicator area="rows" />
+            </PivotTable.Areas>
+            <Filter />
+            <Aggregator />
+            <Sort />
+            <Window />
+            <PivotTable.Table aria-label="Sales">
+                <PivotTable.Head>
+                    <PivotTable.Cols>{(rowIndex: number) => <PivotTable.Row rowIndex={rowIndex}>{cell}</PivotTable.Row>}</PivotTable.Cols>
+                </PivotTable.Head>
+                <PivotTable.Body>
+                    <PivotTable.Rows>{(row: BodyRow) => <PivotTable.Row rowIndex={row.rowIndex}>{cell}</PivotTable.Row>}</PivotTable.Rows>
+                </PivotTable.Body>
+            </PivotTable.Table>
+            <button type="button" onClick={() => console.log(toCsv(table.current?.model.get("table") ?? model.get("table")))}>CSV</button>
+        </PivotTable.Root>
+    );
+}
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<App />);
+`;
+
+/**
+ * A scratch Vite + React app in \`dir\` that depends on the React tarball only: the core tarball is
+ * installed as its dependency, never declared by the app. Its versions are the React package's
+ * pins; Vite compiles the JSX itself.
+ */
+function writeReactSmokeApp(dir: string, core: string, react: string): void {
+    const version = (name: string) => smokeVersion("packages/react", name);
+    const manifest = {
+        name: "pivot-table-smoke",
+        private: true,
+        type: "module",
+        dependencies: {
+            "@fragiola/pivot-table-react": `file:${react}`,
+            react: version("react"),
+            "react-dom": version("react-dom"),
+        },
+        devDependencies: {
+            "@types/react": version("@types/react"),
+            "@types/react-dom": version("@types/react-dom"),
+            typescript: version("typescript"),
+            vite: version("vite"),
+        },
+    };
+    writeFileSync(
+        join(dir, "package.json"),
+        `${JSON.stringify(manifest, null, 4)}\n`,
+    );
+    // The React tarball depends on the core at its own version, which the registry does not have:
+    // the packed core stands in for it. A file of its own also keeps the app out of any workspace.
+    writeFileSync(
+        join(dir, "pnpm-workspace.yaml"),
+        `overrides:\n  "@fragiola/pivot-table": "file:${core}"\n`,
+    );
+    writeFileSync(
+        join(dir, "index.html"),
+        `<!doctype html>\n<html lang="en">\n<body>\n<div id="root"></div>\n<script type="module" src="/src/main.tsx"></script>\n</body>\n</html>\n`,
+    );
+    // strict, with the published declarations checked too (no skipLibCheck)
+    const tsconfig = {
+        compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            jsx: "react-jsx",
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            noEmit: true,
+            types: [],
+        },
+        include: ["src"],
+    };
+    writeFileSync(
+        join(dir, "tsconfig.json"),
+        `${JSON.stringify(tsconfig, null, 4)}\n`,
+    );
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/main.tsx"), REACT_SMOKE_MAIN);
+}
+
+function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const server = createServer();
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+            const address = server.address();
+            const port =
+                typeof address === "object" && address ? address.port : 0;
+            server.close(() => resolve(port));
+        });
+    });
+}
+
+async function fetchOk(url: string): Promise<string> {
+    const response = await fetch(url);
+    const body = await response.text();
+    if (!response.ok) {
+        throw new Error(`${url}: ${response.status}\n${body.slice(0, 2000)}`);
+    }
+    return body;
+}
+
+/** The absolute imports of a module served by Vite (`/node_modules/.vite/deps/…`, `/@id/…`). */
+export function servedImports(code: string): string[] {
+    return [...code.matchAll(/(?:from|import)\s*["'](\/[^"']+)["']/g)].flatMap(
+        ([, path]) => (path === undefined ? [] : [path]),
+    );
+}
+
+/** Starts the app's dev server, loads its entry and every module it imports, then stops it. */
+async function loadThroughDevServer(
+    dir: string,
+    entryPath: string,
+): Promise<void> {
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    const server = spawn(
+        process.execPath,
+        [
+            join(dir, "node_modules/vite/bin/vite.js"),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            String(port),
+            "--strictPort",
+        ],
+        { cwd: dir, stdio: "inherit" },
+    );
+    const exited = new Promise<void>((resolve) => {
+        server.once("exit", () => resolve());
+    });
+    try {
+        const deadline = Date.now() + 30_000;
+        for (;;) {
+            try {
+                await fetchOk(`${base}/`);
+                break;
+            } catch (error) {
+                if (Date.now() > deadline) throw error;
+                await new Promise((resolve) => setTimeout(resolve, 250));
+            }
+        }
+        // the entry and the app's own modules it reaches (`/src/app.vue`), each import loaded
+        const seen = new Set<string>([entryPath]);
+        const queue = [entryPath];
+        const imports: string[] = [];
+        for (
+            let path = queue.shift();
+            path !== undefined;
+            path = queue.shift()
+        ) {
+            const code = await fetchOk(`${base}${path}`);
+            for (const imported of servedImports(code)) {
+                if (seen.has(imported)) continue;
+                seen.add(imported);
+                imports.push(imported);
+                if (imported.startsWith("/src/")) queue.push(imported);
+                else await fetchOk(`${base}${imported}`);
+            }
+        }
+        if (!imports.some((path) => path.includes("@fragiola"))) {
+            throw new Error(
+                `the dev server's entry imports no package (${entryPath}): ${imports.join(", ")}`,
+            );
+        }
+        console.log(
+            `check-package: the dev server loads the entry (${imports.length} imports)`,
+        );
+    } finally {
+        // the app's directory is removed next: the server must be gone first
+        server.kill();
+        await exited;
+    }
+}
+
+/**
+ * The React smoke test: the scratch Vite + React app installs the React tarball, typechecks,
+ * builds and loads its dev server.
+ */
+async function reactSmoke(
+    app: string,
+    tarballs: { core: string; adapter: string },
+): Promise<void> {
+    writeReactSmokeApp(app, tarballs.core, tarballs.adapter);
+    run("pnpm", ["install", "--no-frozen-lockfile"], app);
+    run("pnpm", ["exec", "tsc", "--noEmit"], app);
+    run("pnpm", ["exec", "vite", "build"], app);
+    await loadThroughDevServer(app, "/src/main.tsx");
+}
+
+/** The adapters `check:package` checks, each with its smoke app (Vue and Angular with their Epics). */
+export const ADAPTERS: readonly AdapterCheck[] = [
+    { dir: "react", framework: "react", smoke: reactSmoke },
+];
+
+/** The packages/ directories that are neither the core nor an adapter of `adapters`. */
+export function unlistedPackages(
+    dirs: readonly string[],
+    adapters: readonly Pick<AdapterCheck, "dir">[] = ADAPTERS,
+): string[] {
+    return dirs.filter(
+        (dir) =>
+            dir !== "core" && !adapters.some((adapter) => adapter.dir === dir),
+    );
+}
+
+/**
+ * Why an adapter's packed manifest does not pin the core at its exact version, or nothing: one
+ * core per page, whatever the adapters a page loads.
+ */
+export function corePinProblem(
+    adapter: { name: string; dependencies?: Record<string, string> },
+    coreVersion: string,
+): string | undefined {
+    const pinned = adapter.dependencies?.["@fragiola/pivot-table"];
+    return pinned === coreVersion
+        ? undefined
+        : `${adapter.name} depends on the core at "${pinned}", not at ${coreVersion}`;
+}
+
+/** A tarball's `package.json`. */
+function packedManifest(tarball: string): {
+    name: string;
+    version: string;
+    dependencies?: Record<string, string>;
+} {
+    return JSON.parse(
+        execFileSync("tar", ["-xOzf", tarball, "package/package.json"], {
+            encoding: "utf8",
+        }),
+    );
+}
+
+async function main(): Promise<void> {
     const packs = mkdtempSync(join(tmpdir(), "pivot-table-pack-"));
+    const apps: string[] = [];
     try {
         const names = readdirSync(join(root, "packages"));
         const unlisted = unlistedPackages(names);
@@ -130,19 +502,46 @@ function main(): void {
                 `packages/${unlisted.join(", packages/")}: not the core and not in ADAPTERS (scripts/check-package.ts)`,
             );
         }
-        const problems = names.flatMap((name) => lint(name, pack(name, packs)));
+        const tarballs = new Map(
+            names.map((name) => [name, pack(name, packs)]),
+        );
+        const problems = [...tarballs].flatMap(([name, tarball]) =>
+            lint(name, tarball),
+        );
         if (problems.length > 0) {
             throw new Error(
                 `The packed exports are wrong:\n${problems.join("\n")}`,
             );
         }
+        const core = tarballs.get("core");
+        if (core === undefined) throw new Error("packages/core is expected");
+        const coreVersion = packedManifest(core).version;
+        for (const adapter of ADAPTERS) {
+            const tarball = tarballs.get(adapter.dir);
+            if (tarball === undefined) {
+                throw new Error(`packages/${adapter.dir} is expected`);
+            }
+            const problem = corePinProblem(
+                packedManifest(tarball),
+                coreVersion,
+            );
+            if (problem) throw new Error(problem);
+            const app = mkdtempSync(
+                join(tmpdir(), `pivot-table-smoke-${adapter.dir}-`),
+            );
+            apps.push(app);
+            await adapter.smoke(app, { core, adapter: tarball });
+            console.log(`check-package: ${adapter.dir}: the smoke app passes`);
+        }
         console.log("check-package: every package can be published");
     } finally {
-        rmSync(packs, { recursive: true, force: true, maxRetries: 5 });
+        for (const dir of [packs, ...apps]) {
+            rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+        }
     }
 }
 
 // only when run, not when a test imports it
 if (import.meta.main) {
-    main();
+    await main();
 }

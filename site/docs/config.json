@@ -1,0 +1,235 @@
+{
+    "sections": [
+        {
+            "label": "Getting started",
+            "pages": [
+                {
+                    "label": "Introduction",
+                    "path": "getting-started/introduction"
+                },
+                {
+                    "label": "Installation",
+                    "path": "getting-started/installation"
+                },
+                {
+                    "label": "Your first pivot table",
+                    "path": "getting-started/first-pivot-table"
+                },
+                {
+                    "label": "Labels and formats",
+                    "path": "getting-started/labels-and-formats"
+                }
+            ]
+        },
+        {
+            "label": "Concepts",
+            "collapsible": true,
+            "pages": [
+                {
+                    "label": "The configuration document",
+                    "path": "concepts/document"
+                },
+                {
+                    "label": "Records and fields",
+                    "path": "concepts/records-and-fields"
+                },
+                {
+                    "label": "Aggregators",
+                    "path": "concepts/aggregators"
+                },
+                {
+                    "label": "The computation and performance",
+                    "path": "concepts/computation"
+                },
+                {
+                    "label": "The model and commands",
+                    "path": "concepts/commands"
+                },
+                {
+                    "label": "Composition",
+                    "path": "concepts/composition"
+                },
+                {
+                    "label": "The primitive contract",
+                    "path": "concepts/primitive-contract"
+                },
+                {
+                    "label": "Part and state attributes",
+                    "path": "concepts/state-attributes"
+                },
+                {
+                    "label": "Keyboard and accessibility",
+                    "path": "concepts/keyboard-and-accessibility"
+                }
+            ]
+        },
+        {
+            "label": "Guides",
+            "collapsible": true,
+            "pages": [
+                {
+                    "label": "Filters and orders",
+                    "path": "guides/filters-and-orders"
+                },
+                {
+                    "label": "Subtotals and layouts",
+                    "path": "guides/subtotals-and-layouts"
+                },
+                {
+                    "label": "Field controls",
+                    "path": "guides/field-controls"
+                },
+                {
+                    "label": "Drag and drop",
+                    "path": "guides/drag-and-drop"
+                },
+                {
+                    "label": "Drill-down",
+                    "path": "guides/drill-down"
+                },
+                {
+                    "label": "Heatmaps",
+                    "path": "guides/heatmaps"
+                },
+                {
+                    "label": "Derived fields",
+                    "path": "guides/derived-fields"
+                },
+                {
+                    "label": "Virtualization",
+                    "path": "guides/virtualization"
+                },
+                {
+                    "label": "Export",
+                    "path": "guides/export"
+                },
+                {
+                    "label": "Persistence and undo",
+                    "path": "guides/persistence-and-undo"
+                },
+                {
+                    "label": "AI and automation",
+                    "path": "guides/ai-and-automation"
+                },
+                {
+                    "label": "Right-to-left",
+                    "path": "guides/rtl"
+                }
+            ]
+        },
+        {
+            "label": "API: primitives (@fragiola/pivot-table-react)",
+            "collapsible": true,
+            "pages": [
+                {
+                    "label": "Root",
+                    "path": "api/root"
+                },
+                {
+                    "label": "Areas",
+                    "path": "api/areas"
+                },
+                {
+                    "label": "Area",
+                    "path": "api/area"
+                },
+                {
+                    "label": "Field",
+                    "path": "api/field"
+                },
+                {
+                    "label": "Value",
+                    "path": "api/value"
+                },
+                {
+                    "label": "Table",
+                    "path": "api/table"
+                },
+                {
+                    "label": "Head",
+                    "path": "api/head"
+                },
+                {
+                    "label": "Body",
+                    "path": "api/body"
+                },
+                {
+                    "label": "Cols",
+                    "path": "api/cols"
+                },
+                {
+                    "label": "Rows",
+                    "path": "api/rows"
+                },
+                {
+                    "label": "Row",
+                    "path": "api/row"
+                },
+                {
+                    "label": "Corner",
+                    "path": "api/corner"
+                },
+                {
+                    "label": "HeaderCell",
+                    "path": "api/header-cell"
+                },
+                {
+                    "label": "Cell",
+                    "path": "api/cell"
+                },
+                {
+                    "label": "DropIndicator",
+                    "path": "api/drop-indicator"
+                },
+                {
+                    "label": "Hooks",
+                    "path": "api/hooks"
+                }
+            ]
+        },
+        {
+            "label": "API: core (@fragiola/pivot-table)",
+            "collapsible": true,
+            "pages": [
+                {
+                    "label": "Model",
+                    "path": "api/model"
+                },
+                {
+                    "label": "Commands",
+                    "path": "api/commands"
+                },
+                {
+                    "label": "Engine",
+                    "path": "api/engine"
+                },
+                {
+                    "label": "JSON document",
+                    "path": "api/json-document"
+                },
+                {
+                    "label": "Aggregators",
+                    "path": "api/aggregators"
+                },
+                {
+                    "label": "Derived fields",
+                    "path": "api/derive"
+                },
+                {
+                    "label": "Export",
+                    "path": "api/export"
+                }
+            ]
+        },
+        {
+            "label": "More",
+            "pages": [
+                {
+                    "label": "Found a problem?",
+                    "href": "https://github.com/fragiola/pivot-table/issues",
+                    "external": true
+                }
+            ]
+        }
+    ]
+}

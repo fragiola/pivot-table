@@ -20,8 +20,8 @@ const PLAYWRIGHT_APPS = [
 ];
 
 /**
- * The Playwright version the E2E image runs while no app pins one (the React Epic's playground
- * and examples app will pin it): the image tag follows it until then.
+ * The Playwright version the E2E image runs while no app pins one; the playground and the examples
+ * apps pin it since the React Epic, and the image tag follows their pin.
  */
 const PLANNED_PLAYWRIGHT = "1.65.1";
 

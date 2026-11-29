@@ -25,10 +25,11 @@ export interface Entry {
 }
 
 const core = "packages/core/dist";
+const react = "packages/react/dist";
 
 /**
- * The public entries, each measured with what it imports: the core's (Epic #5); each adapter's
- * Epic adds its own. A feature counts over the root, which an app always imports with it.
+ * The public entries, each measured with what it imports: the core's (Epic #5) and the React
+ * adapter's (Epic #9); each adapter's Epic adds its own. A feature counts over the root, which an app always imports with it.
  */
 export const ENTRIES: readonly Entry[] = [
     { name: "core root", entry: `${core}/index.js` },
@@ -40,6 +41,14 @@ export const ENTRIES: readonly Entry[] = [
         name: `core /${feature}`,
         entry: `${core}/${feature}.js`,
         over: `${core}/index.js`,
+    })),
+    // the React adapter (Epic #9): its root, and its features' entries over it (the re-exports of
+    // /derive, /export and /aggregators/stats are the core's, measured above)
+    { name: "react root", entry: `${react}/index.js` },
+    ...["drag-and-drop", "virtualization"].map((feature) => ({
+        name: `react /${feature}`,
+        entry: `${react}/${feature}.js`,
+        over: `${react}/index.js`,
     })),
 ];
 

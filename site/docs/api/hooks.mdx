@@ -1,0 +1,557 @@
+---
+title: Hooks
+description: The React hooks - the model and engine, the part hooks for your own elements, the controls' hooks, the pivot table ref and the virtual window.
+---
+
+The hooks of `@fragiola/pivot-table-react` work inside a `PivotTable.Root` (but the ref's, which
+work outside it). Each one reads its own slice of the model and the engine and re-renders only when
+what it gives changes, so a component that calls one renders for its own reasons and nothing else.
+There are four kinds:
+
+- **the root hook**, `usePivotTable`: the model and the engine, for your own buttons and reads;
+- **part hooks**, `useField`, `useValue`, `useHeaderCell` and `useCell`: `{ state, props }`, a
+  part's state and its element's attributes, for a part you render on your own element instead of
+  `PivotTable.Field`, `PivotTable.Value`, `PivotTable.HeaderCell` or `PivotTable.Cell`;
+- **control hooks**, `useGroupToggle`, `useFieldFilter`, `useValueControls` and
+  `useOrderControl`: a control's state and its commands, for your own buttons, checkboxes and
+  selects ([field controls](/docs/guides/field-controls));
+- **access hooks**, `usePivotTableRef` (with `createPivotTableRef`) for the model and engine from
+  outside the root, and `useVirtualWindow` for the window of a virtualized table.
+
+A hook's `props` are a `PartProps` record (ARIA, `data-*`, `role`, `tabIndex`, `colSpan`, `rowSpan`
+and the structural `style`): spread them on your element. They carry no value and no handler of a
+control (the select, the checkbox, the search box are yours), but the toggle's click. Pass your
+registry as a type argument (`useField<Types>(field)`): a child cannot infer the root's types
+through context.
+
+## `usePivotTable`
+
+```ts
+function usePivotTable<
+    T extends PivotTableTypes = DefaultTypes,
+    F extends readonly AnyFeature[] = [],
+>(): UsePivotTableResult<T, F>;
+```
+
+The enclosing root's model and engine (`UsePivotTableResult<T, F>`). It subscribes to nothing: the
+component does not re-render on a change of the model. Run commands and read keys in handlers
+with it; to show a value that changes, read it through a part or control hook.
+
+| field | type | description |
+| --- | --- | --- |
+| `model` | `PivotTableModel<T, F>` | the [model](/docs/api/model): `run`, `can`, `check`, `get`, `is`, … |
+| `engine` | `PivotTableEngine<F>` | the [engine](/docs/api/engine): `run("focus", …)`, the features' keys |
+
+```tsx title="expand-all.tsx"
+import { usePivotTable } from "@fragiola/pivot-table-react";
+
+export function ExpandAll() {
+    const { model } = usePivotTable();
+    return (
+        <button type="button" onClick={() => model.run("groups.expand-all", { axis: "rows" })}>
+            Expand every row
+        </button>
+    );
+}
+```
+
+## `useField`
+
+```ts
+function useField<T extends PivotTableTypes = DefaultTypes>(field: FieldName<T>): UseFieldResult<T>;
+```
+
+A field of the field list on your own element: the part hook of
+[`PivotTable.Field`](/docs/api/field), with the same state. With `dragAndDrop()`, the element is
+what the pointer drags and what Space grabs; `props.ref` gives the focus back to the field's new
+element when a drop moves it to another area: spread it with the rest.
+
+`UseFieldResult<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `FieldState<T>` | the field's state, below |
+| `props` | `PartProps & { ref: RefCallback<HTMLElement> }` | its part attributes, its tab stop with `dragAndDrop()`, its structural style and the ref that keeps the focus: spread them |
+
+`FieldState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `field` | `FieldName<T>` | the field's name |
+| `area` | `AreaName` | where it is: `rows`, `cols`, or on neither (`unused`) |
+| `datatype` | `Datatype \| undefined` | `string`, `number`, `boolean` or `date` |
+| `filtered` | `boolean` | a filter applies to it |
+| `dragging` | `boolean` | it is being dragged (with `dragAndDrop()`) |
+
+```tsx title="field-chip.tsx"
+import { useField } from "@fragiola/pivot-table-react";
+
+export function FieldChip({ field }: { field: string }) {
+    const { state, props } = useField(field);
+    return (
+        <li {...props} className={state.dragging ? "chip chip-dragging" : "chip"}>
+            {field}
+        </li>
+    );
+}
+```
+
+## `useValue`
+
+```ts
+function useValue<T extends PivotTableTypes = DefaultTypes>(valueId: string): UseValueResult<T>;
+```
+
+A value of the values area on your own element: the part hook of
+[`PivotTable.Value`](/docs/api/value), with the same state.
+
+`UseValueResult<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `ValueState<T>` | the value's state, below |
+| `props` | `PartProps` | its part attributes: spread them |
+
+`ValueState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `valueId` | `string` | the value's id |
+| `value` | `Value<T> \| undefined` | the value (its aggregator, its input fields, its options); undefined once removed |
+| `kind` | `AggregatorKind \| undefined` | its aggregator's kind: `count`, `number`, `ratio`, `text` or `scalar` |
+
+## `useHeaderCell`
+
+```ts
+function useHeaderCell(cell: HeaderGridCell): UseHeaderCellResult;
+```
+
+A header cell on your own `th`: the part hook of [`PivotTable.HeaderCell`](/docs/api/header-cell),
+with the same state. `cell` is the part `PivotTable.Row`'s children function gives
+(`HeaderGridCell`, the `header-cell` member of `GridCell`). Its state keeps its identity while it
+holds the same data.
+
+`UseHeaderCellResult`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `HeaderCellState` | the header's state, below |
+| `props` | `PartProps` | its role, spans, part and position attributes, tab stop and structural style: spread them |
+
+`HeaderCellState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `axis` | `Axis` | `rows` (a row header) or `cols` (a column header) |
+| `key` | `KeyPath` | the group's key from the axis root (`[]` for the grand total) |
+| `kind` | `LineKind \| "value"` | `group`, `leaf`, `subtotal`, `total`, or `value` for a value's header |
+| `level` | `number` | its header level (a column header's row, a row header's column) |
+| `valueId` | `string \| null` | the value a value's header (or its line) stands for |
+| `group` | `boolean` | a group that can collapse and expand |
+| `collapsed` | `boolean` | the group is collapsed |
+| `subtotal` | `boolean` | a subtotal's header |
+| `total` | `boolean` | the grand total's header |
+| `missing` | `boolean` | a key of the missing bucket: its label is yours |
+| `continued` | `boolean` | a header cut by a virtual window's start, repeated in its first line |
+| `tabStop` | `boolean` | it is the table's tab stop |
+| `focused` | `boolean` | it has the focus |
+
+## `useCell`
+
+```ts
+function useCell(cell: ValueGridCell): UseCellResult;
+```
+
+A value cell on your own `td`: the part hook of [`PivotTable.Cell`](/docs/api/cell), with the same
+state. `cell` is the part `PivotTable.Row`'s children function gives (`ValueGridCell`, the `cell`
+member of `GridCell`). It subscribes to its own value and attributes only, and its state keeps its
+identity while it holds the same data (a cell a collapse only moved).
+
+`UseCellResult`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `CellState` | the cell's state, below |
+| `props` | `PartProps` | its role, part and position attributes and tab stop: spread them |
+
+`CellState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `CellValue` | its aggregator's value (a number, a scalar, a list; `null` with no record or no value) |
+| `kind` | `AggregatorKind \| undefined` | its aggregator's kind; undefined where the lines show no cell |
+| `count` | `number` | how many records it holds |
+| `valueId` | `string \| null` | the value it shows |
+| `rowKey` | `KeyPath` | its row's key |
+| `colKey` | `KeyPath` | its column's key |
+| `subtotal` | `boolean` | a group's subtotal on either axis |
+| `total` | `boolean` | a grand total on either axis |
+| `tabStop` | `boolean` | it is the table's tab stop |
+| `focused` | `boolean` | it has the focus |
+
+A drill-down cell: your own `td`, with a click and a key of yours, opening the records behind it.
+
+```tsx title="drill-cell.tsx"
+import {
+    type CellState,
+    usePivotTable,
+    useCell,
+    type ValueGridCell,
+} from "@fragiola/pivot-table-react";
+
+export function DrillCell({
+    cell,
+    onDrill,
+}: {
+    cell: ValueGridCell;
+    onDrill: (records: readonly object[], state: CellState) => void;
+}) {
+    const { state, props } = useCell(cell);
+    const { model } = usePivotTable();
+    const drill = () => {
+        if (state.count === 0) return;
+        const records = model.get("cell-records-by", {
+            rowKey: state.rowKey,
+            colKey: state.colKey,
+        });
+        onDrill(records, state);
+    };
+    return (
+        <td
+            {...props}
+            aria-haspopup={state.count > 0 ? "dialog" : undefined}
+            onClick={drill}
+            onKeyDown={(event) => {
+                if (event.key === "Enter") drill();
+            }}
+        >
+            {typeof state.value === "number" ? state.value.toFixed(0) : ""}
+        </td>
+    );
+}
+```
+
+<Example id="drill-down" />
+
+## `useGroupToggle`
+
+```ts
+function useGroupToggle(group: { axis: Axis; key: KeyPath }): UseGroupToggleResult;
+```
+
+A group's collapse toggle on your own `button`, inside its header cell (pass the header's state:
+it has the `axis` and the `key`). The table keeps one tab stop, so the toggle is reached through
+its header cell (Enter or Space there) and its `tabIndex` is -1; a click runs `group.toggle`. Its
+name and icon are yours. Its props are the toggle part's: `data-pivot-table-part="toggle"`,
+`data-axis`, `aria-expanded` and `data-collapsed` or `data-expanded`.
+
+`UseGroupToggleResult`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `GroupToggleState` | the toggle's state, below |
+| `props` | `PartProps & { onClick: (event: MouseEvent) => void }` | `aria-expanded`, its part attributes, `tabIndex` -1 and the click: spread them on a `button` |
+| `toggle` | `() => void` | collapses or expands the group (`group.toggle`) |
+
+`GroupToggleState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `collapsed` | `boolean` | the group is collapsed |
+
+```tsx title="group-toggle.tsx"
+import { type HeaderCellState, useGroupToggle } from "@fragiola/pivot-table-react";
+
+export function GroupToggle({ state, label }: { state: HeaderCellState; label: string }) {
+    const toggle = useGroupToggle(state);
+    return (
+        <button
+            type="button"
+            {...toggle.props}
+            aria-label={`${toggle.state.collapsed ? "Expand" : "Collapse"} ${label}`}
+        >
+            {toggle.state.collapsed ? "+" : "−"}
+        </button>
+    );
+}
+```
+
+## `useFieldFilter`
+
+```ts
+function useFieldFilter<T extends PivotTableTypes = DefaultTypes>(field: FieldName<T>): UseFieldFilterResult;
+```
+
+A field's filter menu on your own controls (checkboxes, a search box, "only" buttons): its distinct
+values with their counts and whether each is kept, and the filter commands. The search is kept by
+the hook and narrows the listed values (the values that contain it, case folded) without changing
+the filter. It renders again only when its field's values or filter change
+([filters and orders](/docs/guides/filters-and-orders)).
+
+`UseFieldFilterResult`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `FieldFilterState` | the menu's state, below |
+| `toggle` | `(value: Scalar) => void` | keeps or leaves out a value (`filter.toggle-value`) |
+| `only` | `(value: Scalar) => void` | keeps that value only (`filter.only`) |
+| `clear` | `() => void` | keeps every value (`filter.clear`) |
+| `setSearch` | `(search: string) => void` | narrows the listed values (the filter stays) |
+
+`FieldFilterState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `values` | `readonly FieldValue[]` | the field's distinct values in its order (the search's, when there is one): `{ value, count, included }` |
+| `filtered` | `boolean` | a filter applies to the field |
+| `search` | `string` | the search typed |
+
+```tsx title="filter-menu.tsx"
+import { useFieldFilter } from "@fragiola/pivot-table-react";
+
+export function FilterMenu({ field }: { field: string }) {
+    const { state, toggle, only, clear, setSearch } = useFieldFilter(field);
+    return (
+        <fieldset aria-label={`Filter ${field}`}>
+            <input
+                aria-label={`Search ${field}`}
+                value={state.search}
+                onChange={(event) => setSearch(event.target.value)}
+            />
+            <ul>
+                {state.values.map(({ value, count, included }) => (
+                    <li key={String(value)}>
+                        <label>
+                            <input type="checkbox" checked={included} onChange={() => toggle(value)} />
+                            {value === null ? "(none)" : String(value)} ({count})
+                        </label>
+                        <button type="button" onClick={() => only(value)}>
+                            Only
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            <button type="button" disabled={!state.filtered} onClick={clear}>
+                Show every value
+            </button>
+        </fieldset>
+    );
+}
+```
+
+## `useValueControls`
+
+```ts
+function useValueControls<T extends PivotTableTypes = DefaultTypes>(valueId: string): UseValueControlsResult<T>;
+```
+
+A value's aggregator and input fields on your own selects and buttons: the aggregator picker's
+options, how many field pickers its aggregator needs (`aggregator.inputs`), the fields a value may
+read, and the value commands.
+
+`UseValueControlsResult<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `ValueControlsState<T>` | the controls' state, below |
+| `setAggregator` | `(aggregator: string) => void` | `value.set-aggregator` (its first fields kept; refused when it reads more than it has) |
+| `setFields` | `(fields: readonly FieldName<T>[]) => void` | `value.set-fields` |
+| `move` | `(index: number) => void` | `value.move` to an index of the values |
+| `remove` | `() => void` | `value.remove` |
+
+`ValueControlsState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `Value<T> \| undefined` | the value; undefined once removed |
+| `aggregator` | `AggregatorInfo \| undefined` | its aggregator: `{ id, inputs, kind }` (`inputs`: how many field pickers to show) |
+| `aggregators` | `readonly AggregatorInfo[]` | every aggregator the model knows (the picker's options) |
+| `fields` | `readonly FieldInfo<T>[]` | the fields a value may read (the field pickers' options) |
+
+```tsx title="value-fields.tsx"
+import { useValueControls } from "@fragiola/pivot-table-react";
+
+export function ValueFields({ valueId }: { valueId: string }) {
+    const { state, setFields } = useValueControls(valueId);
+    const { value, aggregator } = state;
+    if (!value) return null;
+    return Array.from({ length: aggregator?.inputs ?? 0 }, (_, input) => (
+        <select
+            // biome-ignore lint/suspicious/noArrayIndexKey: one select per input, in order
+            key={input}
+            aria-label={`Field ${input + 1}`}
+            value={value.fields[input] ?? ""}
+            onChange={(event) => {
+                const fields = [...value.fields];
+                fields[input] = event.target.value;
+                setFields(fields);
+            }}
+        >
+            {state.fields.map((field) => (
+                <option key={field.name} value={field.name}>
+                    {field.name}
+                </option>
+            ))}
+        </select>
+    ));
+}
+```
+
+## `useOrderControl`
+
+```ts
+function useOrderControl(axis: Axis, by?: { valueId?: string }): UseOrderControlResult;
+```
+
+An axis' order on your own button: by key (no `valueId`), or by a value's totals (a sort button in
+a value's header passes its `valueId`). `toggle` orders the axis this control's way: the other
+direction while it is active, else ascending.
+
+`UseOrderControlResult`:
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `OrderControlState` | the control's state, below |
+| `toggle` | `() => void` | orders the axis this control's way: the other direction while active, else ascending (`order.set`) |
+| `set` | `(order: Order) => void` | orders the axis (`order.set`) |
+
+`OrderControlState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `order` | `Order` | the axis' order now: `{ by: "key", direction }` or `{ by: "value", valueId, direction }` |
+| `active` | `boolean` | the axis is ordered this control's way (by key, or by its value) |
+| `direction` | `Direction \| undefined` | `asc` or `desc` while active, else undefined |
+
+```tsx title="sort-by-value.tsx"
+import { useOrderControl } from "@fragiola/pivot-table-react";
+
+export function SortRowsByValue({ valueId }: { valueId: string }) {
+    const { state, toggle } = useOrderControl("rows", { valueId });
+    const label =
+        state.direction === "desc" ? "Sorted, largest first" : state.active ? "Sorted, smallest first" : "Sort";
+    return (
+        <button type="button" aria-label={label} aria-pressed={state.active} onClick={toggle}>
+            {state.direction === "desc" ? "↓" : "↑"}
+        </button>
+    );
+}
+```
+
+<Example id="sorting-and-orders" />
+
+## `usePivotTableRef`
+
+```ts
+function usePivotTableRef<
+    T extends PivotTableTypes = DefaultTypes,
+    F extends readonly AnyFeature[] = [],
+>(): PivotTableRef<T, F>;
+
+function createPivotTableRef<
+    T extends PivotTableTypes = DefaultTypes,
+    F extends readonly AnyFeature[] = [],
+>(): PivotTableRef<T, F>;
+```
+
+Access to a `PivotTable.Root` from outside it: a toolbar beside the table, an export button, a
+test. Pass the ref as the root's `pivotTableRef`; its `current` is the root's model and engine
+while the root is mounted, `null` otherwise. `usePivotTableRef` keeps one in a component, which
+re-renders when the root mounts or unmounts, so `current` can be read in render.
+`createPivotTableRef` makes one outside React (a module, a test), with no re-render.
+
+`PivotTableRef<T, F>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `current` | `PivotTableHandle<T, F> \| null` | the root's model and engine while it is mounted, else `null` |
+
+`PivotTableHandle<T, F>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `model` | `PivotTableModel<T, F>` | the root's model |
+| `engine` | `PivotTableEngine<F>` | the root's engine |
+
+```tsx title="toolbar.tsx"
+import {
+    PivotTable,
+    type PivotTableDocumentJson,
+    usePivotTableRef,
+} from "@fragiola/pivot-table-react";
+import { toTsv } from "@fragiola/pivot-table-react/export";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+export function Report({ records }: { records: readonly object[] }) {
+    const table = usePivotTableRef();
+    const copy = () => {
+        const model = table.current?.model;
+        if (model) void navigator.clipboard.writeText(toTsv(model.get("table")));
+    };
+    return (
+        <>
+            <div role="toolbar" aria-label="Report">
+                <button
+                    type="button"
+                    disabled={!table.current}
+                    onClick={() => table.current?.model.run("groups.collapse-all", { axis: "rows" })}
+                >
+                    Collapse
+                </button>
+                <button type="button" disabled={!table.current} onClick={copy}>
+                    Copy
+                </button>
+            </div>
+            <PivotTable.Root pivotTableRef={table} defaultConfig={CONFIG} records={records}>
+                <PivotTable.Table aria-label="Revenue">{/* … */}</PivotTable.Table>
+            </PivotTable.Root>
+        </>
+    );
+}
+```
+
+## `useVirtualWindow`
+
+```ts
+import { useVirtualWindow } from "@fragiola/pivot-table-react/virtualization";
+
+function useVirtualWindow(): VirtualWindow | null;
+```
+
+The window the enclosing root renders when its model has `virtualization()`: the row lines and the
+column lines in view plus the overscan, and the size of the lines left out on each side; `null`
+without the feature. `PivotTable.Rows` and `PivotTable.Row` render the window already, with their
+spacers: read it to show where the view is, or to render the lines your own way
+([virtualization](/docs/guides/virtualization)).
+
+`VirtualWindow` has `rows` and `cols`, each an `AxisWindow`:
+
+| field | type | description |
+| --- | --- | --- |
+| `start` | `number` | the first line rendered (an index of `visible-rows` or `visible-cols`) |
+| `end` | `number` | past the last line rendered |
+| `before` | `number` | the size (px) of the lines before `start` |
+| `after` | `number` | the size (px) of the lines after `end` |
+| `total` | `number` | every line's size, summed |
+
+```tsx title="window-status.tsx"
+import { useVirtualWindow } from "@fragiola/pivot-table-react/virtualization";
+
+export function WindowStatus() {
+    const window = useVirtualWindow();
+    if (!window) return null;
+    return (
+        <p>
+            Rows {window.rows.start + 1} to {window.rows.end}
+        </p>
+    );
+}
+```
+
+<Example id="large-data" />

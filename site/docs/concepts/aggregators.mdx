@@ -1,0 +1,204 @@
+---
+title: Aggregators
+description: The built-in aggregators, their kinds and options, several values side by side, the statistics on their own entry, and aggregators of your own.
+---
+
+A value of the configuration is an **aggregator** over 0, 1 or 2 input fields: `count` reads none,
+`sum` one, `sumOverSum` two. The model fills one accumulator per cell, subtotal and total, and
+reads each value once. Every aggregator declares the **kind** of its value (`count`, `number`,
+`ratio`, `text`, `scalar`), never a format: the number is yours to show
+([Labels and formats](/docs/getting-started/labels-and-formats)).
+
+## The built-ins
+
+The root entry exports them, and a model uses them all by default (`builtInAggregators`):
+
+| id | inputs | kind | value |
+| --- | --- | --- | --- |
+| `count` | 0 | `count` | how many records the cell holds |
+| `countUnique` | 1 | `count` | how many distinct values of the field (the missing value left out) |
+| `listUnique` | 1 | `text` | the distinct values, in natural order, as an array (the missing value left out) |
+| `sum` | 1 | `number` | the sum of the field's numbers |
+| `average` | 1 | `number` | their mean |
+| `min`, `max` | 1 | `number` | the smallest, the largest |
+| `first`, `last` | 1 | `scalar` | the first and the last value, in record order |
+| `sumOverSum` | 2 | `ratio` | the sum of the first field over the sum of the second |
+| `fractionOfTotal` | 1 | `ratio` | the cell's sum over the grand total's |
+| `fractionOfRow` | 1 | `ratio` | the cell's sum over its row's total |
+| `fractionOfColumn` | 1 | `ratio` | the cell's sum over its column's total |
+
+`sum`, `average`, `min` and `max` read numbers only (a value that is not one is skipped) and are
+`null` with no number. The fractions take `{ over: "count" }` to divide the count of the field's
+values instead of its sum. A division by zero is `null`, never `NaN` or `Infinity`.
+
+## The statistics
+
+`/aggregators/stats` adds four more, on an entry of their own so a table that never shows a median
+never ships it. List them in the model's `aggregators` option, beside the built-ins:
+
+| id | inputs | kind | options |
+| --- | --- | --- | --- |
+| `median` | 1 | `number` | none |
+| `quantile` | 1 | `number` | `{ q }`, from 0 to 1 (the median by default), linear interpolation |
+| `variance` | 1 | `number` | `{ population: true }` for a population's (a sample's by default) |
+| `stdev` | 1 | `number` | the same |
+
+```tsx
+import {
+    builtInAggregators,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-react";
+import { median, quantile } from "@fragiola/pivot-table-react/aggregators/stats";
+import { SALES } from "./sales";
+
+const AGGREGATORS = [...builtInAggregators, median, quantile];
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["category"],
+    values: [
+        { id: "median", aggregator: "median", fields: ["revenue"] },
+        {
+            id: "p90",
+            aggregator: "quantile",
+            fields: ["revenue"],
+            options: { q: 0.9 },
+        },
+    ],
+};
+
+export function OrderSizes() {
+    return (
+        <PivotTable.Root
+            defaultConfig={CONFIG}
+            records={SALES}
+            aggregators={AGGREGATORS}
+        >
+            {/* … */}
+        </PivotTable.Root>
+    );
+}
+```
+
+`statsAggregators` lists all four. A document naming an aggregator the model does not have is an
+issue at load, and a command naming one is refused.
+
+## Several values side by side
+
+A configuration can hold any number of values. With two or more, the values make a header level of
+their own, along the columns (`valuesAxis: "cols"`, the default) or down the rows, and each cell's
+state carries its `valueId` and `kind`, so each value reads in its own format:
+
+```ts
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["category"],
+    cols: ["year"],
+    values: [
+        { id: "revenue", aggregator: "sum", fields: ["revenue"] },
+        { id: "units", aggregator: "sum", fields: ["units"] },
+        { id: "average", aggregator: "average", fields: ["revenue"] },
+    ],
+    valuesAxis: "cols",
+};
+
+model.run("values.set-axis", { axis: "rows" });
+```
+
+<Example id="multiple-values" />
+
+A value's header is a header cell of `kind: "value"`, with its `valueId`: its label
+(`Sum of Revenue`) is yours.
+
+## Change the values
+
+Each change is a command, refused when it does not fit the aggregator:
+
+| command | does |
+| --- | --- |
+| `value.add` | adds a value (`{ aggregator, fields, index?, id?, options? }`), returns its `valueId` |
+| `value.remove` | removes a value; an axis ordered by it goes back to its key order |
+| `value.set-aggregator` | changes its aggregator (and its options); keeps the first fields when the new one reads fewer, refused when it reads more |
+| `value.set-fields` | changes its input fields |
+| `value.move` | moves it to an index among the values |
+| `values.set-axis` | lays the values along the columns or the rows |
+
+```ts
+const added = model.run("value.add", {
+    aggregator: "countUnique",
+    fields: ["product"],
+});
+if (added.ok) {
+    model.run("value.set-aggregator", {
+        valueId: added.value.valueId,
+        aggregator: "listUnique",
+    });
+}
+
+model.run("value.add", { aggregator: "sumOverSum", fields: ["revenue"] });
+// { ok: false, error: { code: "refused", message: 'aggregator "sumOverSum" reads 2 fields, not 1' } }
+```
+
+`useValueControls(valueId)` wires your own selects to a value: its aggregator, every aggregator
+(`get("aggregators")`: ids, inputs and kinds, for a picker), the fields it may read, and
+`setAggregator`, `setFields`, `move`, `remove` ([Field controls](/docs/guides/field-controls)).
+
+## Write your own
+
+An aggregator is a plain spec, `defineAggregator({ id, inputs, kind, init, push, value })`:
+
+- `init(options)` makes an empty accumulator, once per cell, reading the value's `options`;
+- `push(acc, a, b)` adds one record, given its input fields' values (`null` when missing), and
+  returns the accumulator;
+- `value(acc, context)` reads it, once, when the cell is read. `context` holds the `options` and
+  the accumulators of the cell's row total (`rowTotal`), column total (`colTotal`) and grand total
+  (`grandTotal`), for a value that is a part of a whole.
+
+This one is the share of orders worth more than a threshold, an option of the value:
+
+```ts
+import {
+    builtInAggregators,
+    defineAggregator,
+} from "@fragiola/pivot-table-react";
+import { median } from "@fragiola/pivot-table-react/aggregators/stats";
+
+const bigOrders = defineAggregator<{ over: number; big: number; all: number }>({
+    id: "bigOrders",
+    inputs: 1,
+    kind: "ratio",
+    init: (options) => ({
+        over: typeof options.over === "number" ? options.over : 1000,
+        big: 0,
+        all: 0,
+    }),
+    push(acc, value) {
+        if (typeof value !== "number") return acc;
+        acc.all += 1;
+        if (value > acc.over) acc.big += 1;
+        return acc;
+    },
+    value: (acc) => (acc.all === 0 ? null : acc.big / acc.all),
+});
+
+export const AGGREGATORS = [...builtInAggregators, median, bigOrders];
+```
+
+```ts
+const value = {
+    id: "big",
+    aggregator: "bigOrders",
+    fields: ["revenue"],
+    options: { over: 1000 },
+};
+```
+
+Its kind, `ratio`, tells your format to read it as a percentage. Options are JSON, so they save
+with the document; the function stays in your code.
+
+<Example id="custom-aggregator" />
+
+[Aggregators](/docs/api/aggregators) lists every export and its options.

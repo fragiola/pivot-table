@@ -1,0 +1,56 @@
+---
+title: PivotTable.Head
+description: The table's head - a thead holding the column headers' rows, kept in view by structural style when the table is virtualized.
+---
+
+`PivotTable.Head` renders the table's `thead`. Its rows are the column headers' levels: put a
+`PivotTable.Cols` inside, which calls your function once per head row.
+
+## Behaviour
+
+- It holds one row per column header level: the column fields' levels, plus one for the values
+  when two or more of them are laid along the columns.
+- With `virtualization()`, the engine gives it a structural sticky style, so it stays in view while
+  the body scrolls. That style always wins over yours; give it a background so the rows pass under
+  it ([virtualization](/docs/guides/virtualization)).
+
+It renders a `thead` with `data-pivot-table-part="head"` and `role="rowgroup"`.
+
+## Usage
+
+```tsx title="head.tsx"
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-react";
+
+export function TableHead() {
+    return (
+        <PivotTable.Head className="head">
+            <PivotTable.Cols>{renderHeadRow}</PivotTable.Cols>
+        </PivotTable.Head>
+    );
+}
+
+// module functions: stable, so each is called again only for a row or a cell that changed
+function renderHeadRow(rowIndex: number) {
+    return <PivotTable.Row rowIndex={rowIndex}>{renderCell}</PivotTable.Row>;
+}
+
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") return <PivotTable.HeaderCell cell={cell} />;
+    return <PivotTable.Cell cell={cell} />;
+}
+```
+
+## Props
+
+The head's own props (`HeadProps`). It also takes the [common props](/docs/api/root#common-props)
+and every `thead` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | | its rows (`PivotTable.Cols`) |
+
+## State
+
+`HeadState` is empty: the head shows nothing of its own, and the function forms of `className`,
+`style` and `render` receive `{}`.

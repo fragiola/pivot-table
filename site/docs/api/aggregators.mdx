@@ -1,0 +1,170 @@
+---
+title: Aggregators
+description: The built-in aggregators, the statistics of /aggregators/stats, and defineAggregator to write your own - their inputs, kinds and options.
+---
+
+An aggregator turns a cell's records into its value. It is a pure spec, a plain object of
+functions: `init` makes one accumulator per cell (every row group by every column group, the
+subtotals and totals included), `push` feeds it each of the cell's records, and `value` reads it,
+lazily, once per cell. A value of the document names its aggregator by `id`
+([aggregators](/docs/concepts/aggregators)).
+
+Every value is raw: a number, a scalar, a list, or `null` when there is nothing to show (never
+`NaN` or `Infinity`, and a division by zero is `null`). Its aggregator's `kind` tells your
+formatting what it is; the formatting, the aggregator picker and its labels stay yours.
+
+```ts
+import { builtInAggregators, defineAggregator, sum } from "@fragiola/pivot-table";
+import { median, statsAggregators } from "@fragiola/pivot-table/aggregators/stats";
+// or, in a React app, from "@fragiola/pivot-table-react" and "@fragiola/pivot-table-react/aggregators/stats"
+```
+
+The model's `aggregators` option defaults to `builtInAggregators`; give the list your table may
+use, the built-ins among them or not. A document naming an aggregator the model lacks is an issue.
+
+```ts title="model.ts"
+import { builtInAggregators, createPivotTableModel } from "@fragiola/pivot-table";
+import { statsAggregators } from "@fragiola/pivot-table/aggregators/stats";
+
+export const model = createPivotTableModel(
+    {
+        version: 1,
+        rows: ["category"],
+        values: [
+            { id: "total", aggregator: "sum", fields: ["revenue"] },
+            { id: "typical", aggregator: "median", fields: ["revenue"] },
+        ],
+    },
+    {
+        records: [
+            { category: "Furniture", revenue: 320 },
+            { category: "Furniture", revenue: 140 },
+            { category: "Office", revenue: 12.5 },
+        ],
+        aggregators: [...builtInAggregators, ...statsAggregators],
+    },
+);
+```
+
+`model.get("aggregators")` lists the model's aggregators as `AggregatorInfo`s, an aggregator
+picker's options: `id`, `inputs` and `kind`.
+
+## Built-in aggregators
+
+On the root entry, each its own export (`count`, `sum`, …), and all of them in
+`builtInAggregators`. A number is read with the field's datatype (give a `number` datatype to a
+field of numeric strings); a non-number is skipped. The missing value (`null`) is skipped by
+every aggregator but `count`.
+
+| aggregator | inputs | kind | value |
+| --- | --- | --- | --- |
+| `count` | 0 | `count` | how many records the cell holds |
+| `countUnique` | 1 | `count` | how many distinct values of the field the cell holds |
+| `listUnique` | 1 | `text` | the distinct values, in natural order, as an array: you join and format them |
+| `sum` | 1 | `number` | the sum of the field's numbers; `null` with no number |
+| `average` | 1 | `number` | the mean of the field's numbers; `null` with no number |
+| `min` | 1 | `number` | the smallest number; `null` with none |
+| `max` | 1 | `number` | the largest number; `null` with none |
+| `first` | 1 | `scalar` | the first value in record order (a subtotal's first is its records' first) |
+| `last` | 1 | `scalar` | the last value in record order |
+| `sumOverSum` | 2 | `ratio` | the sum of the first field over the sum of the second |
+| `fractionOfTotal` | 1 | `ratio` | the cell's sum of the field over the grand total's |
+| `fractionOfRow` | 1 | `ratio` | the cell's sum over its row's total |
+| `fractionOfColumn` | 1 | `ratio` | the cell's sum over its column's total |
+
+The fractions take one option, `over`: `"sum"` (the default) divides the field's sums, and
+`"count"` divides the counts of its non-missing values instead.
+
+```json
+{ "id": "share", "aggregator": "fractionOfRow", "fields": ["orders"], "options": { "over": "count" } }
+```
+
+A date field's `min` and `max` are times in ms (a `date` datatype reads a date as its time): format
+them as dates.
+
+## `/aggregators/stats`
+
+The statistics, kept off the root: `@fragiola/pivot-table/aggregators/stats`, re-exported by the
+React package on the same subpath (`@fragiola/pivot-table-react/aggregators/stats`).
+`statsAggregators` is all four, to spread beside `builtInAggregators`.
+
+| aggregator | inputs | kind | value | options |
+| --- | --- | --- | --- | --- |
+| `median` | 1 | `number` | the median of the field's numbers (an even count's is the mean of the middle two) | none |
+| `quantile` | 1 | `number` | the `q` quantile, linear interpolation between the two closest ranks | `q`: 0 to 1 (default 0.5, the median) |
+| `variance` | 1 | `number` | the variance, one pass (Welford's) | `population`: `true` for a population's (over n), else a sample's (over n - 1) |
+| `stdev` | 1 | `number` | the standard deviation, one pass | `population`, as `variance` |
+
+`median` and `quantile` keep a cell's numbers and sort them once, when its value is first read.
+`variance` and `stdev` keep no numbers: a sample's is `null` under two numbers, a population's
+under one.
+
+```json
+{ "id": "p90", "aggregator": "quantile", "fields": ["revenue"], "options": { "q": 0.9 } }
+```
+
+## `defineAggregator`
+
+```ts
+function defineAggregator<A>(spec: Aggregator<A>): Aggregator<A>;
+```
+
+Declares an aggregator (frozen); its accumulator's type `A` is inferred from `init`. An
+`Aggregator<A>` is:
+
+| member | type | description |
+| --- | --- | --- |
+| `id` | `string` | what a value's `aggregator` names; unique among the model's aggregators |
+| `inputs` | `0 \| 1 \| 2` | how many input fields it reads: a value gives exactly as many |
+| `kind` | `AggregatorKind` | what its value is, for your formatting |
+| `init` | `init(options: AggregatorOptions): A` | a new, empty accumulator; the value's `options` (`{}` without) are read here |
+| `push` | `push(acc: A, a: Scalar, b: Scalar): A` | the accumulator with one more record: its input fields' values, `null` when missing or not read |
+| `value` | `value(acc: A, context: AggregatorContext<A>): CellValue` | the cell's value; `null` when there is nothing to show |
+
+An `AggregatorKind` is one of:
+
+- `count`: a whole number of records or values;
+- `number`: a number in the field's unit (a sum, an extreme, a statistic);
+- `ratio`: a fraction, to show as a percentage or a rate;
+- `text`: a list of values (`listUnique`), for you to join;
+- `scalar`: a value as the records hold it (`first`, `last`).
+
+A `CellValue` is a `Scalar` or a `readonly Scalar[]`. `value` is given an
+`AggregatorContext<A>`, so a fraction reads its denominator:
+
+| field | type | description |
+| --- | --- | --- |
+| `options` | `AggregatorOptions` | the value's options |
+| `rowTotal` | `A` | the accumulator of the cell's row over every column |
+| `colTotal` | `A` | the accumulator of the cell's column over every row |
+| `grandTotal` | `A` | the accumulator of every record |
+
+```ts title="big-orders.ts"
+import { defineAggregator } from "@fragiola/pivot-table";
+
+/** The share of orders worth more than `over` (default 1000): `{ options: { over: 500 } }`. */
+export const bigOrders = defineAggregator<{ over: number; big: number; all: number }>({
+    id: "bigOrders",
+    inputs: 1,
+    kind: "ratio",
+    init: (options) => ({
+        over: typeof options.over === "number" ? options.over : 1000,
+        big: 0,
+        all: 0,
+    }),
+    push(acc, value) {
+        if (typeof value !== "number") return acc;
+        acc.all += 1;
+        if (value > acc.over) acc.big += 1;
+        return acc;
+    },
+    value: (acc) => (acc.all === 0 ? null : acc.big / acc.all),
+});
+```
+
+<Example id="custom-aggregator" />
+
+The accumulator may be mutated in `push` (it belongs to one cell); `value` must leave it as it is,
+as a total's accumulator is also every other cell's `rowTotal`, `colTotal` or `grandTotal`. A
+cell's value is read once and kept until its records or the value change. Give your aggregator to the model beside the others
+(`aggregators: [...builtInAggregators, bigOrders]`).

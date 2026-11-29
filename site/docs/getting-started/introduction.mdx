@@ -1,0 +1,113 @@
+---
+title: Introduction
+description: What the headless pivot table package gives you (grouping, totals, aggregators, commands, keyboard and drag and drop) and what stays yours.
+---
+
+Fragiola Pivot Table is a **headless**, accessible pivot table for React 19
+(`@fragiola/pivot-table-react`): the sales report of a dashboard, the summary under a data grid,
+the cross-tab of an analytics tool. It groups a flat record set into a row tree and a column tree,
+with a subtotal at every level and grand totals, and fills each cell with one or more aggregated
+values. It ships that behaviour as composable primitives and part hooks over a framework-free core
+(`@fragiola/pivot-table`), which the React package re-exports, so an app installs one package.
+
+## What it gives you
+
+- **A configuration as data.** A versioned JSON document of the row and column fields, the values,
+  the filters, the orders, the collapsed groups, the totals and the row layout, loaded and saved as
+  is ([The configuration document](/docs/concepts/document)).
+- **Records and fields.** Your records as objects or as rows under a header, and a fields
+  configuration for datatypes, explicit orders, derived fields and where each field may go
+  ([Records and fields](/docs/concepts/records-and-fields)).
+- **Aggregators.** Counts, sums, averages, extremes, fractions of the total, row or column, the
+  statistics on their own entry, and your own as plain specs
+  ([Aggregators](/docs/concepts/aggregators)).
+- **A model.** Every change is a command through a middleware chain: run it from a click, a key,
+  a server or an assistant, ask first whether it would succeed, or veto it
+  ([The model and commands](/docs/concepts/commands)).
+- **A staged computation.** Indexing, grouping, aggregation, ordering and flattening each run only
+  when their inputs change, and each cell of the table renders only when its own value does
+  ([The computation and performance](/docs/concepts/computation)).
+- **Keyboard and accessibility.** A treegrid (or a grid in the tabular layout), one tab stop and a
+  roving focus over every header and cell, and announcements as data
+  ([Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)).
+- **Opt-in features.** Fields dragged between the areas by pointer or keyboard, and row and column
+  windows for large tables, each on its own entry
+  ([Drag and drop](/docs/guides/drag-and-drop), [Virtualization](/docs/guides/virtualization)).
+
+## What stays yours
+
+The package ships **no CSS, no icons, no text, no number or date formatting, and no menus, selects
+or buttons of its own**:
+
+- every visible word: field labels, key labels (a month's name, the missing bucket's), the words
+  of a total or a subtotal, an aggregator's name. They are data your app keeps beside the fields
+  ([Labels and formats](/docs/getting-started/labels-and-formats));
+- every number and date as text: a cell's value is a number with its aggregator's `kind`, which you
+  format with `Intl.NumberFormat` and `Intl.DateTimeFormat`;
+- every accessible name: the table, a collapse toggle, a filter button;
+- every control: a filter menu is your popover with checkboxes, an aggregator your select, an order
+  your button. The part hooks give the state, the props to spread and the commands;
+- every pixel: state is exposed as `data-*` attributes and ARIA, so Tailwind, plain CSS, CSS
+  modules or CSS-in-JS all work the same way;
+- app policy: undo and redo, persistence, and the words of each announcement. The examples show
+  each one as copyable code.
+
+## The model and the engine
+
+The configuration and the records live in a **model**,
+`createPivotTableModel(json, { records, fields })`: plain, frozen, JSON-shaped state behind five
+verbs (`run`, `can`, `check`, `get`, `is`). The model needs no DOM, so it loads a configuration, computes the table and answers every
+read in Node, in a test or on a server.
+
+`PivotTable.Root` gives the model an **engine**: the table's keyboard and roving focus, the focus
+kept across a collapse or a move, the announcements, and the features you install
+(`dragAndDrop()`, `virtualization()`). The primitives read both through per-cell subscriptions.
+
+```tsx
+import {
+    createPivotTableModel,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-react";
+import { useState } from "react";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+const SALES = [
+    { region: "North", year: 2024, revenue: 1200 },
+    { region: "South", year: 2024, revenue: 800 },
+    { region: "North", year: 2025, revenue: 1500 },
+];
+
+export function Report() {
+    const [model] = useState(() =>
+        createPivotTableModel(CONFIG, { records: SALES }),
+    );
+    return (
+        <PivotTable.Root model={model}>
+            <PivotTable.Table aria-label="Revenue by region and year">
+                {/* … */}
+            </PivotTable.Table>
+        </PivotTable.Root>
+    );
+}
+```
+
+`PivotTable.Root` can also make the model itself from `defaultConfig` (or a controlled `config`),
+`records` and `fields`, as [Your first pivot table](/docs/getting-started/first-pivot-table) does.
+
+## Where to go next
+
+<Cards>
+<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19, and an entry for each feature and pure helper." />
+<Card title="Your first pivot table" href="/docs/getting-started/first-pivot-table" description="A configuration, your records, the table's rows and cells, and a collapse toggle." />
+<Card title="Composition" href="/docs/concepts/composition" description="You render each row and each cell from a children function: the parts tree, and your own elements." />
+<Card title="The primitive contract" href="/docs/concepts/primitive-contract" description="render, ref, className and style functions, composed handlers and every part attribute." />
+</Cards>
+
+Every example runs live in the [examples gallery](/examples), with its code beside it.

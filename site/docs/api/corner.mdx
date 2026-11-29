@@ -1,0 +1,49 @@
+---
+title: PivotTable.Corner
+description: The table's corner - a td above the row headers and before the column headers, spanning the head's rows. Its content is yours.
+---
+
+`PivotTable.Corner` renders the corner cell as a `td`: above the row headers and before the column
+headers, spanning the head's rows and the row header columns. `PivotTable.Row`'s children function
+gives it as the first part of the first head row (`cell.part === "corner"`). It is empty unless you
+put something in it: the row fields' labels, a layout switch, a caption.
+
+## Behaviour
+
+- It is no stop of the keyboard: the roving focus goes over the headers and the cells only.
+- With `virtualization()`, the engine gives it a structural sticky style (it stays in view on both
+  axes) and `aria-colindex="1"`.
+
+It renders a `td` with `data-pivot-table-part="corner"`, and `colspan` and `rowspan` past one.
+
+## Usage
+
+```tsx title="corner.tsx"
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-react";
+
+export function renderCell(cell: GridCell) {
+    if (cell.part === "corner") {
+        return (
+            <PivotTable.Corner className="corner">
+                <span className="corner-label">Region</span>
+            </PivotTable.Corner>
+        );
+    }
+    if (cell.part === "header-cell") return <PivotTable.HeaderCell cell={cell} />;
+    return <PivotTable.Cell cell={cell} />;
+}
+```
+
+## Props
+
+The corner's own props (`CornerProps`). It also takes the
+[common props](/docs/api/root#common-props) and every `td` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | | its content: the row fields' labels, a toolbar (yours) |
+
+## State
+
+`CornerState` is empty: the corner shows nothing of its own, and the function forms of
+`className`, `style` and `render` receive `{}`.

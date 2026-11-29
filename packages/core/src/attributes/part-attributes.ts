@@ -36,7 +36,8 @@ export type PartName =
     | "header-cell"
     | "cell"
     | "toggle"
-    | "drop-indicator";
+    | "drop-indicator"
+    | "spacer";
 
 /** An element's attributes: a value, or `undefined` for one left out. */
 export type PartAttributes = Readonly<
@@ -53,7 +54,8 @@ export type StructuralPart =
     | "head"
     | "body"
     | "corner"
-    | "drop-indicator";
+    | "drop-indicator"
+    | "spacer";
 
 /** The attribute keys of the model (and of an engine, which adds the view's state). */
 export interface AttributesGetMap {
@@ -61,7 +63,14 @@ export interface AttributesGetMap {
     "root-attributes": { payload: undefined; result: PartAttributes };
     /** a part that stands for no entity: the table, its head and body, the corner, ... */
     "part-attributes-by": {
-        payload: { part: StructuralPart; area?: AreaName };
+        payload: {
+            part: StructuralPart;
+            /** the drop indicator's area */
+            area?: AreaName;
+            /** a spacer's axis and side (the lines a virtual window leaves out before or after it) */
+            axis?: Axis;
+            side?: "before" | "after";
+        };
         result: PartAttributes;
     };
     /** a row of the grid: a head row, or a row line's */
@@ -211,9 +220,10 @@ export function attributeGetters(context: AttributesContext): {
                 record({ [PART]: "root", "data-row-layout": grid.rowLayout }),
             );
         },
-        "part-attributes-by": ({ part, area }) => {
+        "part-attributes-by": ({ part, area, axis, side }) => {
             const grid = context.grid();
-            return cached(grid, `part:${part}:${area ?? ""}`, () => {
+            const id = `part:${part}:${area ?? ""}:${axis ?? ""}:${side ?? ""}`;
+            return cached(grid, id, () => {
                 if (part === "table") {
                     return record({
                         [PART]: "table",
@@ -232,7 +242,22 @@ export function attributeGetters(context: AttributesContext): {
                         rowspan: span(place.rowSpan),
                     });
                 }
-                return record({ [PART]: part, "data-area": area });
+                if (part === "spacer") {
+                    // it stands for lines left out: nothing an assistive technology reads
+                    return record({
+                        [PART]: "spacer",
+                        "aria-hidden": "true",
+                        "data-axis": axis,
+                        "data-side": side,
+                    });
+                }
+                return record({
+                    [PART]: part,
+                    // the drop indicator shows where a drag would drop: the live region says it
+                    "aria-hidden":
+                        part === "drop-indicator" ? "true" : undefined,
+                    "data-area": area,
+                });
             });
         },
         "row-attributes-by": ({ rowIndex }) => {

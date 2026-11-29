@@ -261,7 +261,20 @@ describe("the part attributes", () => {
             }),
         ).toEqual({
             "data-pivot-table-part": "drop-indicator",
+            "aria-hidden": "true",
             "data-area": "cols",
+        });
+        expect(
+            model.get("part-attributes-by", {
+                part: "spacer",
+                axis: "rows",
+                side: "after",
+            }),
+        ).toEqual({
+            "data-pivot-table-part": "spacer",
+            "aria-hidden": "true",
+            "data-axis": "rows",
+            "data-side": "after",
         });
     });
 

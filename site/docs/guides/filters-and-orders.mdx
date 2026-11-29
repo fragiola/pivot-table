@@ -1,0 +1,208 @@
+---
+title: Filters and orders
+description: Keep or leave out a field's values, build a filter menu with counts and a search, and order the rows and columns by key, by an explicit list or by a value.
+---
+
+A filter and an order are parts of the configuration document: `filters` says which values of a
+field the table keeps, `order` says how each axis sorts its groups. The package gives the commands
+that change them, the reads a filter menu needs (every value with its count and whether it is
+kept) and two part hooks that wire your own controls. The menu, its checkboxes, the search box,
+the sort buttons and every word on them stay **yours**.
+
+## Filtering from code
+
+A field's filter either leaves values out (`exclude`) or keeps only some (`include`). `null` is the
+missing bucket (a record without the field, `null` or `undefined`), distinct from the string
+`"null"`.
+
+```ts title="filters.ts"
+import type { PivotTableModel } from "@fragiola/pivot-table-react";
+
+export function filterExamples(model: PivotTableModel) {
+    // leave the West region and the records with no channel out
+    model.run("filter.set", { field: "region", exclude: ["West"] });
+    model.run("filter.set", { field: "channel", exclude: [null] });
+
+    // keep two years only
+    model.run("filter.set", { field: "year", include: [2023, 2024] });
+
+    // flip one value: left out now, kept again on the next call
+    model.run("filter.toggle-value", { field: "region", value: "East" });
+
+    // keep that value alone
+    model.run("filter.only", { field: "category", value: "Tech" });
+
+    // drop one field's filter, or every filter
+    model.run("filter.clear", { field: "year" });
+    model.run("filter.clear", {});
+}
+```
+
+An empty `exclude` is no filter; an empty `include` keeps nothing. A filter applies whether its
+field is on an axis or not, so a field in the unused area can still narrow the table. A command
+naming a field the model does not know returns `not_found`, never throws.
+
+Two questions read the filter back:
+
+```ts
+model.is("field-filtered", { field: "region" }); // a filter applies to the field
+model.is("value-filtered", { field: "region", value: "West" }); // its filter leaves West out
+```
+
+## A filter menu
+
+`get("field-values-by", { field, search? })` lists a field's distinct values in the field's order,
+each with `count` (how many records hold it, before any filter) and `included` (whether the filter
+keeps it). `useFieldFilter(field)` reads it for you and keeps the search: it renders again only
+when that field's values or filter change.
+
+```tsx title="filter-menu.tsx"
+import { useFieldFilter } from "@fragiola/pivot-table-react";
+
+export function FilterMenu({ field, label }: { field: string; label: string }) {
+    const { state, toggle, only, clear, setSearch } = useFieldFilter(field);
+    return (
+        <div role="group" aria-label={`Filter ${label}`}>
+            <input
+                type="search"
+                aria-label={`Search ${label}`}
+                value={state.search}
+                onChange={(event) => setSearch(event.target.value)}
+            />
+            <ul>
+                {state.values.map(({ value, count, included }) => {
+                    const name = value === null ? "Not set" : String(value);
+                    return (
+                        <li key={String(value)}>
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    checked={included}
+                                    onChange={() => toggle(value)}
+                                />
+                                {name} ({count})
+                            </label>
+                            <button type="button" aria-label={`Only ${name}`} onClick={() => only(value)}>
+                                Only
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+            <button type="button" disabled={!state.filtered} onClick={clear}>
+                Show every value
+            </button>
+        </div>
+    );
+}
+```
+
+The search keeps the values whose text contains it, case folded; the missing bucket never matches
+a search. It narrows the list only: the filter stays as it is. Put the menu in a popover, a
+drawer or a side panel, as you like; the [full UI example](/examples/full-ui) puts it in a popover
+on each field of the field list.
+
+## Ordering by key
+
+Each axis has one order. By key, every group's children sort by their own value, in natural order:
+numbers first, then strings (digit runs compared as numbers, case folded), then booleans, the
+missing bucket last. Descending keeps the missing bucket last.
+
+```ts
+model.run("order.set", { axis: "cols", order: { by: "key", direction: "desc" } });
+```
+
+The same order lives in the document, so a configuration can start with it:
+
+```ts title="config.ts"
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+
+export const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["month"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+    order: {
+        rows: { by: "key", direction: "asc" },
+        cols: { by: "key", direction: "desc" },
+    },
+};
+```
+
+## An explicit order or a comparator
+
+Some values have an order of their own that no sort finds: the months of a fiscal year, sizes,
+priorities. The fields config gives it, as a list or as a comparator. A list puts its values
+first, in its order, and the values it does not name after them in natural order; a comparator
+decides alone. Both are functions of the app's configuration, never part of the document.
+
+```ts title="fields.ts"
+import type { FieldConfig } from "@fragiola/pivot-table-react";
+
+/** A fiscal year that starts in April. */
+const FISCAL_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+
+/** Swedish alphabetical order (å, ä and ö after z). */
+const swedish = new Intl.Collator("sv");
+
+export const FIELDS: readonly FieldConfig[] = [
+    { name: "month", datatype: "number", order: FISCAL_MONTHS },
+    { name: "size", order: ["S", "M", "L", "XL"] },
+    { name: "city", order: (a, b) => swedish.compare(String(a), String(b)) },
+];
+```
+
+`naturalCompare(a, b)` is exported too, for a comparator that falls back to the natural order.
+
+A key order's direction still applies: `desc` reverses the explicit order too. The filter menu
+lists the values in the same order.
+
+## Ordering by a value
+
+An axis can also rank its groups by a value's totals: each group's children sort by their total
+(the row total for rows, the column total for columns), ties by key ascending, a group with no
+value last.
+
+```ts
+model.run("order.set", {
+    axis: "rows",
+    order: { by: "value", valueId: "revenue", direction: "desc" },
+});
+```
+
+Removing that value (`value.remove`) puts the axis back to the key order, in the same direction.
+
+## Sort buttons
+
+`useOrderControl(axis, { valueId? })` wires your button: `state.active` says whether the axis is
+ordered this button's way (by key without `valueId`, by that value with it), `state.direction`
+the direction while it is, and `toggle()` orders the axis this way, ascending first and then the
+other direction on every press. `set(order)` sets any order.
+
+```tsx title="order-button.tsx"
+import { useOrderControl } from "@fragiola/pivot-table-react";
+
+export function OrderButton({ label, valueId }: { label: string; valueId?: string }) {
+    const { state, toggle } = useOrderControl("rows", { valueId });
+    return (
+        <button type="button" aria-pressed={state.active} onClick={toggle}>
+            {label}
+            {state.active && (state.direction === "desc" ? ", descending" : ", ascending")}
+        </button>
+    );
+}
+```
+
+```tsx
+<OrderButton label="Fiscal year" />
+<OrderButton label="Revenue" valueId="revenue" />
+```
+
+The example below orders the months by a fiscal year (an explicit order) or by their revenue, and
+the years newest first:
+
+<Example id="sorting-and-orders" />
+
+Every filter and order change runs through the command bus, so it is a step of an
+[undo history](/docs/guides/persistence-and-undo) and an announcement of the engine
+(`filter.toggle-value`, `order.set`, ...) your live region can put in words.

@@ -1,0 +1,8 @@
+{
+    "levels": [
+        { "id": "basics", "title": "Basics" },
+        { "id": "interaction", "title": "Interaction" },
+        { "id": "data", "title": "Data and state" }
+    ],
+    "themes": ["light", "dark", "ide", "paper", "terminal"]
+}

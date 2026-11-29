@@ -1,0 +1,146 @@
+---
+title: Keyboard and accessibility
+description: A treegrid in the compact layout, a grid in the tabular one, one tab stop with a roving focus over every header and cell, and announcements as data.
+---
+
+The package gives the table its roles, its keyboard and its focus, and says what changed as data.
+What it does not give is words: the table's name, a toggle's name, and what a screen reader hears
+after a command are yours. No WAI-ARIA pattern describes a pivot table, so it takes the two that
+fit: the **treegrid** for a tree of row groups, and the **grid** for a table of nested headers.
+
+<Example id="keyboard" />
+
+## Roles: a treegrid or a grid
+
+**Compact row layout** (the default, `rowLayout: "compact"`): the table is a `treegrid`. The row
+headers are one tree column; every row group is a `row` with its `aria-level` and its
+`aria-expanded`, and its cells are its subtotal. A leaf row has no `aria-expanded`.
+
+**Tabular row layout** (`rowLayout: "tabular"`): the table is a `grid`, with one `rowheader` column
+per row field and row spans. A group header collapses with a toggle of yours, wired by
+`useGroupToggle` (`aria-expanded`).
+
+In both, the columns are nested `columnheader`s with column spans, and a value is a `gridcell`.
+The elements are native (`table`, `thead`, `tbody`, `tr`, `th`, `td`), so the spans are `colspan`
+and `rowspan`.
+
+```tsx
+<PivotTable.Table aria-label="Revenue by region and year">
+    {/* role="treegrid" in the compact layout, "grid" in the tabular one */}
+</PivotTable.Table>
+```
+
+With `virtualization()`, the rows and cells in the window carry `aria-rowindex` and
+`aria-colindex`, and the table `aria-rowcount` and `aria-colcount`, so a screen reader knows the
+size of the whole table.
+
+## One tab stop, a roving focus
+
+The whole table is **one tab stop**: Tab enters it on its active stop (the first column header at
+first) and Tab again leaves it. Inside, the focus roves over every header and every cell; the stop
+that has it is `tabindex="0"` and `data-focused`, every other `-1`. The corner is no stop.
+
+| key | does |
+| --- | --- |
+| Arrow keys | move to the next header or cell; a spanned header is one stop, and moving out of it keeps the row or the column the focus came from |
+| Right (compact, on a row group header) | expands a collapsed group, else moves into its first child; on a leaf, into its cells |
+| Left (compact, on a row header) | collapses an expanded group, else moves to its parent group |
+| Enter, Space | on a group header (either axis, either layout), collapses or expands it |
+| Home, End | the first or the last stop of the row |
+| Ctrl+Home, Ctrl+End | the first or the last stop of the table (Meta works as Ctrl) |
+| PageUp, PageDown | a page of visible rows: the window's with `virtualization()`, else `pageSize` (10) |
+
+In the tabular layout, Left and Right only move. The focus is kept across a commit: after a
+collapse, a filter or a move, it stays on what it pointed at (a header, or a line by its key and
+value), or falls back to the closest group still visible.
+
+A key whose target is your own control inside a header (a filter button, a toggle) stays your
+control's: the table hears only keys on its stops. The collapse toggle is `tabindex="-1"`: the
+keyboard reaches its group from the header (Enter or Space), the pointer from the button.
+
+```tsx
+<PivotTable.Root defaultConfig={CONFIG} records={SALES} pageSize={20}>
+    {/* … */}
+</PivotTable.Root>
+```
+
+`engine.run("focus", { rowIndex, colIndex })` moves the focus from code and makes that stop the
+tab stop (`usePivotTable().engine`).
+
+## Right to left
+
+The engine reads the root's direction when a key is pressed. In a right-to-left table each arrow
+moves the way it points, and in the compact tree column Left expands and goes in, Right collapses
+and goes out ([Right-to-left](/docs/guides/rtl), the [rtl](/examples/rtl) example).
+
+```tsx
+<PivotTable.Root dir="rtl" defaultConfig={CONFIG} records={SALES}>
+    {/* … */}
+</PivotTable.Root>
+```
+
+## Move a field from the keyboard
+
+With `dragAndDrop()`, each field of the field list is a tab stop of its own. Space grabs it, the
+arrows go through every place it may take across the areas in order (the refused ones skipped),
+Enter or Space drops it there, Escape cancels, and Tab cancels and leaves. The focus stays on the
+field after the drop ([Drag and drop](/docs/guides/drag-and-drop)).
+
+## Announcements as data
+
+The engine announces what happened, as data, never text: every commit while the table is attached
+(`{ kind, field?, axis?, key?, valueId?, collapsed? }`, `kind` the command's name), and a drag's
+steps (`grab`, `drag-over`, `drop`, `cancel`, with `field` and `to`). `onAnnounce` on the root
+hears them; your live region says them in your words:
+
+```tsx
+import {
+    type Announcement,
+    createPivotTableModel,
+    PivotTable,
+} from "@fragiola/pivot-table-react";
+import { useState } from "react";
+import { CONFIG, SALES } from "./sales";
+
+function announcementText(announcement: Announcement): string | undefined {
+    const { kind, key, collapsed } = announcement;
+    if (kind === "group.toggle" && key) {
+        return `${String(key.at(-1))} ${collapsed ? "collapsed" : "expanded"}.`;
+    }
+    if (kind === "filter.clear") return "Filters cleared.";
+    if (kind === "grab") {
+        return "Field grabbed. Arrows to move, Enter to drop, Escape to cancel.";
+    }
+    return undefined;
+}
+
+export function Report() {
+    const [model] = useState(() =>
+        createPivotTableModel(CONFIG, { records: SALES }),
+    );
+    const [message, setMessage] = useState("");
+    return (
+        <PivotTable.Root
+            model={model}
+            onAnnounce={(announcement) => {
+                const text = announcementText(announcement);
+                if (text) setMessage(text);
+            }}
+        >
+            {/* the field list and the table */}
+            <p role="status" className="sr-only">
+                {message}
+            </p>
+        </PivotTable.Root>
+    );
+}
+```
+
+The examples word every announcement in a copyable `_kit/announce.ts`, the missing bucket and the
+months included.
+
+## Names are yours
+
+The package sets no accessible name: name the table (`aria-label` on `PivotTable.Table`), each
+area, each toggle and each control. A header cell is named by its content, its toggle's name
+included ([Labels and formats](/docs/getting-started/labels-and-formats#name-the-table-and-its-controls)).

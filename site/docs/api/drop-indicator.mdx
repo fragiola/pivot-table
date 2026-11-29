@@ -1,0 +1,130 @@
+---
+title: DropIndicator
+description: Where a dragged field would drop in an area - rendered only while the drag points at that area, with the index the field would take.
+---
+
+`DropIndicator` shows where a dragged field would land in an area. Put one inside each
+`PivotTable.Area` (or give it an `area`): it renders only while the drag under way points at a
+place of its area, with that place's index. It needs the `dragAndDrop()` feature on the root, and
+comes from the same subpath:
+
+```ts
+import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-react/drag-and-drop";
+```
+
+## Behaviour
+
+- It renders a `div` while the drag points at its area, and nothing otherwise: no element sits in
+  your layout between drags.
+- It places nothing: the core gives the place as data (`index`, the index the field would take
+  among the area's items), never a geometry. Position it yourself: a CSS `order`, or a line drawn
+  before the item at that index.
+- It is `aria-hidden`: what a drop would do is told by the engine's announcements (`drag-over`,
+  with the place), worded by your live region.
+- A drag's frame renders the indicator alone: the fields, the areas and the table keep their
+  render.
+- A place the model refuses (`model.can("field.move", …)` is false: a field whose `areas` leave out
+  that area) is never a place, so the indicator stays hidden there.
+
+It renders a `div` with `data-pivot-table-part="drop-indicator"`, `aria-hidden="true"`,
+`data-area` and `data-index` ([drag and drop](/docs/guides/drag-and-drop)).
+
+## Usage
+
+Put the indicator after the area's items and place it from its `index`: here a line drawn,
+absolutely, in the gap before the field at that index (or after the last one). It reads the layout
+only when the index changes, never on a pointer move.
+
+```tsx title="drop-area.tsx"
+import { type AreaName, PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
+import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
+
+const ITEM = ':scope > [data-pivot-table-part="field"]';
+
+/** Places `line` in the gap before item `index` of its area, or after the last item. */
+function placeLine(line: HTMLElement | null, index: number) {
+    const area = line?.parentElement;
+    if (!line || !area) return;
+    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
+    const before = items[index];
+    const last = items.at(-1);
+    const x = before
+        ? before.offsetLeft - 4
+        : last
+          ? last.offsetLeft + last.offsetWidth + 4
+          : 4;
+    line.style.left = `${x}px`;
+}
+
+function renderArea(props: RenderedProps) {
+    return (
+        <div {...props}>
+            {props.children}
+            <DropIndicator
+                className="drop-line"
+                render={(line, state) => (
+                    <div
+                        {...line}
+                        ref={(element) => {
+                            line.ref(element);
+                            placeLine(element, state.index);
+                        }}
+                    />
+                )}
+            />
+        </div>
+    );
+}
+
+function renderField(field: string) {
+    return (
+        <PivotTable.Field field={field} className="field">
+            {field}
+        </PivotTable.Field>
+    );
+}
+
+export function DropArea({ area, label }: { area: AreaName; label: string }) {
+    return (
+        <PivotTable.Area area={area} aria-label={label} className="area" render={renderArea}>
+            {renderField}
+        </PivotTable.Area>
+    );
+}
+```
+
+```css title="drop-area.css"
+.area {
+    position: relative;
+    display: flex;
+    gap: 8px;
+}
+
+.drop-line {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    background: Highlight;
+}
+```
+
+<Example id="full-ui" />
+
+## Props
+
+The indicator's own props (`DropIndicatorProps`). It also takes the
+[common props](/docs/api/root#common-props) and every `div` attribute (it renders no children).
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `area` | `AreaName` | the enclosing `PivotTable.Area`'s | its area; outside an area it is required |
+
+## State
+
+What `className`, `style` and `render` receive (`DropIndicatorState`):
+
+| field | type | description |
+| --- | --- | --- |
+| `area` | `AreaName` | its area |
+| `index` | `number` | the index the field would take among the area's items |

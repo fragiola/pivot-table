@@ -1,0 +1,426 @@
+---
+title: Model
+description: createPivotTableModel and the model it returns - the five verbs, every get and is key, the fields, the computed lines and cells, middleware, events and errors.
+---
+
+The model holds one pivot configuration over one record set, with no DOM and no framework: it
+loads in plain Node, so a server computes, exports and edits pivot tables with the same code as
+the browser. Its state is plain, frozen, JSON-shaped data: the [document](/docs/api/json-document)
+and the records. Every change is a [command](/docs/api/commands) run through its bus, and every
+question is a key on one of its verbs ([the model and commands](/docs/concepts/commands)).
+
+What the model gives is numbers, scalars and their structure. The labels, the number and date
+formats, the missing bucket's words and every control stay yours.
+
+```ts
+import { createPivotTableModel } from "@fragiola/pivot-table";
+// or, in a React app, from "@fragiola/pivot-table-react": the same function
+```
+
+## `createPivotTableModel`
+
+```ts
+function createPivotTableModel<T extends PivotTableTypes = DefaultTypes, const F extends readonly AnyFeature[] = []>(
+    json: PivotTableDocumentJson<T>,
+    options: PivotTableOptions<T, F>,
+): PivotTableModel<T, F>;
+```
+
+Loads a [document](/docs/api/json-document) (`{ version: 1 }` and any of its optional parts: the
+defaults fill the rest, a value's missing `id` is made) over the records. It throws a
+`PivotTableValidationError` with every issue when the document or the records are invalid, and an
+`Error` naming the feature when a feature is listed twice or one it requires is missing: check an
+untrusted document first with `validatePivotTable`.
+
+```ts title="model.ts"
+import {
+    createPivotTableModel,
+    type FieldConfig,
+    type PivotTableTypes,
+} from "@fragiola/pivot-table";
+
+interface Sale {
+    readonly region: string;
+    readonly country: string;
+    readonly year: number;
+    readonly channel: string | null;
+    readonly revenue: number;
+}
+
+interface Types extends PivotTableTypes {
+    readonly record: Sale;
+    readonly field: keyof Sale;
+}
+
+const sales: readonly Sale[] = [
+    { region: "North", country: "Norway", year: 2024, channel: "Online", revenue: 1200 },
+    { region: "North", country: "Sweden", year: 2025, channel: null, revenue: 860 },
+    { region: "West", country: "Spain", year: 2025, channel: "Retail", revenue: 1540.5 },
+];
+
+const fields: readonly FieldConfig<Types>[] = [
+    { name: "region", datatype: "string" },
+    { name: "country", datatype: "string" },
+    { name: "year", datatype: "number" },
+    { name: "channel", datatype: "string" },
+    { name: "revenue", datatype: "number", areas: ["values"] },
+];
+
+export const model = createPivotTableModel<Types>(
+    {
+        version: 1,
+        rows: ["region", "country"],
+        cols: ["year"],
+        values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+    },
+    { records: sales, fields },
+);
+
+model.get("cell-by", { rowKey: ["North"], colKey: [2025], valueId: "revenue" });
+// { value: 860, kind: "number", count: 1 }
+```
+
+The registry (`Types`, a `PivotTableTypes`) narrows the document, the payloads, the records and
+the field names to yours; without one (`DefaultTypes`) a record is any object and a field any
+string.
+
+### `PivotTableOptions`
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `records` | `RecordsInput<T>` | required | the records: an array of objects, or an array of arrays whose first row is the header (a short row is padded with missing values, a long one truncated) |
+| `fields` | `readonly FieldConfig<T>[]` | `[]` | what you say about the fields ([below](#fieldconfig)); a field the records hold and the config leaves out is still a field, its datatype inferred |
+| `aggregators` | `readonly Aggregator[]` | `builtInAggregators` | the aggregators a value may name ([aggregators](/docs/api/aggregators)) |
+| `features` | `F` | `[]` | the opt-in features (`dragAndDrop()`, `virtualization()`), fixed at creation ([engine](/docs/api/engine)) |
+| `createId` | `() => string` | a counter (`v1`, `v2`, …) skipping the taken ids | makes a new value's id; never called by a dry run |
+
+## Members
+
+| member | signature | description |
+| --- | --- | --- |
+| `run` | `run(command, payload, options?: RunOptions): CommandResult` | runs a command; the only way the state changes |
+| `can` | `can(command, payload): boolean` | whether the command would succeed, changing nothing |
+| `check` | `check(command, payload): CommandResult` | what the command would return, changing nothing |
+| `get` | `get(key, payload?)` | a read ([`get` keys](#get-keys)) |
+| `is` | `is(key, payload?): boolean` | a yes-or-no question ([`is` keys](#is-keys)) |
+| `use` | `use(middleware: Middleware<T>): () => void` | adds a middleware; returns its removal |
+| `subscribe` | `subscribe(listener: (event: CommandEvent<T>) => void): () => void` | listens to every commit; returns the unsubscription |
+| `dispatch` | `dispatch(envelope: unknown, options?: RunOptions): CommandResult` | runs a command given as untrusted JSON (`{ command, payload }`), validated first |
+
+```ts
+model.run("field.move", { field: "channel", to: { area: "cols", index: 0 } });
+model.run("filter.set", { field: "channel", exclude: [null] });
+
+const added = model.run("value.add", { aggregator: "count", fields: [] });
+if (added.ok) model.run("order.set", { axis: "rows", order: { by: "value", valueId: added.value.valueId, direction: "desc" } });
+
+model.can("group.toggle", { axis: "rows", key: ["North", "Norway"] }); // false: a leaf does not collapse
+```
+
+The options of `run` and `dispatch`, a `RunOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `transient` | `boolean` | a step of a continuous gesture: an undo history skips it |
+| `meta` | `unknown` | free data, handed to middleware and listeners |
+
+A command never throws on bad input and a failed one leaves nothing behind: a batch whose later
+command fails commits none of it, and a dry run (`can`, `check`) puts back what it tried. A
+command whose reducer or app callback (a comparator, a `derive`) throws is `refused` with the
+message, the state put back.
+
+## `get` keys
+
+Every read keeps its result's identity while what it reads is the same, so an adapter or a
+selector re-renders only what changed.
+
+| key | payload | result |
+| --- | --- | --- |
+| `pivot-table-json` | none | `PivotTableDocument<T>`: the document, every default filled, for storage or a server |
+| `records` | none | `readonly T["record"][]`: the records the table is computed over, as objects |
+| `commands` | none | `readonly CommandSchemas[]`: each command's name, description and JSON Schemas |
+| `aggregators` | none | `readonly AggregatorInfo[]`: each aggregator's `id`, `inputs` and `kind`, an aggregator picker's options |
+| `fields` | none | `readonly FieldInfo<T>[]`: every field the config or the records hold, but the hidden ones |
+| `field-values-by` | `{ field, search? }` | `readonly FieldValue[]`: a field's distinct values in its order, with their counts and the filter's say; `search` keeps the values whose text holds it, ignoring case |
+| `row-headers` | none | `readonly HeaderCell[]`: the visible row header cells |
+| `col-headers` | none | `readonly HeaderCell[]`: the visible column header cells |
+| `visible-rows` | none | `readonly VisibleLine[]`: the row lines of the body |
+| `visible-cols` | none | `readonly VisibleLine[]`: the column lines of the body |
+| `cell-by` | `{ rowKey, colKey, valueId }` | `Cell \| undefined`: a cell by its groups' key paths and its value; none for an unknown value |
+| `cell-value-by` | `{ row, col }` | `Cell \| null`: the cell a row line and a column line show (their indexes in `visible-rows` and `visible-cols`), `null` where a line shows no cells |
+| `area-items-by` | `{ area: AreaName }` | `readonly string[]`: what an area of the field list shows, in order: an axis' fields, the unused fields, or the values' ids |
+| `cell-records-by` | `{ rowKey, colKey }` | `readonly T["record"][]`: drill-down, the records of a cell (the filters applied) |
+| `cell-filter-by` | `{ rowKey, colKey }` | `Readonly<Record<string, Scalar>> \| undefined`: drill-down, the field values that select a cell's records (its axes' keys; the document's filters apply besides) |
+| `value-scale-by` | `{ valueId, scope, key? }` | `ValueScale`: the smallest and largest number of a value's leaf cells: every one (`scope: "all"`), one row's or one column's (`"row"`, `"col"`, with its `key`) |
+| `table` | none | `PivotTableData<T>`: the computed table as JSON, for [`/export`](/docs/api/export) and charts |
+| `root-attributes` | none | `PartAttributes`: the root element's (`data-row-layout`) |
+| `part-attributes-by` | `{ part: StructuralPart, area?, axis?, side? }` | `PartAttributes`: a part that stands for no entity: `areas`, `table` (its role, `treegrid` or `grid`), `head`, `body`, `corner` (its spans), `drop-indicator` (its `area`), `spacer` (its `axis` and `side`) |
+| `row-attributes-by` | `{ rowIndex }` | `PartAttributes`: a row of the grid, a head row or a row line's (`aria-level`, `aria-expanded` in a compact table) |
+| `header-attributes-by` | `{ axis, index, from? }` | `PartAttributes`: a header cell by its index in `row-headers` or `col-headers`; `from`, a window's first line, makes a header it cuts `data-continued` |
+| `cell-attributes-by` | `{ row, col }` | `PartAttributes`: a value cell by its row line's and column line's indexes |
+| `toggle-attributes-by` | `{ axis, key }` | `PartAttributes`: a group header's collapse toggle, an app button (`aria-expanded`, `tabindex` -1) |
+| `area-attributes-by` | `{ area: AreaName }` | `PartAttributes`: an area of the field list |
+| `field-attributes-by` | `{ field }` | `PartAttributes \| undefined`: a field of the field list |
+| `value-attributes-by` | `{ valueId }` | `PartAttributes \| undefined`: a value of the values area |
+| `grid` | none | `TableGrid`: the table as a grid: its `rowCount` and `colCount`, its `headRowCount` and `headerColCount`, its lines and headers |
+| `row-cells-by` | `{ rowIndex, range?: GridWindow }` | `readonly GridCell[]`: the parts a row of the grid renders, in order (the corner, the header cells starting there, the cells); `range` keeps a window's lines |
+
+```ts
+const north = model.get("cell-records-by", { rowKey: ["North"], colKey: [] });
+// the North records the filters keep: every country, every year
+
+model.get("value-scale-by", { valueId: "revenue", scope: "all" });
+// { min: 860, max: 1540.5 }: a heatmap's scale, data only
+```
+
+The attribute keys are the parts' `data-*` and ARIA records ([part and state attributes](/docs/concepts/state-attributes)):
+a record keeps its identity while the grid it is read from does. A `PartName` is one of `root`,
+`areas`, `area`, `field`, `value`, `table`, `head`, `body`, `row`, `corner`, `header-cell`,
+`cell`, `toggle`, `drop-indicator` and `spacer`. The adapters spread the engine's version of these
+keys, which adds the view's state: the tab stop and the features' ([engine](/docs/api/engine)).
+
+A `GridCell` is a `corner`, a `header-cell` (its `axis`, its `index`, its `header` and whether a
+window's start cut it, `continued`) or a `cell` (its `row` and `col` line indexes), each with its
+`GridPlace`: `rowIndex`, `colIndex`, `rowSpan`, `colSpan`. A `GridWindow` is `rowStart`,
+`colStart` and `colEnd`, what `virtualization()` renders.
+
+## `is` keys
+
+| key | payload | true when |
+| --- | --- | --- |
+| `group-collapsed` | `{ axis, key }` | the group is collapsed (whether the grouping has it now or not: a collapsed key path outlives a filter) |
+| `value-filtered` | `{ field, value }` | the field's filter leaves the value out |
+| `field-filtered` | `{ field }` | a filter applies to the field |
+
+## `FieldConfig`
+
+What you say about one field: one the records hold, or one you derive from them. Functions (an
+order's comparator, a derivation) never enter the document.
+
+| field | type | description |
+| --- | --- | --- |
+| `name` | `FieldName<T>` | a record's key, or a derived field's name |
+| `datatype` | `Datatype` | `string`, `number`, `boolean` or `date`; given, it coerces at indexing (`"12"` is 12 for `number`, a parsable string or a `Date` is its time in ms for `date`); inferred from the first values when omitted, keeping them as they are |
+| `order` | `readonly Scalar[] \| ValueComparator` | an explicit order (its values first, the others after in natural order), or a comparator that decides alone |
+| `derive` | `(record: T["record"]) => Scalar` | computes the field from a record, once per record when the records are indexed ([`/derive`](/docs/api/derive) makes these) |
+| `hidden` | `boolean` | left out of `get("fields")`, refused in every area |
+| `areas` | `readonly FieldArea[]` | the areas the field may take: `rows`, `cols`, `values` (every one when omitted) |
+
+`naturalCompare(a, b)` is the default order of a field's values: numbers, then strings (digit runs
+compared as numbers, case folded), then booleans, the missing bucket (`null`) last. A
+`ValueComparator` is `(a: Scalar, b: Scalar) => number`, the same shape.
+
+```ts
+import { type FieldConfig, naturalCompare } from "@fragiola/pivot-table";
+
+const priority: FieldConfig = { name: "priority", order: ["High", "Medium", "Low"] };
+const byLength: FieldConfig = {
+    name: "code",
+    order: (a, b) => String(a).length - String(b).length || naturalCompare(a, b),
+};
+```
+
+## `FieldInfo`
+
+A field as `get("fields")` lists it.
+
+| field | type | description |
+| --- | --- | --- |
+| `name` | `FieldName<T>` | the field's name |
+| `datatype` | `Datatype` | the given or inferred datatype |
+| `place` | `FieldPlace` | the axis it is on (`rows`, `cols`), or `unused` |
+| `areas` | `readonly FieldArea[]` | the areas it may take |
+| `derived` | `boolean` | computed by a `derive` |
+| `filtered` | `boolean` | a filter of the document applies to it |
+
+## `FieldValue`
+
+A field's distinct value, as `get("field-values-by")` lists it: a filter menu's options.
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `Scalar` | the value (`null` for the missing bucket) |
+| `count` | `number` | how many records hold it, before any filter |
+| `included` | `boolean` | the field's filter keeps it |
+
+## `VisibleLine`
+
+A row or a column of the table's body, as `get("visible-rows")` and `get("visible-cols")` list
+them.
+
+| field | type | description |
+| --- | --- | --- |
+| `key` | `KeyPath` | the group's key from the axis root (`[]` for the grand total) |
+| `depth` | `number` | its key's length (0 for the grand total) |
+| `kind` | `LineKind` | `group`, `leaf`, `subtotal` or `total` |
+| `collapsed` | `boolean` | the group is collapsed |
+| `cells` | `boolean` | the line shows value cells (a compact group without subtotals shows none) |
+| `path` | `string` | the index path in the visible tree (`/0/2`; `""` for the grand total) |
+| `valueId` | `string \| null` | the value this line shows when the values are laid along this axis, else `null` |
+
+A `LineKind` is `group` (a compact row: its header and its subtotal cells, or a collapsed group
+anywhere), `leaf`, `subtotal` (a group's subtotal after its children, in nested headers) or
+`total` (the grand total).
+
+## `HeaderCell`
+
+A header cell of an axis, as `get("row-headers")` and `get("col-headers")` list them.
+
+| field | type | description |
+| --- | --- | --- |
+| `key` | `KeyPath` | the group's key from the axis root |
+| `kind` | `LineKind \| "value"` | a line's kind, or `value` for a value's header (several values along this axis) |
+| `collapsed` | `boolean` | the group is collapsed |
+| `path` | `string` | the index path in the visible tree |
+| `valueId` | `string \| null` | the value it heads, else `null` |
+| `start` | `number` | the first visible line it covers |
+| `span` | `number` | how many lines it covers |
+| `level` | `number` | the first header level it is on (a column header's row, a row header's column) |
+| `levels` | `number` | how many levels it takes |
+
+## `Cell`
+
+What `get("cell-by")` and `get("cell-value-by")` give. A cell with no record is
+`{ value: null, kind, count: 0 }`.
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `CellValue` | a number, a scalar, a list (`listUnique`), or `null` (nothing to show; never `NaN` or `Infinity`) |
+| `kind` | `AggregatorKind` | its aggregator's kind, for your formatting: `count`, `number`, `ratio`, `text` or `scalar` |
+| `count` | `number` | how many records it holds |
+
+## `PivotTableData`
+
+What `get("table")` gives: the whole computed table as JSON, the input of
+[`toCsv`, `toTsv` and `toJson`](/docs/api/export).
+
+| field | type | description |
+| --- | --- | --- |
+| `rowFields` | `readonly FieldName<T>[]` | the row fields |
+| `colFields` | `readonly FieldName<T>[]` | the column fields |
+| `values` | `readonly (Value<T> & { kind })[]` | the values, each with its aggregator's `kind` |
+| `valuesAxis` | `Axis` | the axis the values are laid along |
+| `rows` | `readonly VisibleLine[]` | the row lines |
+| `cols` | `readonly VisibleLine[]` | the column lines |
+| `rowHeaders` | `readonly HeaderCell[]` | the row header cells |
+| `colHeaders` | `readonly HeaderCell[]` | the column header cells |
+| `cells` | `readonly (readonly (Cell \| null)[])[]` | row by row, column by column: the cell, `null` where a line shows no cells |
+
+## `ValueScale`
+
+What `get("value-scale-by")` gives: a heatmap's scale, data only ([heatmaps](/docs/guides/heatmaps)).
+The scale spans the leaf cells, never the subtotals.
+
+| field | type | description |
+| --- | --- | --- |
+| `min` | `number \| null` | the smallest number, `null` with none |
+| `max` | `number \| null` | the largest number, `null` with none |
+
+## `CommandSchemas`
+
+A command as `get("commands")` lists it: ready to become an assistant's tools
+([AI and automation](/docs/guides/ai-and-automation)).
+
+| field | type | description |
+| --- | --- | --- |
+| `name` | `string` | the command's name (`field.move`) |
+| `description` | `string` | what it does, in a sentence |
+| `payloadSchema` | `JsonSchema` | its payload's JSON Schema |
+| `resultSchema` | `JsonSchema` | its result's JSON Schema |
+
+## Middleware
+
+A `Middleware<T>` is `(context: MiddlewareContext<T>, next: () => CommandResult) => CommandResult`.
+Middleware runs outermost first, around every command (each command of a batch too, and the dry
+runs of `can`, `check` and a drag's hover); `next()` runs the rest and returns the result. A
+middleware may rewrite `context.payload` (the rewritten payload is validated again), return a
+result of its own, or refuse with `veto(message)`, a `vetoed` failure.
+
+```ts title="keep-one-value.ts"
+import { type PivotTableModel, veto } from "@fragiola/pivot-table";
+
+/** The table keeps at least one value: removing the last one is vetoed. */
+export function keepOneValue(model: PivotTableModel) {
+    return model.use((context, next) => {
+        if (
+            context.command === "value.remove" &&
+            context.get("pivot-table-json").values.length === 1
+        ) {
+            return veto("the table keeps at least one value");
+        }
+        return next();
+    });
+}
+```
+
+`MiddlewareContext<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `command` | `CommandName` | the command; narrowing it narrows `payload` |
+| `payload` | `PayloadOf<C, T>` | its payload, rewritable |
+| `state` | `PivotTableState<T>` | the committed state (`{ document, records }`), before this command |
+| `get` | `PivotTableModel<T>["get"]` | reads as the command sees them (inside a batch, after its previous commands) |
+| `meta` | `unknown` | the `meta` of `run`'s options |
+| `transient` | `boolean` | a step of a continuous gesture |
+| `dryRun` | `boolean` | `can`, `check` or a drag's hover: no side effects |
+
+A middleware that throws is a `middleware_error` failure, never an exception for the caller.
+
+## Events
+
+`subscribe` hears each commit once (a batch is one commit; a failed or dry command is none), with
+a `CommandEvent<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `command` | `string` | the command's name |
+| `payload` | `unknown` | its payload |
+| `result` | `unknown` | its result value |
+| `before` | `PivotTableState<T>` | the state before the commit |
+| `after` | `PivotTableState<T>` | the state after it |
+| `transient` | `boolean` | a step of a continuous gesture |
+| `meta` | `unknown` | the `meta` of `run`'s options |
+| `commands` | `readonly CommandEnvelope[]` | a batch's commands |
+
+```ts title="history.ts"
+import type { PivotTableDocument } from "@fragiola/pivot-table";
+import { model } from "./model";
+
+const past: PivotTableDocument[] = [];
+model.subscribe((event) => {
+    if (!event.transient && event.before.document !== event.after.document) {
+        past.push(event.before.document);
+    }
+});
+```
+
+[Undo and redo](/examples/undo-redo) and [persistence](/docs/guides/persistence-and-undo) are built
+this way, in the app.
+
+## Results and errors
+
+`run`, `check` and `dispatch` return a `CommandResult<V>`: `{ ok: true, value }` or
+`{ ok: false, error }`. Each command's `value` is on [its reference](/docs/api/commands)
+(`value.add` gives `{ valueId }`, `batch` gives `{ results }`). A `CommandError` is `code`,
+`message`, and the optional `path` (a JSON path into the payload) and `issues` (the payload's
+`ValidationIssue`s).
+
+| `CommandErrorCode` | when |
+| --- | --- |
+| `not_found` | no such command (or one of a feature that is not installed, named), or no such field, value or group |
+| `refused` | the model refuses: a field hidden or not allowed in an area, an unknown aggregator, a wrong number of input fields, collapsing a leaf, a taken value id, a reducer or an app callback that threw, a command run from a middleware while another runs |
+| `vetoed` | a middleware said no (`veto`) |
+| `invalid_payload` | the payload does not fit the command's JSON Schema |
+| `middleware_error` | a middleware threw |
+
+```ts
+const result = model.dispatch({ command: "group.toggle", payload: { axis: "rows" } });
+// { ok: false, error: { code: "invalid_payload", message: "/key is required", path: "/key", issues: [...] } }
+```
+
+The other types of the model's surface: `CommandMap` (every command's payload and result),
+`CommandName`, `PayloadOf<C, T>`, `ResultOf<C, T>`, `CommandEnvelope` (`{ command, payload? }`),
+`FieldPlacement` (`{ area, index? }`, where `field.move` puts a field), `CellPosition`
+(`{ rowKey, colKey }`), `PivotTableState`, `JsonValue`, `JsonSchema` and `ValidationIssue`
+(`{ path, message }`).

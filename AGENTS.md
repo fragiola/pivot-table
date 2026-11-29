@@ -22,13 +22,17 @@ rendering; each framework has a thin adapter.
 |---|---|---|---|
 | `packages/core` | `@fragiola/pivot-table` | the pivot configuration document (v1) and its JSON Schema, the records source and the fields configuration, the aggregators, the staged computation, the model and its command bus (commands with JSON Schemas, `get`/`is` keys), the engine (cell keyboard, focus, part attributes, announcements as data), the feature registry with `dragAndDrop()` and `virtualization()`, and the `/derive`, `/export` and `/aggregators/stats` subpaths | DOM only, zero runtime deps |
 | `packages/react`, `packages/vue`, `packages/angular` | `@fragiola/pivot-table-react`, `-vue`, `-angular` | the primitives and part hooks over the core, the core re-exported (Epics 2-4) | the core (`workspace:*`, published as the exact version); the framework as a peer |
-| `site` | `site`, private | the repository's script tests today; the site export (fragiola.com/pivot-table, contract v1.8) and the docs from the React Epic | |
+| `apps/playground` | `playground`, private | the dev app: every example in place, dev-only scenarios, the bare and stress fixtures for Playwright | the React adapter |
+| `examples/shared`, `examples/react` | `examples-shared`, `examples-react`, private | the examples' metadata, themes, embed protocol, manifest, loaders and Playwright specs; the React embed app and its examples | the React adapter |
+| `site` | `site`, private | the site export (fragiola.com/pivot-table, contract v1.9) with the docs, and the repository's script tests | the examples apps (built into the export) |
 
 Today `packages/core` (the document, the records and fields, the aggregators with
 `/aggregators/stats`, the staged computation, the model with its commands and reads, the part
 attributes and the table grid, the engine, the feature registry with `/drag-and-drop` and
-`/virtualization`, the pure `/derive` and `/export` subpaths) and `site` (its script tests and the
-generated `docs/api/commands.mdx`) exist: the core is complete, ready for the adapters.
+`/virtualization`, the pure `/derive` and `/export` subpaths), `packages/react` (the `PivotTable`
+primitives and part hooks, [The React adapter](#the-react-adapter)), `apps/playground`,
+`examples/shared` and `examples/react` ([The examples](#the-examples)) and `site` (the site export,
+the docs and the script tests, [The site export](#the-site-export)) exist.
 
 ## Non-negotiable rules
 
@@ -177,7 +181,8 @@ The decisions of Epic #5. A change that breaks one is a decision for the maintai
   same subpaths.
 - **D12 www before npm.** The library registers on fragiola.com before any npm release (user
   decision; precedent `@fragiola/query-builder` D12 and fragiola/www Epic #98). Site contract
-  `../www/CONTRACT.md` **v1.8** (`CONTRACT_VERSION` `"1.8"`), dev port **5199**. Not now:
+  `../www/CONTRACT.md` **v1.9** (`CONTRACT_VERSION` `"1.9"`; planned as v1.8, www moved to v1.9
+  before the export landed, Issue #8), dev port **5199**. Not now:
   `release.yml`, npm publishing, `npm trust`, `0.0.0` stubs.
 - **D13 Repository visibility.** `fragiola/pivot-table` is public (it already existed so; www
   clones it to build fragiola.com).
@@ -347,6 +352,172 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
 - **The engine tests render with a minimal adapter** (`tests/engine/render.ts`: the parts from the
   attribute keys and `row-cells-by`, the window with `virtualization()`), so the jsdom suites run
   the keyboard, drags and windows as an adapter would.
+- **What the adapters needed of the core** (Issue #6, Epic #9: the adapter renders and wires, a
+  decision is a core key). `document.set { document }` replaces the whole configuration, loaded and
+  checked as `createPivotTableModel` loads one (issues at `/document/...`), each top-level part equal
+  to the current one (JSON) keeping the current one, so the same document again is no change and a
+  new filter regroups only: what a controlled root runs. `cell-value-by { row, col }` is the cell a
+  row line and a column line show (`null` where a line shows none, the `table` read's rule, one
+  helper), the same object while the aggregation is. `area-items-by { area }` is what an area lists
+  (an axis' fields, the unused fields, the values' ids), the same array while it is. A virtual
+  window's spacers are a part (`spacer`, `part-attributes-by { part, axis, side }`: `aria-hidden`,
+  `data-axis`, `data-side`), and the drop indicator's record carries `aria-hidden` (the live region
+  announces the drag).
+
+## The React adapter
+
+`@fragiola/pivot-table-react` (Epic #9, Issue #6): the `PivotTable` namespace and the part hooks over
+the core, which it re-exports whole (`export *`; `tests/index.test.ts` fails on a local name that
+shadows a core one and on an undocumented export), with the core's subpaths mirrored: `/drag-and-drop`
+adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/export` and
+`/aggregators/stats` re-export.
+
+- **Primitives** (`src/components/`): `Root` (a `div`; a `model`, or its own made once from
+  `config` / `defaultConfig`, `records`, `fields`, `aggregators`, `features`, `createId`; the engine,
+  `pageSize`, `onAnnounce`, `pivotTableRef`), `Areas`, `Area` (a children function per item: a
+  field's name, a value's id in the values area), `Field`, `Value`, `Table` (`table`, `treegrid` or
+  `grid`), `Head` (`thead`, sticky by structural style with a window), `Body` (`tbody`), `Cols` (a
+  children function per head row: its grid row index), `Rows` (a children function per visible row
+  line, `{ rowIndex, line }`, the window's with `virtualization()`), `Row` (`tr`, a children function
+  per part of `row-cells-by`), `Corner` (`td`), `HeaderCell` (`th`) and `Cell` (`td`), whose children
+  are nodes or a function of the state. The parts render the D6 roles and spread the D7 records of
+  the engine's attribute keys (`tabindex`, `colspan`, `rowspan` as React names), structural style only
+  from `style-by`. Every primitive keeps the contract (`tests/contract.test.tsx`).
+- **Part hooks** (`src/hooks/`): `usePivotTable` (the model and the engine), `useField`, `useValue`,
+  `useHeaderCell`, `useCell` (`{ state, props }`, the primitives' own), `useGroupToggle`
+  (`{ state, props, toggle }` on the app's button: `aria-expanded`, `tabIndex` -1, the click runs
+  `group.toggle`), `useFieldFilter` (the field's values with counts and `included`, `filtered`, a
+  search kept by the hook; `toggle`, `only`, `clear`, `setSearch`), `useValueControls` (the value,
+  its aggregator, every aggregator, the fields a value may read; `setAggregator`, `setFields`,
+  `move`, `remove`), `useOrderControl(axis, { valueId? })` (`active`, `direction`; `toggle`, `set`);
+  `createPivotTableRef` / `usePivotTableRef` (Tree's ref shape).
+- **Per-cell subscriptions** (`src/utils/view-store.ts`, `src/hooks/internal.ts`): one store per
+  root, told on every model commit and engine view change; each part reads its own slice (`useView`)
+  and keeps its snapshot while it holds the same data (`share`: structural equality, equal parts
+  keep their identity), so React renders only the parts whose value or attributes changed. Lists
+  (`Rows`' rows, `Row`'s parts) keep each item's object by key (`shareBy`), so a scroll or a collapse
+  calls the children functions only for what entered or moved. A `Flush` part renders with every
+  change, after the parts, and calls `engine.adapter.flush()`. Gates: `tests/render-counts.test.tsx`
+  (a collapse renders no cell outside the group again, one filter value only the cells whose value
+  changed, a drag frame only the indicator, a focus move the two stops) and the scroll test of
+  `tests/virtualization.test.tsx`.
+
+### Decisions taken in Epic #9
+
+- **A cell a collapse moves renders for its position, never its content** (Issue #6). D7 puts
+  `data-row-index` / `data-col-index` on every cell, so a collapse that moves the rows below the group
+  must update their elements; their state (`CellState` has the keys, not the indexes) keeps its
+  identity, so a children function of the state (the app's formatting) is not called again. With
+  nothing outside the group moving (no total below it), no cell renders at all. Both are gated.
+- **The window is read by key in the root** (Issue #6). `Rows` and `Row` render the engine's
+  `virtual-window` when it has one, with the spacers (a `tr`, a `td` per row before and after the
+  column window, sized by `style-by`), without importing the feature's code: installing
+  `virtualization()` is enough. `/virtualization` adds `useVirtualWindow` for an app that renders
+  the lines its own way.
+- **`DropIndicator` places nothing** (Issue #6). The core gives the place (`data-index` on the
+  indicator of the drag's area), not a geometry: the indicator renders only while the drag points at
+  its area (`area` prop, or the enclosing `Area`), with `{ area, index }`, and the app positions it.
+- **Controlled props are commands** (Issue #6). `config` is applied with `document.set` when it
+  changes or when the model's document moved away from it (a change the app did not take is put back
+  at the next render); `onConfigChange` hears every change of the document but the root's own;
+  `records` (a new array) runs `records.set`. A root without `model` reads its model options once.
+- **A field keeps the focus across a move** (Issue #6). A keyboard drop to another area remounts the
+  field's element; `useField`'s ref gives the focus back to its new element in the same commit
+  (Query Builder's `lost` handle).
+- **Left and Right swap in a right-to-left table** (Issue #7, found by the `rtl` example). The
+  engine reads the root's direction when a key is pressed (`src/engine/direction.ts`, Tree's
+  `directionOf`): in RTL each arrow moves the way it points, and the compact tree column expands
+  and goes in with Left, collapses and goes out with Right.
+- **The examples' decisions** (Issue #7). The data sets are generated by `_kit/sales.ts` (a seeded
+  mulberry32), never taken from the reference. `COMPLETE_FRAMEWORKS` is React only until Vue and
+  Angular ship their apps (Query Builder lists all three). Categories `basics`, `interaction`,
+  `data` ("Data and state"), default heights 460 / 520 / 560. A header's accessible name holds its
+  toggle's (`Collapse East East`): the toggle stays exposed (it is `useGroupToggle`'s button), and
+  the specs find a header by its text (`:text-is`). The drop indicator is placed by the app
+  (`full-ui/drop-line.ts`: before the item at its index, a layout read per index change). Undo
+  stores `PivotTableDocument`s and casts them back to `document.set`'s JSON payload type (the
+  read-only document is the JSON the model loaded). The docs links of the metadata name the pages
+  #8 writes (`/docs/getting-started`, `/docs/concepts/…`, `/docs/guides/…`).
+- **The site export's decisions** (Issue #8). Contract **v1.9**, not v1.8: www's `CONTRACT.md` is
+  v1.9 and the export refuses any other version where www is checked out (v1.9 only adds the optional
+  `blocks`, which this project does not use). The getting-started pages follow Dockable's IA
+  (`getting-started/introduction`, `installation`, `first-pivot-table`, `labels-and-formats`), so the
+  `basic` example links `/docs/getting-started/first-pivot-table` instead of `/docs/getting-started`.
+  Two guides beyond the Epic's list: `guides/field-controls` and `guides/drill-down`. The landing's
+  showcase is `full-ui`. `examples/react`'s own dev server defaults to 5199 (5198 is Query
+  Builder's).
+- **Part hooks give `{ state, props }` plus their commands**: the props carry no value or handler of
+  a control (a select, a checkbox, a search box are the app's), except the toggle's click.
+
+## The site export
+
+`site/` (Issue #8, from Query Builder's, itself Calendar's): `pnpm site:export --base /pivot-table
+--out <dir>` writes what fragiola.com builds `/pivot-table` from, and `pnpm site:dev` serves the
+embed with hot reload on **5199** for www in dev. Contract: `../www/CONTRACT.md` **v1.9**.
+
+- **Files**: `project.json` (`frameworks: ["react"]` until the Vue and Angular Epics), `examples.json`
+  (the levels `basics`, `interaction`, `data` and the five themes), `docs/config.json` (the sidebar:
+  Getting started, Concepts, Guides, API: primitives, API: core, More), `docs/**/*.mdx`, `export.ts`
+  (builds the packages and each framework's embed for `<base>/embed/<framework>/`, copies the docs,
+  writes the manifest and the gallery config, then validates), `sources.ts` (what the export reads),
+  `contract.ts` (the contract's types and checks), `dev.ts` + `dev-proxy.ts` (one Vite dev server per
+  framework behind a dependency-free Node proxy).
+- **The contract version** is read from `../www/CONTRACT.md` where www is checked out beside the
+  repository (or above a worktree), else the pinned `CONTRACT_VERSION` (CI). A different version
+  refuses the export ("update the export to it").
+- **Tests**: `tests/contract.test.ts` (the export in memory as www checks it: frontmatter, SEO,
+  vocabulary, links, headings, the landing's Hero order and showcase, the sidebar's IA, no public
+  page naming a gap), `tests/docs-reference.test.ts` (the hand-written API pages against the
+  sources: every export of the React package and its feature entries, each part's exact `## Props`
+  and `## State` rows and part name, each hook's section and fields, every `get`/`is` key, model
+  member, option, field, line and error code, every engine and feature key, the document's fields,
+  every aggregator and subpath export, the React mirrors of the subpaths, every example linked and
+  every example's `docs` link a page), `tests/dev-proxy.test.ts`.
+- **Docs**: no page lists a limitation or a missing feature; what is missing is tracked locally in
+  `~/organizations/fragiola/todo/pivot-table.md`. `api/commands.mdx` is generated (`check:commands`).
+
+## The examples
+
+`examples/shared` (`examples-shared`, private, imports no framework) holds what every framework's
+examples share; `examples/react` (`examples-react`) is the React embed app; `apps/playground` renders
+the same examples in place. All from Query Builder's (itself Calendar's), with the guidelines'
+`docs/site.md#examples`; `examples/react/src/examples/README.md` is the authoring guide.
+
+- **Sixteen examples, one id each** (Epic #9), reused by Vue and Angular: `basics`: `basic`,
+  `multiple-values`, `subtotals-and-collapse`, `tabular-layout`, `heatmap`, `sorting-and-orders`;
+  `interaction`: `full-ui`, `drill-down`, `keyboard`, `large-data` (`fill`, 560 px), `rtl`; `data`:
+  `derived-fields`, `custom-aggregator`, `export`, `controlled-and-persistence`, `undo-redo`. Each is
+  `src/examples/<slug>/index.tsx` + `styles.ts` (+ siblings) with `examples/shared/src/meta/<slug>.ts`.
+- **`_kit/`** (`tests/examples.test.ts` pins its files): `sales.ts` (the data set, generated by a
+  seeded generator of our own: region, country, category, product, year, quarter, month, date,
+  channel with a missing bucket, units, revenue; 1,200 records, `large-data` 100,000), `fields.ts`
+  (the fields config and every word: field, key, aggregator, area, value labels), `format.ts`
+  (`Intl.NumberFormat` / `DateTimeFormat`, cached per locale and style), `announce.ts` (the
+  announcements in words), `undo.ts` (`UndoHistory` over `document.set`), `persist.ts`
+  (`localStorage` with `validatePivotTable`). The kit imports only core names from the adapter.
+- **Five themes** (`examples/shared/src/themes/`, values only): `light`, `dark`, `ide`, `paper`,
+  `terminal`. Shape tokens `--pt-font`, `--pt-size`, `--pt-radius`, `--pt-field-radius`, `--pt-gap`,
+  `--pt-cell-px`, `--pt-cell-py`, `--pt-indent`, `--pt-grid-width`, `--pt-grid-style`,
+  `--pt-header-weight`, `--pt-header-case`, `--pt-toggle-size`, `--pt-drop-width`, `--pt-shadow`,
+  `--pt-motion`, `--pt-focus-width`; per palette `--pt-line`, `--pt-header-bg`, `--pt-cell-bg`,
+  `--pt-total-bg`, `--pt-hover-bg`, `--pt-drop`, `--pt-heat` (the palette values are Query
+  Builder's). `tests/themes.test.ts` (both packages) and `e2e/themes.spec.ts` hold the contract.
+- **Fragiola UI is vendored** (`examples/react/scripts/vendor-fragiola.ts`, `pnpm --filter
+  examples-react vendor`, committed copies, `#/` imports): badge, checkbox, clickable, dialog, field,
+  input, kbd, popover, segmented-control, select, separator, switch, text and their dependencies.
+- **The embed** (`examples/react/src/embed/`): `?id=&theme=`, the theme before paint, `ready` /
+  `resize` / `theme` messages, and overlay promotion (`overlay-promotion.ts`, Calendar's port of
+  `../ui`'s): drill-down's records dialog, opened from code by a cell, is promoted over the site's
+  page. `EMBED_BASE` / `EMBED_OUT_DIR` build it for the site export (#8) and the e2e server.
+- **E2E**: the shared specs (`examples/shared/e2e`: smoke with axe in the five themes and a Reset,
+  the iframe protocol, the themes' shapes, `examples/<slug>.spec.ts`) run against
+  `examples/react`'s production build (`examplesE2eConfig("react")`, port 4330, base
+  `/pivot-table/embed/react/`). They reach the examples only through part attributes, roles,
+  accessible names, text and test ids. React is a `COMPLETE_FRAMEWORKS` member: a missing example
+  fails. The playground's suite (`apps/playground/e2e`) renders every example and scenario in the
+  shell and drives the fixtures: `fixtures/bare` (no feature, native elements: roles, keyboard,
+  toggles, announcements, axe) and `fixtures/stress` (`dragAndDrop()` + `virtualization()` over
+  20,000 records).
 
 ## Model rules
 
@@ -387,14 +558,17 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
 | `pnpm check:commands` | builds the core and fails when `site/docs/api/commands.mdx` differs from what `packages/core/scripts/generate-command-docs.ts` writes from the catalogue (every example run on a sample); `pnpm --filter @fragiola/pivot-table generate:commands` rewrites it |
 | `pnpm check:fix` | Biome check with auto-fix |
 | `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit) |
-| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock) and `site` (the repository's script tests) |
+| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock), `react` (jsdom, the core from its sources; the server test in node) and `site` (the repository's script tests) |
 | `pnpm bench` | the benches (`**/*.bench.ts`), a report: no median fails it |
-| `pnpm build` | `pnpm -r build` (tsdown), then `scripts/check-dts.ts` (no `any` in the built declarations) and `scripts/check-bundle.ts` (the bundle guard: the root carries no subpath's code, a subpath no other's, by source maps) |
+| `pnpm build` | `pnpm -r build` (tsdown), then `scripts/check-dts.ts` (no `any` in the built declarations) and `scripts/check-bundle.ts` (the bundle guard, the core's and the React adapter's entries: the root carries no subpath's code, a subpath no other's, by source maps) |
 | `pnpm size` | the min + gzip size of every public entry and built file, a report: after `pnpm build`; no size fails it |
-| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, and fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`) |
+| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`), checks an adapter pins the core at its exact version, and runs its smoke app (React: a Vite + React app outside the workspace that installs the adapter's tarball only, typechecks, builds and loads its dev server) |
 | `pnpm changeset` | adds a changeset: every PR that changes what a package ships (`changedFilePatterns` in `.changeset/config.json`) carries one; every package is in one `fixed` group (`@fragiola/*`) |
 | `pnpm release:version` | `changeset version`: only a release workflow runs it (none yet: releasing comes after the user validates the library on fragiola.com) |
-| `pnpm e2e` | the Playwright suites of the apps and examples (none until the React Epic) |
+| `pnpm dev` | the playground (`apps/playground`, port 5173): every example in place with hot reload and the five themes, the scenarios, the fixtures |
+| `pnpm site:export --base /pivot-table --out <dir>` | the site export (contract v1.9): builds the packages and the embed, writes the docs, manifest and gallery config, validates the output and exits non-zero on any problem; it only replaces a previous export |
+| `pnpm site:dev` | the embed with hot reload under `/pivot-table/embed/react/` on port 5199 (`--base`, `--port`), for www in dev |
+| `pnpm e2e` | the Playwright suites, one after another: the playground's (`apps/playground`), then each examples app's (`examples/react`: builds its embed against the packages' `dist`, so build them first); Chromium; `@playwright/test` 1.65.1 |
 
 ## CI
 
@@ -418,10 +592,10 @@ that is. Jobs:
   `--no-renames`.
 - **E2E (playground)** and **E2E (examples <framework>)** run in
   `mcr.microsoft.com/playwright:v<version>-noble` (`--user 1001`), its tag the version of
-  `@playwright/test` the apps pin (1.65.1 planned until the React Epic pins it), with no browser
-  install. Both are skipped until the playground and an examples app exist.
-- **Site export** runs `pnpm site:export --base /pivot-table --out "$RUNNER_TEMP/site-export"` once
-  `site/export.ts` exists.
+  `@playwright/test` the apps pin (1.65.1: `apps/playground`, `examples/shared`, `examples/react`),
+  with no browser install. The examples job builds the packages first.
+- **Site export** runs `pnpm site:export --base /pivot-table --out "$RUNNER_TEMP/site-export"`
+  (no `../www` in CI: the pinned contract version).
 
 `site/tests/ci-workflow.test.ts` checks the jobs, the Checks steps (reports, no gate), the trigger
 and its skip, that every other job skips a push, that the Playwright image tag is the pinned
@@ -438,11 +612,24 @@ packages/core/      @fragiola/pivot-table   src/<domain>/: schema, document, fie
                                             mirroring src/ (tests/engine/render.ts: the tests' adapter),
                                             tests/guard.test.ts, tests/types/ (compiled only), *.bench.ts;
                                             scripts/generate-command-docs.ts
-site/docs/api/      commands.mdx            generated from the catalogue (check:commands)
-site/               site                    tests/ (the script tests: layout, e2e selection, CI workflow, size
-                                            report, bundle guard, package check)
+apps/playground/    playground              src/ (the shell, its catalog, scenarios/), fixtures/bare and fixtures/stress,
+                                            e2e/ (shell, fixture, stress), tests/
+examples/shared/    examples-shared         src/meta/<slug>.ts, src/themes/, src/embed/messages.ts, scripts/
+                                            (examples finder, manifest, loader generator), e2e/ (every spec), tests/
+examples/react/     examples-react          src/examples/<slug>/ and _kit/, src/embed/ (main, overlay promotion),
+                                            src/components|lib|styles (vendored Fragiola UI), scripts/vendor-fragiola.ts,
+                                            tests/ (examples, themes)
+packages/react/     @fragiola/pivot-table-react  src/: components/, hooks/, utils/, parts.ts, context.ts, and the
+                                            subpaths drag-and-drop/, virtualization/, derive/, export/,
+                                            aggregators/stats/; tests/ by behaviour (pivot-table.tsx: the
+                                            tests' app; render-counter.ts)
+site/               site                    project.json, examples.json, export.ts, sources.ts, contract.ts, dev.ts,
+                                            dev-proxy.ts; docs/ (config.json, index.mdx, getting-started/, concepts/,
+                                            guides/, api/ with the generated commands.mdx); tests/ (contract, docs
+                                            reference, dev proxy, and the script tests: layout, e2e selection, CI
+                                            workflow, size report, bundle guard, package check)
 scripts/                                    check-layout, check-dts, check-bundle, check-package, e2e-suites,
-                                            source-condition, built-files, size-report
+                                            source-condition, built-files, size-report, exported-names
 .changeset/                                 config.json and the pending changesets
 .github/workflows/ci.yml                    Checks, Package, Changesets, Changes, E2E, Site export, Trigger www build
 ```

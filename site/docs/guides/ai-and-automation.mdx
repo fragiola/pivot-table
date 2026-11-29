@@ -1,0 +1,150 @@
+---
+title: AI and automation
+description: Hand the pivot table's commands to an AI assistant as tools with JSON Schemas, run its untrusted calls with dispatch, and decide on them in a middleware.
+---
+
+Every change of a pivot table is a named command with JSON Schemas for its payload and its
+result, and every question is a key of `get` or `is`. That makes a pivot table drivable without a
+screen: by a script, a server, a test or an assistant that answers "show revenue by region and
+year, newest first", through the same rules a click goes through. The language model, its prompt
+and what it may touch are **yours**. To set up your own coding agent with these docs, see
+[the AI agents docs](/ai).
+
+## The commands as tools
+
+`model.get("commands")` lists every command the model runs: its `name`, its `description`
+(written for an assistant choosing a tool), its `payloadSchema` and its `resultSchema`, plain JSON
+Schema. Map them onto your provider's tool definitions:
+
+```ts title="tools.ts"
+import type { PivotTableModel } from "@fragiola/pivot-table-react";
+
+/** The commands an assistant may call, as tool definitions. */
+export function toolsOf(model: PivotTableModel) {
+    return model
+        .get("commands")
+        .filter((command) => command.name !== "records.set" && command.name !== "document.set")
+        .map((command) => ({
+            // most providers want names without dots
+            name: command.name.replaceAll(".", "_"),
+            description: command.description,
+            input_schema: command.payloadSchema,
+        }));
+}
+```
+
+Leave out what an assistant should never do: here it may reshape the table, not replace the data
+or the whole document. The [Commands](/docs/api/commands) page is generated from the same
+catalogue.
+
+## Running an assistant's calls
+
+A tool call is untrusted JSON. `model.dispatch` takes it as `{ command, payload }`, validates the
+envelope and the payload against the command's schema, and runs it like `run` would, through the
+middleware. It never throws: it returns a `CommandResult` the assistant can read and retry on.
+
+```ts title="run-tool-call.ts"
+import type { PivotTableModel } from "@fragiola/pivot-table-react";
+
+export function runToolCall(model: PivotTableModel, call: { name: string; input: unknown }): string {
+    const result = model.dispatch(
+        { command: call.name.replaceAll("_", "."), payload: call.input },
+        // who asked: never read from the untrusted input
+        { meta: { source: "assistant" } },
+    );
+    return result.ok ? JSON.stringify(result.value) : `${result.error.code}: ${result.error.message}`;
+}
+```
+
+Nonsense is refused, never repaired:
+
+| the call | the result |
+| --- | --- |
+| a payload that does not fit the schema (`{ axis: "diagonal" }`) | `invalid_payload`, with the JSON path and the issues |
+| a field the data does not have, a value id that is gone | `not_found` |
+| an unknown command | `not_found` |
+| a field moved where the fields config forbids it, an unknown aggregator, a wrong number of input fields, a leaf collapsed | `refused`, with the reason |
+| a call your middleware turns down | `vetoed`, with your message |
+
+## Reading the table
+
+The assistant needs to know what it is working with, and the same model answers as data:
+
+```ts
+model.get("fields"); // every field: name, datatype, place, areas, derived, filtered
+model.get("aggregators"); // every aggregator: id, inputs, kind
+model.get("pivot-table-json"); // the configuration now
+model.get("field-values-by", { field: "region" }); // a field's values, with counts
+model.get("table"); // the computed table: lines, headers, cells
+```
+
+Give the first three in the assistant's context, and `table` (or its CSV from
+[`/export`](/docs/guides/export)) when it should answer a question about the numbers. The
+[Model](/docs/api/model) page lists every key.
+
+## Asking before running
+
+`model.check` returns what `run` would return without committing, and `model.can` answers yes or
+no. An assistant loop can check its plan first, or an app can show the reader what the assistant
+wants to do before doing it:
+
+```ts
+const add = { aggregator: "average", fields: ["units"] };
+const answer = model.check("value.add", add);
+if (answer.ok) {
+    // answer.value.valueId: the id it would get
+    model.run("value.add", add, { meta: { source: "assistant" } });
+}
+```
+
+Several calls that belong together go as one `batch`: either every command commits, or none,
+and the table changes once. Each command sees what the previous ones did.
+
+```ts
+const result = model.dispatch(
+    {
+        command: "batch",
+        payload: {
+            commands: [
+                { command: "field.move", payload: { field: "region", to: { area: "rows" } } },
+                { command: "field.move", payload: { field: "year", to: { area: "cols" } } },
+                { command: "order.set", payload: { axis: "cols", order: { by: "key", direction: "desc" } } },
+            ],
+        },
+    },
+    { meta: { source: "assistant" } },
+);
+```
+
+## Deciding in a middleware
+
+`meta` reaches every middleware, so the app can treat an assistant's calls apart from the
+reader's: limit what it may touch, ask first, log it.
+
+```ts title="assistant-rules.ts"
+import { type PivotTableModel, veto } from "@fragiola/pivot-table-react";
+
+/** The assistant may reshape the table, not drop the reader's filters. */
+export function assistantRules(model: PivotTableModel) {
+    return model.use((context, next) => {
+        const meta = context.meta as { source?: string } | undefined;
+        if (meta?.source !== "assistant") return next();
+        if (context.command === "filter.clear") {
+            return veto("the assistant may not clear filters");
+        }
+        return next();
+    });
+}
+```
+
+A vetoed call returns `vetoed` with your message, which the assistant reads like any other
+result. A middleware may also rewrite the payload (assign `context.payload`, then call `next`);
+it is validated again before it runs. `context.dryRun` is true for `can`, `check` and a drag's
+hover, so a middleware with side effects skips them.
+
+## Hearing what happened
+
+Every commit reaches `model.subscribe` with the command, its payload and result, the state before
+and after, and the `meta` it ran with: a log of the assistant's changes, or an
+[undo history](/docs/guides/persistence-and-undo) that lets the reader take one back, is a
+listener.

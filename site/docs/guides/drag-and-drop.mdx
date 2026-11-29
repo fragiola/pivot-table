@@ -1,0 +1,314 @@
+---
+title: Drag and drop
+description: Drag fields between the areas of the field list by pointer or keyboard - install dragAndDrop(), place the drop indicator, announce each step.
+---
+
+Moving fields by dragging them is an opt-in feature, `dragAndDrop()`, on its own subpath: a pivot
+table that does not install it does not ship it. With it, every `PivotTable.Field` is draggable
+by the pointer and grabbed by Space, a `DropIndicator` renders in the area a drag points at, and
+the drop is one command through the bus. The grip icon, where the indicator is drawn, its look and
+the words of the announcements stay **yours**.
+
+<Example id="full-ui" />
+
+## Installing the feature
+
+Import `dragAndDrop` and `DropIndicator` from `@fragiola/pivot-table-react/drag-and-drop` and
+give the feature to the model: the root's `features` prop when the root makes its model, or the
+`features` option of `createPivotTableModel` when the app makes it. Declare the list once, outside
+the component: the features are read once, when the model is made.
+
+```tsx title="pivot.tsx"
+import {
+    createPivotTableModel,
+    type FieldConfig,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-react";
+import { dragAndDrop } from "@fragiola/pivot-table-react/drag-and-drop";
+import { useState } from "react";
+import { FieldList } from "./field-list";
+
+const FEATURES = [dragAndDrop()];
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "region", datatype: "string" },
+    { name: "year", datatype: "number" },
+    { name: "revenue", datatype: "number", areas: ["values"] },
+];
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+export function Pivot({ records }: { records: readonly object[] }) {
+    const [model] = useState(() =>
+        createPivotTableModel(CONFIG, { records, fields: FIELDS, features: FEATURES }),
+    );
+    return (
+        <PivotTable.Root model={model}>
+            <FieldList />
+            {/* your PivotTable.Table */}
+        </PivotTable.Root>
+    );
+}
+```
+
+The same with a root that makes its own model:
+
+```tsx
+<PivotTable.Root defaultConfig={CONFIG} records={records} fields={FIELDS} features={FEATURES}>
+    <FieldList />
+</PivotTable.Root>
+```
+
+The option `threshold` is how far, in pixels, a press moves before it is a drag (3 by default):
+
+```ts
+const FEATURES = [dragAndDrop({ threshold: 6 })];
+```
+
+## What a drop does
+
+Fields move; values do not (a value is reordered or removed by its own controls, through
+`value.move` and `value.remove`, see [Field controls](/docs/guides/field-controls)). A drop runs:
+
+| dropped on | command |
+| --- | --- |
+| the rows or the columns, at a gap | `field.move` with `{ area, index }` |
+| the unused area (one place) | `field.move` with `{ area: "unused" }` |
+| the values, at a gap | `value.add` at that `index`: `sum` over the field when it is a number field and `sum` is an aggregator, else `count` |
+
+A drop on the values area leaves the field where it was and adds a value that reads it. Every
+place is offered only when the model would accept its command: during the drag the feature asks
+`model.can` for each place, and skips those it refuses (a field `hidden`, or not allowed in that
+area by its `areas`). The hover commits nothing: one command, at the drop.
+
+## Placing the drop indicator
+
+`DropIndicator` renders only while the drag points at a place in its area, with that place's
+index (`data-index`, and `state.index` for a render function). It sets no geometry: where the line
+goes among the area's items is yours. Put one in each area, inside `PivotTable.Area` (it reads
+its area from there) or anywhere with its `area` prop.
+
+Here the area is a row of fields (`position: relative`), and the indicator is an absolute line
+drawn at the leading edge of the item at its index, or after the last item:
+
+```ts title="drop-line.ts"
+const ITEM = ':scope > [data-pivot-table-part="field"], :scope > [data-pivot-table-part="value"]';
+
+/** Places `line` before the item at `index` of its area, or after the last one. */
+export function placeDropLine(line: HTMLElement | null, index: number) {
+    const area = line?.parentElement;
+    if (!line || !area) return;
+    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
+    const before = items[index];
+    const last = items.at(-1);
+    const target = before ?? last;
+    if (!target) {
+        line.style.left = "4px";
+        return;
+    }
+    line.style.left = `${before ? target.offsetLeft - 3 : target.offsetLeft + target.offsetWidth + 1}px`;
+    line.style.top = `${target.offsetTop}px`;
+    line.style.height = `${target.offsetHeight}px`;
+}
+```
+
+```tsx title="field-list.tsx"
+import { PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
+import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
+import { placeDropLine } from "./drop-line";
+
+/** An area's element, its items, and the line where a drag would drop. */
+function renderArea(props: RenderedProps) {
+    return (
+        <fieldset {...props}>
+            {props.children}
+            <DropIndicator
+                className="drop-line"
+                render={(line, state) => (
+                    <div
+                        {...line}
+                        ref={(element) => {
+                            line.ref(element);
+                            placeDropLine(element, state.index);
+                        }}
+                    />
+                )}
+            />
+        </fieldset>
+    );
+}
+
+export function AxisArea({ area, label }: { area: "rows" | "cols"; label: string }) {
+    return (
+        <PivotTable.Area area={area} aria-label={label} className="area" render={renderArea}>
+            {renderField}
+        </PivotTable.Area>
+    );
+}
+
+function renderField(field: string) {
+    return (
+        <PivotTable.Field field={field} className="field">
+            {field}
+        </PivotTable.Field>
+    );
+}
+```
+
+The ref runs when the indicator mounts or its index changes, so the layout is read once per
+index, never on a pointer move. The [full UI example](/examples/full-ui)'s `drop-line.ts` is the
+same, centred in the gap and aware of right-to-left areas.
+
+## The drag's attributes
+
+| attribute | on | while |
+| --- | --- | --- |
+| `data-dragging` | the root and the dragged field | a drag is under way |
+| `data-drop-target` | the area the drag points at | it points at a place there |
+| `data-index` | that area's `DropIndicator` | the index the field would take |
+
+```css title="drag.css"
+.area[data-drop-target] {
+    outline: 2px dashed var(--drop);
+}
+
+.field[data-dragging] {
+    opacity: 0.5;
+}
+
+.area {
+    position: relative;
+    display: flex;
+    gap: 6px;
+}
+
+.drop-line {
+    position: absolute;
+    inline-size: 2px;
+    background: var(--drop);
+}
+```
+
+With the feature a field is a tab stop of its own, and its structural style sets
+`touch-action: none`, so a touch drag does not scroll the page. `PivotTable.Root`'s state has
+`dragging` too, for a class of the root's.
+
+## The keyboard
+
+The drag is the keyboard's as well. On a focused field:
+
+| key | does |
+| --- | --- |
+| Space | grabs the field |
+| Down, Right | move it to the next place it may take |
+| Up, Left | move it to the previous place |
+| Enter or Space | drops it there |
+| Escape | cancels: nothing is committed |
+| Tab | cancels, and the focus moves on |
+
+The places run through the areas in order (unused, rows, columns, values) and through every gap
+of each, the refused ones skipped. After a keyboard drop the focus stays on the field, in its new
+area. Escape also cancels a pointer drag, wherever the focus is in the root. Tell keyboard users
+the keys, with a help text named by each field's `aria-describedby`:
+
+```tsx
+<p id="field-help" hidden>
+    Press Space to move a field, the arrow keys to choose its place, Enter to drop it.
+</p>
+
+<PivotTable.Field field={field} aria-describedby="field-help">
+    {label}
+</PivotTable.Field>
+```
+
+From code, the engine's `grab`, `drop` and `cancel-drag` actions do the same, and
+`engine.get("drag")` is the drag under way (`field`, `from`, `keyboard`, `to`) or `null`:
+
+```ts
+import { type DefaultTypes, usePivotTable } from "@fragiola/pivot-table-react";
+
+// inside a component under the root; FEATURES is the list the model was made with
+const { engine } = usePivotTable<DefaultTypes, typeof FEATURES>();
+engine.run("grab", { field: "country" });
+engine.run("drop");
+```
+
+## Announcements
+
+The engine announces each step of a drag as data, to the root's `onAnnounce`: `grab`,
+`drag-over` (with `to`, the place, or `null` over no place), `drop` (with `to`) and `cancel`,
+each with the `field`. A drop's command is announced after it (`field.move`, `value.add`). The
+words in your live region are yours:
+
+```tsx title="announce.tsx"
+import type { Announcement } from "@fragiola/pivot-table-react";
+
+const AREA_WORDS = { unused: "Fields", rows: "Rows", cols: "Columns", values: "Values" } as const;
+
+function placeOf(to: Announcement["to"]): string {
+    return to ? `${AREA_WORDS[to.area]}, position ${to.index + 1}` : "no place here";
+}
+
+export function announcementText({ kind, field, to }: Announcement): string | undefined {
+    switch (kind) {
+        case "grab":
+            return `${field} grabbed. Use the arrow keys to move it, Enter to drop, Escape to cancel.`;
+        case "drag-over":
+            return `${field}: ${placeOf(to)}.`;
+        case "drop":
+            return `${field} dropped in ${placeOf(to)}.`;
+        case "cancel":
+            return `${field}: move cancelled.`;
+        default:
+            return undefined;
+    }
+}
+```
+
+```tsx
+const [message, setMessage] = useState("");
+
+<PivotTable.Root
+    model={model}
+    onAnnounce={(announcement) => {
+        const text = announcementText(announcement);
+        if (text) setMessage(text);
+    }}
+>
+    {/* the field list and the table */}
+    <p role="status" className="sr-only">
+        {message}
+    </p>
+</PivotTable.Root>
+```
+
+The drop indicator is hidden from assistive technology (`aria-hidden`): the live region is what a
+screen reader hears.
+
+## Refusing a place
+
+The fields config already refuses places (`hidden`, `areas`). For a rule of your own, add a
+middleware that vetoes the command: the drag asks `model.can`, so a vetoed place is never offered.
+
+```ts title="keep-years-on-columns.ts"
+import { type PivotTableModel, veto } from "@fragiola/pivot-table-react";
+
+/** The year stays on the columns: a drag offers no other place for it. */
+export function keepYearsOnColumns(model: PivotTableModel) {
+    return model.use((context, next) => {
+        if (context.command === "field.move" && context.payload.field === "year" && context.payload.to.area !== "cols") {
+            return veto("the year stays on the columns");
+        }
+        return next();
+    });
+}
+```
+
+`context.dryRun` is true for the drag's questions, so a middleware with side effects (a log, a
+request) skips them.

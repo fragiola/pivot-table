@@ -1,0 +1,229 @@
+---
+title: Subtotals and layouts
+description: Show or hide subtotals and grand totals, lay the rows out as a tree or as columns, collapse groups one by one or all at once, and pick the values' axis.
+---
+
+Every level of both axes is aggregated once, when the values change: the subtotal of each group
+and the grand totals are always there. What the configuration decides is which lines **show**:
+the totals flags, the collapsed groups, the row layout and the axis the values sit on. Changing
+any of them only flattens the headers again, without going back over the records. The toggle's
+button and icon, the switches, the indentation and the words "Total" or "Subtotal" stay
+**yours**.
+
+<Example id="subtotals-and-collapse" />
+
+## Totals and subtotals
+
+`totals` has three flags, all on by default: `rows` is the grand total row, `cols` the grand
+total column, `subtotals` every group's subtotal on both axes. `totals.set` changes the flags it
+is given and returns all three.
+
+```ts
+const result = model.run("totals.set", { subtotals: false });
+if (result.ok) {
+    // result.value: { rows: true, cols: true, subtotals: false }
+}
+```
+
+An axis with no field always shows its total line (a table of years with nothing on the rows
+still has its one row). With subtotals off, a compact row group keeps its line and its header, but
+the line shows no cells; a tabular group or a column group loses its subtotal line.
+
+A header knows what it stands for: `state.kind` is `group`, `leaf`, `subtotal`, `total` or
+`value` (a value's own header, with several values), and `state.subtotal` and `state.total` are
+flags. The label is yours:
+
+```ts title="header-label.ts"
+import type { HeaderCellState, Scalar } from "@fragiola/pivot-table-react";
+
+/** A header's words: its key's last part, or the words for a subtotal or a total. */
+export function headerLabel(state: HeaderCellState): string {
+    if (state.kind === "total") return "Total";
+    const last: Scalar = state.key.at(-1) ?? null;
+    const text = last === null ? "Not set" : String(last);
+    return state.kind === "subtotal" ? `${text} total` : text;
+}
+```
+
+The cells carry the same facts as `data-subtotal` and `data-total` (and `CellState.subtotal`,
+`CellState.total`), so a total's weight or background is a CSS rule:
+
+```css title="totals.css"
+[data-pivot-table-part="cell"][data-subtotal] {
+    font-weight: 500;
+}
+
+[data-pivot-table-part="cell"][data-total],
+[data-pivot-table-part="header-cell"][data-total] {
+    background: var(--total-bg);
+    font-weight: 600;
+}
+```
+
+## Compact or tabular rows
+
+`rowLayout` lays the row headers out one of two ways, and `layout.set` switches between them:
+
+- **`compact`** (the default): one header column, a tree. Each group's line comes before its
+  children and holds its subtotal; the table is a `treegrid`, each row with `aria-level` and, for a
+  group, `aria-expanded`. Right expands a collapsed group or goes into its first child, Left
+  collapses it or goes to its parent.
+- **`tabular`**: one header column per row field, each group's header spanning its rows with
+  `rowspan`, its subtotal line below its children. The table is a `grid`; the arrows only move.
+
+```ts
+model.run("layout.set", { rowLayout: "tabular" });
+```
+
+In the compact layout the indentation is yours. A header's depth is its key's length, and the
+row headers are all on level 0, so a custom property set from the state does it:
+
+```tsx title="header-style.ts"
+import type { HeaderCellState } from "@fragiola/pivot-table-react";
+import type { CSSProperties } from "react";
+
+/** The compact tree's depth, read by `padding-inline-start: calc(var(--depth) * 1rem)`. */
+export const headerStyle = (state: HeaderCellState): CSSProperties =>
+    ({
+        "--depth": state.axis === "rows" && state.level === 0 ? Math.max(state.key.length - 1, 0) : 0,
+    }) as CSSProperties;
+```
+
+```tsx
+<PivotTable.HeaderCell cell={cell} style={headerStyle} className="header">
+    {renderHeader}
+</PivotTable.HeaderCell>
+```
+
+Columns are always nested `columnheader`s with `colspan`, a group's subtotal column after its
+children, whatever the row layout.
+
+<Example id="tabular-layout" />
+
+## Collapsing a group
+
+A group header gets its toggle from `useGroupToggle({ axis, key })`, wired on your own button:
+`aria-expanded`, `tabIndex` -1 (the table keeps one tab stop) and a click that runs
+`group.toggle`. A `HeaderCellState` has both fields, so it is passed as is. Enter or Space on the
+header toggles it too, on either axis and in both layouts.
+
+```tsx title="group-toggle.tsx"
+import { type HeaderCellState, useGroupToggle } from "@fragiola/pivot-table-react";
+
+export function GroupToggle({ state, label }: { state: HeaderCellState; label: string }) {
+    const toggle = useGroupToggle(state);
+    return (
+        <button
+            type="button"
+            {...toggle.props}
+            aria-label={`${toggle.state.collapsed ? "Expand" : "Collapse"} ${label}`}
+            className="toggle"
+        >
+            <svg aria-hidden viewBox="0 0 16 16" width="12" height="12">
+                <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" />
+            </svg>
+        </button>
+    );
+}
+```
+
+```tsx title="header.tsx"
+import type { HeaderCellState } from "@fragiola/pivot-table-react";
+import { GroupToggle } from "./group-toggle";
+import { headerLabel } from "./header-label";
+
+export function Header({ state }: { state: HeaderCellState }) {
+    const label = headerLabel(state);
+    return (
+        <span className="header-content">
+            {state.group && <GroupToggle state={state} label={label} />}
+            {label}
+        </span>
+    );
+}
+```
+
+Turn the icon with the attribute the toggle carries:
+
+```css
+.toggle[aria-expanded="true"] svg {
+    rotate: 90deg;
+}
+```
+
+From code, `group.toggle` flips a group, `group.set-collapsed` sets it, and
+`is("group-collapsed", { axis, key })` reads it. A key is the group's path from the axis root:
+
+```ts
+model.run("group.toggle", { axis: "rows", key: ["Furniture"] });
+model.run("group.set-collapsed", { axis: "cols", key: [2024], collapsed: true });
+model.is("group-collapsed", { axis: "rows", key: ["Furniture"] }); // true
+```
+
+Collapsing a leaf is `refused`, and collapsing a group the grouping does not have is `not_found`;
+expanding is always allowed. The collapsed keys live in the document's `collapsed` and outlive a
+filter or a new record set.
+
+## Collapsing everything
+
+`groups.collapse-all` collapses every group of an axis, or only those of one level (0 for the
+first field); `groups.expand-all` expands the axis. Both return how many groups changed.
+
+```tsx title="collapse-buttons.tsx"
+import { usePivotTable } from "@fragiola/pivot-table-react";
+
+export function CollapseButtons() {
+    const { model } = usePivotTable();
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => {
+                    model.run("groups.collapse-all", { axis: "rows" });
+                    model.run("groups.collapse-all", { axis: "cols" });
+                }}
+            >
+                Collapse all
+            </button>
+            <button type="button" onClick={() => model.run("groups.collapse-all", { axis: "rows", level: 0 })}>
+                Collapse the categories
+            </button>
+            <button
+                type="button"
+                onClick={() => {
+                    model.run("groups.expand-all", { axis: "rows" });
+                    model.run("groups.expand-all", { axis: "cols" });
+                }}
+            >
+                Expand all
+            </button>
+        </>
+    );
+}
+```
+
+A configuration can also start collapsed:
+
+```ts
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["category", "product"],
+    cols: ["year", "quarter"],
+    values: [{ id: "units", aggregator: "sum", fields: ["units"] }],
+    collapsed: { rows: [], cols: [[2023], [2024]] },
+};
+```
+
+## The values' axis
+
+With two or more values, the values make a header level of their own, on the columns by default
+(`valuesAxis: "cols"`: each column group shows one column per value). `values.set-axis` puts them
+on the rows instead, one line per value under each row group:
+
+```ts
+model.run("values.set-axis", { axis: "rows" });
+```
+
+A value header's `state.kind` is `value` and its `state.valueId` names the value, so its label
+comes from your own words for that value. With a single value the axis changes nothing that
+shows.

@@ -1,0 +1,56 @@
+---
+title: PivotTable.Body
+description: The table's body - a tbody holding a row per visible row line, the window's lines when the table is virtualized.
+---
+
+`PivotTable.Body` renders the table's `tbody`. Its rows are the visible row lines (groups, leaves,
+subtotals and the grand total): put a `PivotTable.Rows` inside, which calls your function once per
+line.
+
+## Behaviour
+
+- A collapse, a filter or an order changes the lines it holds; `PivotTable.Rows` renders only the
+  rows that entered or moved.
+- With `virtualization()`, it holds the window's lines between two spacer rows standing for the
+  lines left out ([virtualization](/docs/guides/virtualization)).
+
+It renders a `tbody` with `data-pivot-table-part="body"` and `role="rowgroup"`.
+
+## Usage
+
+```tsx title="body.tsx"
+import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
+
+export function TableBody() {
+    return (
+        <PivotTable.Body className="body">
+            <PivotTable.Rows>{renderBodyRow}</PivotTable.Rows>
+        </PivotTable.Body>
+    );
+}
+
+// module functions: stable, so each is called again only for a row or a cell that changed
+function renderBodyRow(row: BodyRow) {
+    return <PivotTable.Row rowIndex={row.rowIndex}>{renderCell}</PivotTable.Row>;
+}
+
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") return <PivotTable.HeaderCell cell={cell} />;
+    return <PivotTable.Cell cell={cell} />;
+}
+```
+
+## Props
+
+The body's own props (`BodyProps`). It also takes the [common props](/docs/api/root#common-props)
+and every `tbody` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | | its rows (`PivotTable.Rows`) |
+
+## State
+
+`BodyState` is empty: the body shows nothing of its own, and the function forms of `className`,
+`style` and `render` receive `{}`.
