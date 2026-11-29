@@ -1,5 +1,5 @@
 import type { VisibleLine } from "@fragiola/pivot-table";
-import type * as React from "react";
+import * as React from "react";
 import { useView } from "../hooks/internal";
 import { shareBy } from "../utils/equal";
 import { MemoCall } from "../utils/memo-call";
@@ -37,12 +37,23 @@ const keyOf = (line: VisibleLine) =>
  * two spacer rows standing for the lines left out. It renders no element of its own.
  */
 export function Rows(props: RowsProps) {
+    // what the list was made from: a change that keeps the grid and the window (a focus move)
+    // lists nothing again
+    const from = React.useRef<{ grid: unknown; window: unknown }>(null);
     const { rows, virtual } = useView<RowsView>(
         "PivotTable.Rows",
         "rows",
         ({ engine, model }, last) => {
             const grid = model.get("grid");
             const window = windowOf(engine);
+            if (
+                last &&
+                from.current?.grid === grid &&
+                from.current.window === window
+            ) {
+                return last;
+            }
+            from.current = { grid, window };
             const start = window ? window.rows.start : 0;
             const end = window ? window.rows.end : grid.rows.length;
             const rows: BodyRow[] = [];
