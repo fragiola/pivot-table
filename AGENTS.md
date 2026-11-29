@@ -24,8 +24,9 @@ rendering; each framework has a thin adapter.
 | `packages/react`, `packages/vue`, `packages/angular` | `@fragiola/pivot-table-react`, `-vue`, `-angular` | the primitives and part hooks over the core, the core re-exported (Epics 2-4) | the core (`workspace:*`, published as the exact version); the framework as a peer |
 | `site` | `site`, private | the repository's script tests today; the site export (fragiola.com/pivot-table, contract v1.8) and the docs from the React Epic | |
 
-Today `packages/core` (its skeleton: the `Scalar` type and `PIVOT_TABLE_DOCUMENT_VERSION`) and
-`site` (its script tests) exist.
+Today `packages/core` (the document, the records and fields, the aggregators with
+`/aggregators/stats`, the staged computation, the model with its commands and reads, the feature
+registry's seam) and `site` (its script tests and the generated `docs/api/commands.mdx`) exist.
 
 ## Non-negotiable rules
 
@@ -195,14 +196,92 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
   adds it to `tsdown.config.ts` and `exports`.
 - **`pnpm bench` passes with no bench** (Issue #1, `--passWithNoTests`): the benches come with the
   hot paths (#2); they are a report, the work-count tests in `pnpm test` guard the behaviour.
+- **Values are read with a datatype only when the app gives one** (Issue #2). A given `datatype`
+  coerces at indexing (`"12"` → 12 for `number`, numbers to text for `string`, `"true"` for
+  `boolean`, a parsable string or a `Date` to its time for `date`); an inferred one (the first 16
+  non-missing values: one type for all, else `string`) keeps the values as they are, so a mixed
+  field keeps its numbers. A `Date` is always its time in ms (a `date` datatype), a non-finite
+  number is missing. A field the document names but no record holds groups as all-missing (the
+  document stays valid across `records.set`); a command naming an unknown field is `not_found`.
+- **Records are kept as given** (Issue #2): an array of objects is neither copied nor frozen (the
+  app treats it as immutable); header rows become frozen objects once. The model's `PivotTableState`
+  is `{ document, records }`, the events' `before`/`after`.
+- **Natural order** (Issue #2): numbers, then strings (digit runs as numbers, case folded, the
+  shorter of equal numbers first), then booleans, the missing bucket last. A descending key order
+  keeps the missing bucket last; an explicit order puts its values first in its order, the rest
+  after in natural order; a comparator decides alone. An order by value sorts each group's children
+  by their total (row total for rows, column total for columns), ties by key ascending, a group
+  with no value last.
+- **Totals and lines** (Issue #2). `totals.rows` is the grand total row, `totals.cols` the grand
+  total column, `totals.subtotals` every group's; an axis with no field always shows its total
+  line. Every level is always aggregated: the flags and collapse only flatten. An axis is
+  `VisibleLine`s (`key`, `depth`, `kind`: `group` / `leaf` / `subtotal` / `total`, `collapsed`,
+  `cells`, `path`, `valueId`) and `HeaderCell`s (`start`/`span` along the axis, `level`/`levels`
+  across it). Nested headers (columns, tabular rows) list a group's children then its subtotal; a
+  collapsed group is one `group` line. Compact rows list each group before its children, its cells
+  its subtotal (`cells: false` when subtotals are off). Values along an axis make one line per value
+  and, with two or more, a header level of their own. `get("table")` is all of it with the cell
+  matrix (`null` where a line shows no cells).
+- **A cell with no record** is `{ value: null, kind, count: 0 }`; an aggregator's `NaN` or
+  infinity becomes `null` (Issue #2).
+- **Aggregator semantics** (Issue #2): the missing value is left out of `countUnique` and
+  `listUnique`; `listUnique` is the distinct values in natural order (an array, kind `text`: the
+  app joins and formats them, D9); `first`/`last` are in record order (so a subtotal's first is
+  its records' first); `sum`, `average`, `min`, `max` are `null` with no number; the fractions read
+  one field (`inputs: 1`) and take `{ over: "count" }` to divide the count of the field's
+  non-missing values instead of its sum; `median` and `quantile` (`{ q }`, linear interpolation)
+  keep the cell's numbers and sort them when read; `variance` and `stdev` are one pass (Welford),
+  a sample's by default, `{ population: true }` for a population's.
+- **Command rules beyond D3** (Issue #2): `value.add` takes the new value's own `id` (the naming
+  rule's exemption) and refuses a taken one; `value.set-aggregator` keeps the first fields when the
+  new aggregator reads fewer and is refused when it reads more, and replaces the options (drops
+  them when none are given with a new aggregator); `value.remove` puts an order by that value back
+  to the key order, same direction; `field.move` keeps an axis' collapsed group only while the
+  fields above it stay; an empty exclusion is no filter and duplicates are dropped, an empty
+  inclusion keeps nothing; collapsing a group the grouping lacks is `not_found`, expanding one is
+  always allowed (collapsed key paths outlive a filter or a record set); `groups.collapse-all`
+  without a level collapses every level. A command whose reducer or app callback (a derivation)
+  throws is `refused` with the message, the state put back.
+- **Reads** (Issue #2): `value-scale-by` spans the leaf cells (a total line counts on an axis with
+  no field), never subtotals; `cell-filter-by` gives the axes' criteria (the document's filters
+  apply besides); `field-values-by` counts before any filter; `aggregators` lists ids, inputs and
+  kinds for a picker.
+- **Descriptions live in the catalogue** (Issue #2): `get("commands")` carries each command's
+  description beside its schemas, as the guidelines' model page says; no `/command-descriptions`
+  subpath (Query Builder's), the descriptions are short.
+- **Work counts** (Issue #2): `src/compute/work.ts` counts each stage's runs and every
+  accumulator push; no entry exports it, the work-count tests read it.
+- **The feature seam** (Issue #2, for #3): `src/features/keys.ts` (`FEATURE_KEYS`, model and engine
+  lists per feature, empty until #3), `feature-types.ts` (`Feature<Commands, Get, Is>`, types only,
+  merged into the model's verbs by the `features` option's tuple), `registry.ts` (`checkFeatures`:
+  a feature twice or a missing requirement throws naming it; `featuresOf(model)`, a module
+  `WeakMap`). A command a feature owns and the model lacks is `not_found` naming the feature.
+
+## Model rules
+
+- **Every change is a command** in `src/commands/` (one file per entity, `defineCommand` with a
+  description and the JSON Schemas of its payload and result, listed in `catalogue.ts`), typed in
+  `command-types.ts`, schema and type tested equal in `tests/types/schemas.ts`. A new command
+  updates the generated reference (`check:commands`) and has an example there that runs.
+- **Every read is a key** in `src/state/queries.ts` (`GetMap`, `IsMap`); a new read is a new key,
+  never a new method; the model's surface stays the verbs plus `use`, `subscribe`, `dispatch`.
+- **Rules live in the commands**: refusals are results (`refused`, `not_found`), shared with the
+  document's load through `document-rules.ts`; `can`/`check` run the same reducers on a dry run.
+- **The computation is staged and runs on read** (`src/compute/`): a stage is memoised on the
+  identity of its inputs, so a command only ever writes the document's parts it changes (sharing
+  the rest); a stage's work is counted (`work.ts`) and a work-count test says which commands may
+  run it.
+- **A read keeps its result's identity** while its inputs are the same; a line keeps its identity
+  while its node, kind, value and state are.
 
 ## Commands
 
 | command | does |
 |---|---|
 | `pnpm install` | install dependencies (pnpm 12.22.0, `packageManager`) |
-| `pnpm check` | Biome lint + format + assist (non-mutating), then `check:layout` |
+| `pnpm check` | Biome lint + format + assist (non-mutating), then `check:layout` and `check:commands` |
 | `pnpm check:layout` | the source layout check (`scripts/check-layout.ts`, from Dockable through Query Builder): every tracked name kebab-case, a package's `src/` root holds only its entries |
+| `pnpm check:commands` | builds the core and fails when `site/docs/api/commands.mdx` differs from what `packages/core/scripts/generate-command-docs.ts` writes from the catalogue (every example run on a sample); `pnpm --filter @fragiola/pivot-table generate:commands` rewrites it |
 | `pnpm check:fix` | Biome check with auto-fix |
 | `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit) |
 | `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock) and `site` (the repository's script tests) |
@@ -249,9 +328,12 @@ change under `.github/workflows/` needs a token with the `workflow` scope, or a 
 ## Repository layout
 
 ```
-packages/core/      @fragiola/pivot-table   src/<domain>/ (document today) and one folder per subpath as they come
-                                            (features/drag-and-drop, features/virtualization, derive, export,
-                                            aggregators/stats); tests/ mirroring src/, tests/guard.test.ts
+packages/core/      @fragiola/pivot-table   src/<domain>/: schema, document, fields, aggregators (aggregators/stats is
+                                            its subpath), compute, commands, state, model, features; one folder per
+                                            subpath as they come (features/drag-and-drop, features/virtualization,
+                                            derive, export); tests/ mirroring src/, tests/guard.test.ts,
+                                            tests/types/ (compiled only), *.bench.ts; scripts/generate-command-docs.ts
+site/docs/api/      commands.mdx            generated from the catalogue (check:commands)
 site/               site                    tests/ (the script tests: layout, e2e selection, CI workflow, size
                                             report, bundle guard, package check)
 scripts/                                    check-layout, check-dts, check-bundle, check-package, e2e-suites,
