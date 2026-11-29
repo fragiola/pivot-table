@@ -1,0 +1,13 @@
+// From Calendar (fragiola/calendar, apps/playground/vitest.config.ts), same author and licence.
+import { defineConfig } from "vitest/config";
+import { examplesTestResolve } from "../../examples/react/vite.shared.ts";
+
+export default defineConfig({
+    // the examples' wiring, and the packages from their sources in either environment
+    ...examplesTestResolve(),
+    test: {
+        name: "playground",
+        environment: "node",
+        include: ["tests/**/*.test.ts"],
+    },
+});
