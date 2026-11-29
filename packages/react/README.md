@@ -1,0 +1,15 @@
+# @fragiola/pivot-table-react
+
+The React adapter of [Fragiola Pivot Table](https://fragiola.com/pivot-table): composable, headless
+primitives (`PivotTable.Root`, `Areas`, `Area`, `Field`, `Value`, `Table`, `Head`, `Body`, `Cols`,
+`Rows`, `Row`, `Corner`, `HeaderCell`, `Cell`, and `DropIndicator` on `/drag-and-drop`) and part
+hooks (`usePivotTable`, `useField`, `useValue`, `useHeaderCell`, `useGroupToggle`, `useCell`,
+`useFieldFilter`, `useValueControls`, `useOrderControl`, and `useVirtualWindow` on
+`/virtualization`) over `@fragiola/pivot-table`, which it re-exports whole, with the core's
+`/derive`, `/export` and `/aggregators/stats` on the same subpaths. Every cell subscribes to its own
+value: changing a filter re-renders only the cells whose value changed. It ships no CSS, no text and
+no controls of its own: the filter menus, pickers and buttons are yours, wired by the part hooks.
+
+Not released yet: the package is in development (`0.0.0`).
+
+MIT licence.

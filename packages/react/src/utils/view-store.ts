@@ -1,0 +1,40 @@
+// What the parts of one root subscribe to: every model commit and every view change of the engine
+// (the tab stop, a drag, a virtual window) bumps the version and tells every part. A part then
+// reads its own slice and keeps its snapshot when nothing in it differs (`useView`), so only the
+// parts whose attributes or values changed render: a cell re-renders only when its own value or
+// attributes do. The work per change is one comparison per rendered part, which a virtual window
+// bounds.
+
+/** The subscriptions of one root's parts. */
+export interface ViewStore {
+    /** calls `listener` on every change; returns its removal */
+    subscribe(listener: () => void): () => void;
+    /** a number that changes on every change */
+    version(): number;
+    /** a change: every part reads its slice again */
+    emit(): void;
+    /**
+     * the field whose element had the focus when it unmounted (a move to another area remounts
+     * it): its new element takes the focus back when it mounts in the same commit
+     */
+    lostField?: string | undefined;
+}
+
+/** Makes the store of one root. */
+export function createViewStore(): ViewStore {
+    const listeners = new Set<() => void>();
+    let version = 0;
+    return {
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+            };
+        },
+        version: () => version,
+        emit() {
+            version++;
+            for (const listener of [...listeners]) listener();
+        },
+    };
+}
