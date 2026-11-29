@@ -24,16 +24,15 @@ rendering; each framework has a thin adapter.
 | `packages/react`, `packages/vue`, `packages/angular` | `@fragiola/pivot-table-react`, `-vue`, `-angular` | the primitives and part hooks over the core, the core re-exported (Epics 2-4) | the core (`workspace:*`, published as the exact version); the framework as a peer |
 | `apps/playground` | `playground`, private | the dev app: every example in place, dev-only scenarios, the bare and stress fixtures for Playwright | the React adapter |
 | `examples/shared`, `examples/react` | `examples-shared`, `examples-react`, private | the examples' metadata, themes, embed protocol, manifest, loaders and Playwright specs; the React embed app and its examples | the React adapter |
-| `site` | `site`, private | the repository's script tests today; the site export (fragiola.com/pivot-table, contract v1.8) and the docs from the React Epic | |
+| `site` | `site`, private | the site export (fragiola.com/pivot-table, contract v1.9) with the docs, and the repository's script tests | the examples apps (built into the export) |
 
 Today `packages/core` (the document, the records and fields, the aggregators with
 `/aggregators/stats`, the staged computation, the model with its commands and reads, the part
 attributes and the table grid, the engine, the feature registry with `/drag-and-drop` and
 `/virtualization`, the pure `/derive` and `/export` subpaths), `packages/react` (the `PivotTable`
 primitives and part hooks, [The React adapter](#the-react-adapter)), `apps/playground`,
-`examples/shared` and `examples/react` ([The examples](#the-examples)) and `site` (its script tests
-and the generated `docs/api/commands.mdx`) exist; the site export and the docs come with the rest of
-the React Epic (#9, Issue #8).
+`examples/shared` and `examples/react` ([The examples](#the-examples)) and `site` (the site export,
+the docs and the script tests, [The site export](#the-site-export)) exist.
 
 ## Non-negotiable rules
 
@@ -182,7 +181,8 @@ The decisions of Epic #5. A change that breaks one is a decision for the maintai
   same subpaths.
 - **D12 www before npm.** The library registers on fragiola.com before any npm release (user
   decision; precedent `@fragiola/query-builder` D12 and fragiola/www Epic #98). Site contract
-  `../www/CONTRACT.md` **v1.8** (`CONTRACT_VERSION` `"1.8"`), dev port **5199**. Not now:
+  `../www/CONTRACT.md` **v1.9** (`CONTRACT_VERSION` `"1.9"`; planned as v1.8, www moved to v1.9
+  before the export landed, Issue #8), dev port **5199**. Not now:
   `release.yml`, npm publishing, `npm trust`, `0.0.0` stubs.
 - **D13 Repository visibility.** `fragiola/pivot-table` is public (it already existed so; www
   clones it to build fragiola.com).
@@ -438,8 +438,43 @@ adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/ex
   stores `PivotTableDocument`s and casts them back to `document.set`'s JSON payload type (the
   read-only document is the JSON the model loaded). The docs links of the metadata name the pages
   #8 writes (`/docs/getting-started`, `/docs/concepts/…`, `/docs/guides/…`).
+- **The site export's decisions** (Issue #8). Contract **v1.9**, not v1.8: www's `CONTRACT.md` is
+  v1.9 and the export refuses any other version where www is checked out (v1.9 only adds the optional
+  `blocks`, which this project does not use). The getting-started pages follow Dockable's IA
+  (`getting-started/introduction`, `installation`, `first-pivot-table`, `labels-and-formats`), so the
+  `basic` example links `/docs/getting-started/first-pivot-table` instead of `/docs/getting-started`.
+  Two guides beyond the Epic's list: `guides/field-controls` and `guides/drill-down`. The landing's
+  showcase is `full-ui`. `examples/react`'s own dev server defaults to 5199 (5198 is Query
+  Builder's).
 - **Part hooks give `{ state, props }` plus their commands**: the props carry no value or handler of
   a control (a select, a checkbox, a search box are the app's), except the toggle's click.
+
+## The site export
+
+`site/` (Issue #8, from Query Builder's, itself Calendar's): `pnpm site:export --base /pivot-table
+--out <dir>` writes what fragiola.com builds `/pivot-table` from, and `pnpm site:dev` serves the
+embed with hot reload on **5199** for www in dev. Contract: `../www/CONTRACT.md` **v1.9**.
+
+- **Files**: `project.json` (`frameworks: ["react"]` until the Vue and Angular Epics), `examples.json`
+  (the levels `basics`, `interaction`, `data` and the five themes), `docs/config.json` (the sidebar:
+  Getting started, Concepts, Guides, API: primitives, API: core, More), `docs/**/*.mdx`, `export.ts`
+  (builds the packages and each framework's embed for `<base>/embed/<framework>/`, copies the docs,
+  writes the manifest and the gallery config, then validates), `sources.ts` (what the export reads),
+  `contract.ts` (the contract's types and checks), `dev.ts` + `dev-proxy.ts` (one Vite dev server per
+  framework behind a dependency-free Node proxy).
+- **The contract version** is read from `../www/CONTRACT.md` where www is checked out beside the
+  repository (or above a worktree), else the pinned `CONTRACT_VERSION` (CI). A different version
+  refuses the export ("update the export to it").
+- **Tests**: `tests/contract.test.ts` (the export in memory as www checks it: frontmatter, SEO,
+  vocabulary, links, headings, the landing's Hero order and showcase, the sidebar's IA, no public
+  page naming a gap), `tests/docs-reference.test.ts` (the hand-written API pages against the
+  sources: every export of the React package and its feature entries, each part's exact `## Props`
+  and `## State` rows and part name, each hook's section and fields, every `get`/`is` key, model
+  member, option, field, line and error code, every engine and feature key, the document's fields,
+  every aggregator and subpath export, the React mirrors of the subpaths, every example linked and
+  every example's `docs` link a page), `tests/dev-proxy.test.ts`.
+- **Docs**: no page lists a limitation or a missing feature; what is missing is tracked locally in
+  `~/organizations/fragiola/todo/pivot-table.md`. `api/commands.mdx` is generated (`check:commands`).
 
 ## The examples
 
@@ -531,6 +566,8 @@ the same examples in place. All from Query Builder's (itself Calendar's), with t
 | `pnpm changeset` | adds a changeset: every PR that changes what a package ships (`changedFilePatterns` in `.changeset/config.json`) carries one; every package is in one `fixed` group (`@fragiola/*`) |
 | `pnpm release:version` | `changeset version`: only a release workflow runs it (none yet: releasing comes after the user validates the library on fragiola.com) |
 | `pnpm dev` | the playground (`apps/playground`, port 5173): every example in place with hot reload and the five themes, the scenarios, the fixtures |
+| `pnpm site:export --base /pivot-table --out <dir>` | the site export (contract v1.9): builds the packages and the embed, writes the docs, manifest and gallery config, validates the output and exits non-zero on any problem; it only replaces a previous export |
+| `pnpm site:dev` | the embed with hot reload under `/pivot-table/embed/react/` on port 5199 (`--base`, `--port`), for www in dev |
 | `pnpm e2e` | the Playwright suites, one after another: the playground's (`apps/playground`), then each examples app's (`examples/react`: builds its embed against the packages' `dist`, so build them first); Chromium; `@playwright/test` 1.65.1 |
 
 ## CI
@@ -557,8 +594,8 @@ that is. Jobs:
   `mcr.microsoft.com/playwright:v<version>-noble` (`--user 1001`), its tag the version of
   `@playwright/test` the apps pin (1.65.1: `apps/playground`, `examples/shared`, `examples/react`),
   with no browser install. The examples job builds the packages first.
-- **Site export** runs `pnpm site:export --base /pivot-table --out "$RUNNER_TEMP/site-export"` once
-  `site/export.ts` exists.
+- **Site export** runs `pnpm site:export --base /pivot-table --out "$RUNNER_TEMP/site-export"`
+  (no `../www` in CI: the pinned contract version).
 
 `site/tests/ci-workflow.test.ts` checks the jobs, the Checks steps (reports, no gate), the trigger
 and its skip, that every other job skips a push, that the Playwright image tag is the pinned
@@ -586,9 +623,11 @@ packages/react/     @fragiola/pivot-table-react  src/: components/, hooks/, util
                                             subpaths drag-and-drop/, virtualization/, derive/, export/,
                                             aggregators/stats/; tests/ by behaviour (pivot-table.tsx: the
                                             tests' app; render-counter.ts)
-site/docs/api/      commands.mdx            generated from the catalogue (check:commands)
-site/               site                    tests/ (the script tests: layout, e2e selection, CI workflow, size
-                                            report, bundle guard, package check)
+site/               site                    project.json, examples.json, export.ts, sources.ts, contract.ts, dev.ts,
+                                            dev-proxy.ts; docs/ (config.json, index.mdx, getting-started/, concepts/,
+                                            guides/, api/ with the generated commands.mdx); tests/ (contract, docs
+                                            reference, dev proxy, and the script tests: layout, e2e selection, CI
+                                            workflow, size report, bundle guard, package check)
 scripts/                                    check-layout, check-dts, check-bundle, check-package, e2e-suites,
                                             source-condition, built-files, size-report, exported-names
 .changeset/                                 config.json and the pending changesets
