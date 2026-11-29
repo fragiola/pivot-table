@@ -25,8 +25,9 @@ rendering; each framework has a thin adapter.
 | `site` | `site`, private | the repository's script tests today; the site export (fragiola.com/pivot-table, contract v1.8) and the docs from the React Epic | |
 
 Today `packages/core` (the document, the records and fields, the aggregators with
-`/aggregators/stats`, the staged computation, the model with its commands and reads, the feature
-registry's seam) and `site` (its script tests and the generated `docs/api/commands.mdx`) exist.
+`/aggregators/stats`, the staged computation, the model with its commands and reads, the part
+attributes and the table grid, the engine, the feature registry with `/drag-and-drop` and
+`/virtualization`) and `site` (its script tests and the generated `docs/api/commands.mdx`) exist.
 
 ## Non-negotiable rules
 
@@ -256,6 +257,73 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
   merged into the model's verbs by the `features` option's tuple), `registry.ts` (`checkFeatures`:
   a feature twice or a missing requirement throws naming it; `featuresOf(model)`, a module
   `WeakMap`). A command a feature owns and the model lacks is `not_found` naming the feature.
+- **The grid** (Issue #3, D6). The table is a grid of rows and columns, 0-based from its top
+  start: the head's rows (one per column header level), then one per row line; the row headers'
+  columns (one per row header level), then one per column line (`get("grid")`). Header cells,
+  cells and rows carry their position as `data-row-index` / `data-col-index` (model attributes,
+  so a server render has them); the engine finds a stop's element by them. ARIA indexes and
+  counts come only with `virtualization()` (D6). An adapter renders a row from
+  `get("row-cells-by", { rowIndex, range? })` (the corner, the header cells starting there, the
+  cells), never from the whole matrix.
+- **Spans are native table attributes** (Issue #3): `colspan` / `rowspan` past one on header cells
+  and the corner (the adapters render `table`, `thead`, `tbody`, `tr`, `th`, `td` with the D6
+  roles); a CSS-grid rendering reads the spans from `row-cells-by`. The corner is no stop.
+- **Attribute keys** (Issue #3, D7). The model computes every part's record from the state:
+  `root-attributes` (with `data-row-layout`), `part-attributes-by { part }` for the parts that stand
+  for no entity (`areas`, `table`, `head`, `body`, `corner`, `drop-indicator`), `row-attributes-by
+  { rowIndex }`, `header-attributes-by { axis, index, from? }`, `cell-attributes-by { row, col }`
+  (line indexes), `toggle-attributes-by { axis, key }` (`aria-expanded`, `tabindex: -1`),
+  `area-attributes-by`, `field-attributes-by`, `value-attributes-by`. A record keeps its identity
+  while the grid (or the fields) it is read from does. The engine's keys of the same names add the
+  view's state (`tabindex`, `data-focused`, the features'): a new object per read. A cell is
+  `data-subtotal` when either line is a group's own or a subtotal, `data-total` when either is the
+  grand total; `data-missing` marks a header of the missing bucket.
+- **The keyboard** (Issue #3, D6). Only a key whose target is the stop itself is the table's (an app
+  control inside a header keeps its keys). Arrows move out of a stop's span keeping the anchor's
+  other side; Home/End the row's first/last stop, Ctrl (or Meta)+Home/End the grid's; PageUp/Down
+  move by the rows `virtualization()` has in view, else by the engine's `pageSize` option (10).
+  Enter and Space toggle a group header on either axis, in both layouts. In the compact tree column
+  Right expands a collapsed group, moves into an expanded group's first child (D6, as a tree) and
+  into a leaf's cells; Left collapses an expanded group, else goes to the parent group, else moves
+  left. Tabular Left/Right only move. The default tab stop is the first stop (the first column
+  header); `engine.run("focus", { rowIndex, colIndex })` moves it.
+- **Focus across commits** (Issue #3). The anchor is kept by what it points at (a header level, or a
+  line by kind, key and value); a line gone falls back to its closest ancestor group's line (the
+  same value first; never the grand total), else to the same index, clamped. The focus is given back
+  only when it was on a stop when the command started (a middleware notes it), after the adapter's
+  render (`adapter.flush()`); a pointer press cancels a focus still waiting.
+- **Announcements** (Issue #3): every commit while attached is `{ kind: <command>, field?, axis?,
+  key?, valueId?, collapsed? }` (the payload's fields; `collapsed` after a group command), a drag's
+  steps `{ kind: "grab" | "drag-over" | "drop" | "cancel", field, to? }`.
+- **The registry** (Issue #3, D10). Features are installed on the model (`features`, D2) and set up
+  by each engine (`feature.engine(kit)`); `defineFeature<Types>(spec)` makes one. The engine's
+  verbs are typed from its model's features (`FeaturesOf<M>`); a kind of key a feature adds none of
+  is `NoKeys` (`object` would absorb the others' in a union). Hook points, each walked in install
+  order: `keydown` (before the table's keys, on a stop, a field, a value or the root), `attributes`,
+  `styleOf`, `reveal` (the focus moving to a stop), `tabStop` (where the tab stop is while the
+  active stop is not rendered), `pageSize`, `rendered` (after `adapter.flush()`), `attach`; and
+  `run` / `get` / `is` keys. An action of a feature that is not installed is `not_found` naming it
+  (`"grab" requires the dragAndDrop() feature`).
+- **Structural style is data** (Issue #3): `engine.get("style-by", request)` returns a
+  `StructuralStyle` record built only in `src/engine/structural-style.ts` (sticky head, corner and
+  row headers, spacers, `touch-action: none` on a draggable field); nothing in the core writes
+  `.style`, and the guard pins the record's properties.
+- **`dragAndDrop()`** (Issue #3, D10): fields only (a value is reordered or removed by the app's
+  controls through `value.move` / `value.remove`); the unused area is one place, the values area
+  one place per gap (`value.add` with its `index`, `sum` over the field when it is a number and
+  `sum` is an aggregator, else `count` with no field). With the feature, a field is a tab stop of
+  its own (`tabindex: 0`), the dragged field and the root are `data-dragging`, the target area
+  `data-drop-target`, the drop indicator `data-index`. A pointer place is in reading order among the
+  area's items, the direction read once at the drag's start; a drag's Escape is heard anywhere in
+  the root. A keyboard drop gives the focus back to the field.
+- **`virtualization()`** (Issue #3, D10): the scroll element is the root by default; the head's
+  height and the header columns' widths are measured once per head shape (sticky offsets, and left
+  out of the view's size); a size of 0 (no layout) is no measurement. The window keeps its identity
+  while it is the same. No row is pinned: while the active stop is out of the window the tab stop
+  is the window's first line (same column), and moving the focus scrolls the window to it.
+- **The engine tests render with a minimal adapter** (`tests/engine/render.ts`: the parts from the
+  attribute keys and `row-cells-by`, the window with `virtualization()`), so the jsdom suites run
+  the keyboard, drags and windows as an adapter would.
 
 ## Model rules
 
@@ -273,6 +341,18 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
   run it.
 - **A read keeps its result's identity** while its inputs are the same; a line keeps its identity
   while its node, kind, value and state are.
+
+## Engine rules
+
+- **The engine changes the model only through commands**, reaches the DOM only through the
+  attached root (`ownerDocument`, `defaultView`), and its surface is the five verbs, `subscribe`
+  (announcements) and `adapter` (`attach`, `flush`, `subscribe`, `model`).
+- **Every view state is an attribute or a key**: the tab stop (`tabindex`), `data-focused`, a
+  drag's state, a window; a new read is a key on the engine, never a method.
+- **Feature code lives only in its folder** (`src/features/<feature>/`, its subpath); the root never
+  imports it (`scripts/check-bundle.ts`), the core reaches a feature only through the hook points,
+  and the names a feature owns are in `FEATURE_KEYS`.
+- **No layout read per frame**: a drag measures at its start, a window when a new line is rendered.
 
 ## Commands
 
@@ -329,10 +409,12 @@ change under `.github/workflows/` needs a token with the `workflow` scope, or a 
 
 ```
 packages/core/      @fragiola/pivot-table   src/<domain>/: schema, document, fields, aggregators (aggregators/stats is
-                                            its subpath), compute, commands, state, model, features; one folder per
-                                            subpath as they come (features/drag-and-drop, features/virtualization,
-                                            derive, export); tests/ mirroring src/, tests/guard.test.ts,
-                                            tests/types/ (compiled only), *.bench.ts; scripts/generate-command-docs.ts
+                                            its subpath), compute, commands, state, model, attributes, engine,
+                                            features (features/drag-and-drop and features/virtualization are their
+                                            subpaths); one folder per subpath as they come (derive, export); tests/
+                                            mirroring src/ (tests/engine/render.ts: the tests' adapter),
+                                            tests/guard.test.ts, tests/types/ (compiled only), *.bench.ts;
+                                            scripts/generate-command-docs.ts
 site/docs/api/      commands.mdx            generated from the catalogue (check:commands)
 site/               site                    tests/ (the script tests: layout, e2e selection, CI workflow, size
                                             report, bundle guard, package check)
