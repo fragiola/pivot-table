@@ -27,7 +27,8 @@ rendering; each framework has a thin adapter.
 Today `packages/core` (the document, the records and fields, the aggregators with
 `/aggregators/stats`, the staged computation, the model with its commands and reads, the part
 attributes and the table grid, the engine, the feature registry with `/drag-and-drop` and
-`/virtualization`) and `site` (its script tests and the generated `docs/api/commands.mdx`) exist.
+`/virtualization`, the pure `/derive` and `/export` subpaths) and `site` (its script tests and the
+generated `docs/api/commands.mdx`) exist: the core is complete, ready for the adapters.
 
 ## Non-negotiable rules
 
@@ -321,6 +322,28 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
   out of the view's size); a size of 0 (no layout) is no measurement. The window keeps its identity
   while it is the same. No row is pinned: while the active stop is out of the window the tab stop
   is the window's first line (same column), and moving the focus scrolls the window to it.
+- **`/derive`** (Issue #4, D11): `bin(field, width)` gives a bin's lower bound (a number, so the
+  natural order sorts bins numerically; a negative value falls in the bin below, `-0` is `0`, a
+  ratio a hair under a whole number counts as it), reads numbers and numeric strings, anything else
+  `null`. `datePart(field, part, { timeZone? })` reads a `Date`, epoch ms or a string `Date.parse`
+  reads; parts are numbers (`year`, `quarter`, `month` 1-12, `day`, `weekday` ISO 1-7, `hour`,
+  `minute`) or sortable keys (`date` `YYYY-MM-DD`, `year-month` `YYYY-MM`), never names (D9); UTC
+  by default, a zone's offset read from `Intl.DateTimeFormat#formatToParts` once per zone and
+  quarter hour; the process' zone is never read. A zero, negative or non-finite width and an
+  unknown time zone throw a `RangeError` when the config is written (a configuration error, like a
+  feature listed twice), never while indexing. Each reads the record's raw value (a `derive`
+  function sees the record as given, before any datatype).
+- **`/export`** (Issue #4, D11): the table is laid out as the grid shows it (the head's rows over
+  the row headers' columns, the corner empty); a spanned header is written in its first slot, the
+  slots it spans empty (merged cells). Values are raw: a header's is its key's last part (`null` for
+  a total, a value header's its value id), a cell's its value; the default text is `""` for `null`,
+  a list joined with `", "`, else `String(value)`, and `format(value, item)` (`item`: the header
+  cell or the cell with its lines and place) replaces it. `toCsv`: RFC 4180 quoting (separator,
+  `"`, CR, LF), CRLF after every record, `separator` and `newline` options. `toTsv`: `\t`, `\n`,
+  `\r`, `\\` escaped in a value, `\n` after every line. `guardFormulas` (both, off by default)
+  prefixes `'` to a text starting with `=`, `+`, `-`, `@`, a tab or a CR, never to a number's text.
+  `toJson` is `JSON.stringify(get("table"))`. `textOf` (the default text) is exported for a
+  `format` that labels only some items.
 - **The engine tests render with a minimal adapter** (`tests/engine/render.ts`: the parts from the
   attribute keys and `row-cells-by`, the window with `virtualization()`), so the jsdom suites run
   the keyboard, drags and windows as an adapter would.
@@ -411,7 +434,7 @@ change under `.github/workflows/` needs a token with the `workflow` scope, or a 
 packages/core/      @fragiola/pivot-table   src/<domain>/: schema, document, fields, aggregators (aggregators/stats is
                                             its subpath), compute, commands, state, model, attributes, engine,
                                             features (features/drag-and-drop and features/virtualization are their
-                                            subpaths); one folder per subpath as they come (derive, export); tests/
+                                            subpaths), derive and export (their subpaths); tests/
                                             mirroring src/ (tests/engine/render.ts: the tests' adapter),
                                             tests/guard.test.ts, tests/types/ (compiled only), *.bench.ts;
                                             scripts/generate-command-docs.ts
