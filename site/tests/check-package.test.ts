@@ -11,13 +11,18 @@ import {
 } from "../../scripts/check-package.ts";
 
 describe("the package check", () => {
-    it("lists the React adapter, and fails a package that is neither the core nor listed", () => {
+    it("lists the React and Vue adapters, and fails a package that is neither the core nor listed", () => {
         expect(ADAPTERS.map(({ dir, framework }) => [dir, framework])).toEqual([
             ["react", "react"],
+            ["vue", "vue"],
         ]);
-        expect(unlistedPackages(["core", "react"])).toEqual([]);
-        expect(unlistedPackages(["core", "react", "vue"])).toEqual(["vue"]);
-        expect(unlistedPackages(["core", "vue"], [{ dir: "vue" }])).toEqual([]);
+        expect(unlistedPackages(["core", "react", "vue"])).toEqual([]);
+        expect(unlistedPackages(["core", "react", "vue", "angular"])).toEqual([
+            "angular",
+        ]);
+        expect(
+            unlistedPackages(["core", "angular"], [{ dir: "angular" }]),
+        ).toEqual([]);
     });
 
     it("wants an adapter to depend on the core at its exact version", () => {

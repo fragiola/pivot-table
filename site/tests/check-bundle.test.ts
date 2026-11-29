@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+    ADAPTER_SUBPATHS,
     bundleProblems,
     PACKAGES,
-    REACT_SUBPATHS,
     SUBPATHS,
 } from "../../scripts/check-bundle.ts";
 
@@ -52,9 +52,13 @@ describe("the bundle guard", () => {
         ]);
     });
 
-    it("guards the core and the React adapter, its features' parts and re-exports", () => {
-        expect(PACKAGES.map((pkg) => pkg.dir)).toEqual(["core", "react"]);
-        expect(REACT_SUBPATHS.map((subpath) => subpath.folders[0])).toEqual([
+    it("guards the core and the adapters, their features' parts and re-exports", () => {
+        expect(PACKAGES.map((pkg) => pkg.dir)).toEqual([
+            "core",
+            "react",
+            "vue",
+        ]);
+        expect(ADAPTER_SUBPATHS.map((subpath) => subpath.folders[0])).toEqual([
             "src/drag-and-drop/",
             "src/virtualization/",
             "src/derive/",
@@ -70,7 +74,7 @@ describe("the bundle guard", () => {
                 sources: ["src/drag-and-drop/drop-indicator.tsx"],
             },
         });
-        expect(bundleProblems(dir, REACT_SUBPATHS)).toEqual([
+        expect(bundleProblems(dir, ADAPTER_SUBPATHS)).toEqual([
             "index.js carries src/drag-and-drop/drop-indicator.tsx",
         ]);
     });

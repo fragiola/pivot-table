@@ -48,6 +48,9 @@ describe("the size report", () => {
             "react root",
             "react /drag-and-drop",
             "react /virtualization",
+            "vue root",
+            "vue /drag-and-drop",
+            "vue /virtualization",
         ]);
         expect(
             ENTRIES.find((entry) => entry.name === "core /aggregators/stats")
