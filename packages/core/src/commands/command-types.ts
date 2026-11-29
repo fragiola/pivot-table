@@ -5,6 +5,7 @@ import type {
     DefaultTypes,
     Direction,
     FieldName,
+    PivotTableDocumentJson,
     PivotTableTypes,
     RowLayout,
 } from "../document/pivot-table-types";
@@ -112,6 +113,10 @@ export interface CommandMap<T extends PivotTableTypes = DefaultTypes> {
     "records.set": {
         payload: { records: RecordsInput<T> };
         result: { count: number };
+    };
+    "document.set": {
+        payload: { document: PivotTableDocumentJson<T> };
+        result: { valueIds: string[] };
     };
     batch: {
         payload: { commands: CommandEnvelope[] };

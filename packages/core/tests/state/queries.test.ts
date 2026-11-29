@@ -197,4 +197,63 @@ describe("reads", () => {
         ]);
         expect(JSON.parse(JSON.stringify(table))).toEqual(table);
     });
+
+    it("gives the cell a row line and a column line show, the same object while it is the same", () => {
+        const model = modelOf({
+            rows: ["orchard", "fruit"],
+            cols: ["season"],
+            values: sumCrates,
+            totals: { subtotals: false },
+        });
+        const rows = model.get("visible-rows");
+        const north = rows.findIndex((line) => line.path === "/0");
+        const apple = rows.findIndex((line) => line.path === "/0/0");
+        // a compact group without subtotals shows no cells
+        expect(model.get("cell-value-by", { row: north, col: 0 })).toBe(null);
+        const cell = model.get("cell-value-by", { row: apple, col: 0 });
+        expect(cell).toEqual({ value: 10, kind: "number", count: 1 });
+        expect(cell).toBe(
+            model.get("cell-by", {
+                rowKey: ["North", "apple"],
+                colKey: [2024],
+                valueId: "s",
+            }),
+        );
+        // a collapse aggregates nothing again: the cell is the same object
+        model.run("group.toggle", { axis: "rows", key: ["South"] });
+        expect(model.get("cell-value-by", { row: apple, col: 0 })).toBe(cell);
+        expect(model.get("cell-value-by", { row: 99, col: 0 })).toBe(null);
+    });
+
+    it("lists each area's items, the same array while they are the same", () => {
+        const model = modelOf({
+            rows: ["orchard"],
+            cols: ["season"],
+            values: [...sumCrates, { id: "n", aggregator: "count" }],
+        });
+        expect(model.get("area-items-by", { area: "rows" })).toEqual([
+            "orchard",
+        ]);
+        expect(model.get("area-items-by", { area: "values" })).toEqual([
+            "s",
+            "n",
+        ]);
+        const unused = model.get("area-items-by", { area: "unused" });
+        expect(unused).toEqual(["fruit", "crates", "pickers", "grade"]);
+        model.run("group.toggle", { axis: "rows", key: ["North"] });
+        expect(model.get("area-items-by", { area: "unused" })).toBe(unused);
+        model.run("field.move", {
+            field: "fruit",
+            to: { area: "cols", index: 0 },
+        });
+        expect(model.get("area-items-by", { area: "unused" })).toEqual([
+            "crates",
+            "pickers",
+            "grade",
+        ]);
+        expect(model.get("area-items-by", { area: "cols" })).toEqual([
+            "fruit",
+            "season",
+        ]);
+    });
 });

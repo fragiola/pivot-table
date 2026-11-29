@@ -9,6 +9,7 @@ import type {
     PayloadOf,
     ResultOf,
 } from "../../src/commands/command-types";
+import type { documentSet } from "../../src/commands/document";
 import type { fieldMove } from "../../src/commands/field";
 import type {
     filterClear,
@@ -76,6 +77,7 @@ export type SchemasMatchTypes = [
     Check<"groups.expand-all", typeof groupsExpandAll>,
     Check<"totals.set", typeof totalsSet>,
     Check<"layout.set", typeof layoutSet>,
+    Check<"document.set", typeof documentSet>,
     Check<"batch", typeof batch>,
     // the records are any JSON to the schema (each record's shape is checked by the reducer), and
     // the app's record type to the payload

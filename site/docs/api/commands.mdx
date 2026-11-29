@@ -423,7 +423,7 @@ model.run("groups.expand-all", {"axis":"rows"});
 model.dispatch({"command":"groups.expand-all","payload":{"axis":"rows"}});
 ```
 
-## Records
+## Records and the whole document
 
 ### `records.set`
 
@@ -444,6 +444,27 @@ Replaces the records the table is computed over: objects, or arrays whose first 
 ```ts
 model.run("records.set", {"records":[["shop","bread","day","loaves"],["Harbour","rye","Wed",14]]});
 model.dispatch({"command":"records.set","payload":{"records":[["shop","bread","day","loaves"],["Harbour","rye","Wed",14]]}});
+```
+
+### `document.set`
+
+Replaces the whole configuration with a pivot table document (rows, columns, values, filters, orders, collapsed groups, totals, layout), checked as a loaded one; the records stay.
+
+**Payload**
+
+| field | type | required |
+| --- | --- | --- |
+| `document` | `object` | yes |
+
+**Result**
+
+| field | type | required |
+| --- | --- | --- |
+| `valueIds` | `string[]` | yes |
+
+```ts
+model.run("document.set", {"document":{"version":1,"rows":["bread"],"cols":["shop"],"values":[{"id":"loaves","aggregator":"sum","fields":["loaves"]}]}});
+model.dispatch({"command":"document.set","payload":{"document":{"version":1,"rows":["bread"],"cols":["shop"],"values":[{"id":"loaves","aggregator":"sum","fields":["loaves"]}]}}});
 ```
 
 ## Batches

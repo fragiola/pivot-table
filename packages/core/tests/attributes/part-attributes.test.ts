@@ -263,6 +263,18 @@ describe("the part attributes", () => {
             "data-pivot-table-part": "drop-indicator",
             "data-area": "cols",
         });
+        expect(
+            model.get("part-attributes-by", {
+                part: "spacer",
+                axis: "rows",
+                side: "after",
+            }),
+        ).toEqual({
+            "data-pivot-table-part": "spacer",
+            "aria-hidden": "true",
+            "data-axis": "rows",
+            "data-side": "after",
+        });
     });
 
     it("keeps a record's identity while the grid is the same, and renews it when it changes", () => {

@@ -49,7 +49,7 @@ const GROUPS: readonly [title: string, prefixes: readonly string[]][] = [
     ["Filters", ["filter."]],
     ["Order, totals and layout", ["order.", "totals.", "layout."]],
     ["Expand and collapse", ["group.", "groups."]],
-    ["Records", ["records."]],
+    ["Records and the whole document", ["records.", "document."]],
     ["Batches", ["batch"]],
 ];
 
@@ -97,6 +97,14 @@ const EXAMPLES: Record<string, unknown> = {
             ["shop", "bread", "day", "loaves"],
             ["Harbour", "rye", "Wed", 14],
         ],
+    },
+    "document.set": {
+        document: {
+            version: 1,
+            rows: ["bread"],
+            cols: ["shop"],
+            values: [{ id: "loaves", aggregator: "sum", fields: ["loaves"] }],
+        },
     },
     batch: {
         commands: [

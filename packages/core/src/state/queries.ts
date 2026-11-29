@@ -4,6 +4,7 @@
 // same, so an adapter re-renders only what changed.
 import type { AggregatorKind } from "../aggregators/define-aggregator";
 import {
+    type AreaName,
     type AttributesGetMap,
     attributeGetters,
 } from "../attributes/part-attributes";
@@ -109,6 +110,20 @@ export interface GetMap<T extends PivotTableTypes = DefaultTypes>
     "cell-by": {
         payload: CellPosition & { valueId: string };
         result: Cell | undefined;
+    };
+    /**
+     * the cell a row line and a column line show (their indexes in `visible-rows` and
+     * `visible-cols`, as `row-cells-by` gives them), `null` where a line shows no cells: what an
+     * adapter's cell renders
+     */
+    "cell-value-by": {
+        payload: { row: number; col: number };
+        result: Cell | null;
+    };
+    /** the items an area of the field list shows, in order: its fields, or the values' ids */
+    "area-items-by": {
+        payload: { area: AreaName };
+        result: readonly string[];
     };
     /** drill-down: the records of a cell */
     "cell-records-by": {
@@ -222,6 +237,18 @@ export function getters(context: ReadContext): {
         const col = nodeOf(computation, "cols", colKey);
         return row < 0 || col < 0 ? cells.empty : cells.cellAt(row, col);
     };
+    /** The cell a row line and a column line show: `null` where either shows none. */
+    const lineCell = (
+        row: VisibleLine,
+        col: VisibleLine,
+        cellsOf: (valueId: string) => ValueCells | undefined,
+    ): Cell | null => {
+        const valueId = row.valueId ?? col.valueId;
+        const cells = valueId === null ? undefined : cellsOf(valueId);
+        return cells && row.cells && col.cells
+            ? cellOf(cells, row.key, col.key)
+            : null;
+    };
     const table = memo(
         (
             rowView: AxisView,
@@ -254,16 +281,9 @@ export function getters(context: ReadContext): {
                 cells: freeze(
                     rowView.lines.map((row) =>
                         freeze(
-                            colView.lines.map((col) => {
-                                const valueId = row.valueId ?? col.valueId;
-                                const cells =
-                                    valueId === null
-                                        ? undefined
-                                        : valueCells.get(valueId);
-                                return cells && row.cells && col.cells
-                                    ? cellOf(cells, row.key, col.key)
-                                    : null;
-                            }),
+                            colView.lines.map((col) =>
+                                lineCell(row, col, (id) => valueCells.get(id)),
+                            ),
                         ),
                     ),
                 ),
@@ -281,6 +301,9 @@ export function getters(context: ReadContext): {
     );
     const fieldList = () =>
         fields(computation.index(), doc().rows, doc().cols, doc().filters);
+    const unusedFields = memo((list: readonly FieldInfo[]) =>
+        freeze(list.filter((f) => f.place === "unused").map((f) => f.name)),
+    );
     const collapsed = questions(context)["group-collapsed"];
     return {
         ...attributeGetters({
@@ -336,6 +359,18 @@ export function getters(context: ReadContext): {
         "cell-by": ({ rowKey, colKey, valueId }) => {
             const cells = computation.cells(valueId);
             return cells && cellOf(cells, rowKey, colKey);
+        },
+        "cell-value-by": ({ row, col }) => {
+            const rowLine = view("rows").lines[row];
+            const colLine = view("cols").lines[col];
+            return rowLine && colLine
+                ? lineCell(rowLine, colLine, computation.cells)
+                : null;
+        },
+        "area-items-by": ({ area }) => {
+            if (area === "rows" || area === "cols") return doc()[area];
+            if (area === "values") return valueIds(doc().values);
+            return unusedFields(fieldList());
         },
         "cell-records-by": ({ rowKey, colKey }) => {
             const rows = computation.trie("rows");
