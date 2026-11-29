@@ -30,7 +30,8 @@ Today `packages/core` (the document, the records and fields, the aggregators wit
 `/aggregators/stats`, the staged computation, the model with its commands and reads, the part
 attributes and the table grid, the engine, the feature registry with `/drag-and-drop` and
 `/virtualization`, the pure `/derive` and `/export` subpaths), `packages/react` (the `PivotTable`
-primitives and part hooks, [The React adapter](#the-react-adapter)), `apps/playground`,
+primitives and part hooks, [The React adapter](#the-react-adapter)), `packages/vue` (the same
+primitives and composables in Vue, [The Vue adapter](#the-vue-adapter)), `apps/playground`,
 `examples/shared` and `examples/react` ([The examples](#the-examples)) and `site` (the site export,
 the docs and the script tests, [The site export](#the-site-export)) exist.
 
@@ -449,6 +450,74 @@ adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/ex
 - **Part hooks give `{ state, props }` plus their commands**: the props carry no value or handler of
   a control (a select, a checkbox, a search box are the app's), except the toggle's click.
 
+## The Vue adapter
+
+`@fragiola/pivot-table-vue` (Epic #12, Issue #10): the React adapter's public shape in Vue 3.5
+(`../guidelines/components/primitives.md#in-vue-and-angular`, Query Builder's `packages/vue` as
+the model): the same `PivotTable` namespace and part names, the same attributes and roles, the
+core re-exported whole (`export *`; `tests/index.test.ts` fails on a shadowing or undocumented
+export), the same subpaths (`/drag-and-drop` adds `DropIndicator`, `/virtualization`
+`useVirtualWindow`, `/derive`, `/export` and `/aggregators/stats` re-export), and the same file
+names under `components/`, `composables/` and `utils/`.
+
+- **Primitives** (`src/components/`): components with `inheritAttrs: false` that merge the
+  fallthrough attributes themselves (`utils/primitive.ts`, `utils/render.ts`): `as` (a tag or a
+  component) and the `#render="{ props, state, children }"` scoped slot replace the element; plain
+  `class`/`style` values merge under the structural style, whose keys win; listeners compose, the
+  primitive's first; a template ref is the part's component (`$el` its element). React's children
+  functions are default scoped slots: `Area` `v-slot="{ item }"`, `Cols` `{ rowIndex }`, `Rows`
+  `{ row }`, `Row` `{ cell }`; `Field`, `Value`, `HeaderCell` and `Cell` give their state as the
+  default slot's scope. `Root` takes React's props (`model`, or `config` / `default-config`,
+  `records`, `fields`, `aggregators`, `features`, `create-id` for its own model; `page-size`,
+  `pivot-table-ref`), `v-model:config` (`update:config` instead of `onConfigChange`) and
+  `@announce`.
+- **Composables** (`src/composables/`): React's part hooks with the same names, returning
+  `{ state, props }` as computed refs (plus their commands); an entity argument is a value, a ref or
+  a getter (`useField(() => props.field)`). `createPivotTableRef` / `usePivotTableRef` give a ref
+  whose `current` is reactive. `typedPivotTable<T, F>()` (`src/typed.ts`, Data Grid's
+  `typedDataGrid`) is the namespace typed by the registry and the features, what React writes as
+  type arguments.
+- **Per-cell subscriptions** (`src/utils/view-store.ts`, `src/composables/internal.ts`): one
+  shallow-ref version per root, moved on every model commit and engine view change; each part's
+  `computed` reads it and keeps its last object while it holds the same data (`share`, React's
+  `utils/equal.ts`), so Vue renders only the parts whose value or attributes changed. The model's
+  frozen state never enters Vue's reactivity (`toRaw` on what the root is given). Lists keep each
+  item's object by key (`shareBy`) and call the slot per item through `MemoCall` (Query Builder's
+  `memoSlot`: a template's stable slot is one function for the part's life), so a scroll or a
+  collapse renders only what entered or moved. A post-flush watcher on the version calls
+  `engine.adapter.flush()`. Gates: `tests/render-counts.test.ts` and the scroll test of
+  `tests/virtualization.test.ts`, the same numbers as React's.
+- **Tests** (`tests/`): React's suites in Vue (contract, keyboard, drag and drop, virtualization,
+  render counts, composables, the index, a server render with `vue/server-renderer`), the apps as
+  templates compiled at runtime (`vue/dist/vue.esm-bundler.js`), one component per slot so that
+  every slot is stable, mounted with `@vue/test-utils` in jsdom.
+
+### Decisions taken in Epic #12
+
+- **`vue-tsc` on TypeScript 6.0.3 in `packages/vue`** (Issue #10). The Epic asks for `vue-tsc` on
+  TypeScript 6 (vue-tsc does not run on TypeScript 7); Query Builder runs it only in its
+  `examples/vue`, which comes with Issue #11 here. The package typechecks with `vue-tsc --noEmit`
+  and builds its declarations on TypeScript 6.0.3, and its devDependencies hold the smoke app's
+  pins (`vue`, `vite`, `@vitejs/plugin-vue`, `vue-tsc`, `typescript`).
+- **A cell's content is a slot, not a memoized function** (Issue #10). React calls a cell's children
+  function again only when its state changes (`MemoCall`). In Vue a cell renders its default slot
+  when it renders (a collapse that only moves it), and an app component inside it renders again
+  only when its props change, as Vue does for any child: the gate counts the app's `CellText`,
+  never a wrapper per cell (one component instance fewer per cell).
+- **The root's `@keydown` hears after the engine** (Issue #10). Vue binds an element's listeners
+  before its template ref attaches the engine, so the root's own `keydown` listener (from the
+  fallthrough attributes) is attached after the engine's: the app sees `defaultPrevented` on a key
+  the table took, as React's delegated handler does.
+- **A controlled `config` is put back after Vue's next flush** (Issue #10). React applies `config`
+  at the next render; in Vue `update:config` is emitted and, after the flush that follows, a
+  document the parent did not take (a one-way `:config`) is put back with `document.set`; with
+  `v-model:config` the parent's new value is the model's document and nothing runs. The initial
+  sync (and `records`) runs before mount, on the client only: a server render runs no command.
+- **A field keeps the focus across a move by a registry** (Issue #10). Vue patches the areas in
+  order, so a field's new element may mount before or after its old one unmounts: the store keeps
+  each field's element, and an old element that had the focus gives it to the new one after the
+  flush.
+
 ## The site export
 
 `site/` (Issue #8, from Query Builder's, itself Calendar's): `pnpm site:export --base /pivot-table
@@ -557,12 +626,12 @@ the same examples in place. All from Query Builder's (itself Calendar's), with t
 | `pnpm check:layout` | the source layout check (`scripts/check-layout.ts`, from Dockable through Query Builder): every tracked name kebab-case, a package's `src/` root holds only its entries |
 | `pnpm check:commands` | builds the core and fails when `site/docs/api/commands.mdx` differs from what `packages/core/scripts/generate-command-docs.ts` writes from the catalogue (every example run on a sample); `pnpm --filter @fragiola/pivot-table generate:commands` rewrites it |
 | `pnpm check:fix` | Biome check with auto-fix |
-| `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit) |
-| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock), `react` (jsdom, the core from its sources; the server test in node) and `site` (the repository's script tests) |
+| `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit; `packages/vue`: `vue-tsc` on TypeScript 6.0.3) |
+| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock), `react` and `vue` (jsdom, the core from its sources; the server test in node; Vue's templates compiled at runtime) and `site` (the repository's script tests) |
 | `pnpm bench` | the benches (`**/*.bench.ts`), a report: no median fails it |
-| `pnpm build` | `pnpm -r build` (tsdown), then `scripts/check-dts.ts` (no `any` in the built declarations) and `scripts/check-bundle.ts` (the bundle guard, the core's and the React adapter's entries: the root carries no subpath's code, a subpath no other's, by source maps) |
+| `pnpm build` | `pnpm -r build` (tsdown), then `scripts/check-dts.ts` (no `any` in the built declarations) and `scripts/check-bundle.ts` (the bundle guard, the core's and the adapters' entries: the root carries no subpath's code, a subpath no other's, by source maps) |
 | `pnpm size` | the min + gzip size of every public entry and built file, a report: after `pnpm build`; no size fails it |
-| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`), checks an adapter pins the core at its exact version, and runs its smoke app (React: a Vite + React app outside the workspace that installs the adapter's tarball only, typechecks, builds and loads its dev server) |
+| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`), checks an adapter pins the core at its exact version, and runs its smoke app (a scratch app outside the workspace that installs the adapter's tarball only, typechecks, builds and loads its dev server: React's a Vite + React app; Vue's a Vite + Vue app of single-file components checked by `vue-tsc` against the published types; each app's pins the adapter's devDependencies) |
 | `pnpm changeset` | adds a changeset: every PR that changes what a package ships (`changedFilePatterns` in `.changeset/config.json`) carries one; every package is in one `fixed` group (`@fragiola/*`) |
 | `pnpm release:version` | `changeset version`: only a release workflow runs it (none yet: releasing comes after the user validates the library on fragiola.com) |
 | `pnpm dev` | the playground (`apps/playground`, port 5173): every example in place with hot reload and the five themes, the scenarios, the fixtures |
@@ -623,6 +692,10 @@ packages/react/     @fragiola/pivot-table-react  src/: components/, hooks/, util
                                             subpaths drag-and-drop/, virtualization/, derive/, export/,
                                             aggregators/stats/; tests/ by behaviour (pivot-table.tsx: the
                                             tests' app; render-counter.ts)
+packages/vue/       @fragiola/pivot-table-vue  src/: components/, composables/, utils/, parts.ts, typed.ts,
+                                            context.ts, and the same subpaths as React's; tests/ by
+                                            behaviour (pivot-table.ts: the tests' app as templates;
+                                            render-counter.ts)
 site/               site                    project.json, examples.json, export.ts, sources.ts, contract.ts, dev.ts,
                                             dev-proxy.ts; docs/ (config.json, index.mdx, getting-started/, concepts/,
                                             guides/, api/ with the generated commands.mdx); tests/ (contract, docs
