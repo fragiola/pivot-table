@@ -6,6 +6,7 @@ export default defineConfig({
     // the root never imports a subpath's code (scripts/check-bundle.ts reads the built source maps)
     entry: {
         index: "src/index.ts",
+        "aggregators-stats": "src/aggregators/stats/index.ts",
     },
     format: "esm",
     platform: "browser",
