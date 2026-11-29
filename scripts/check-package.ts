@@ -13,7 +13,7 @@
 //   workspace that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
 //   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of single-file components
-//   checked by vue-tsc on TypeScript 6, its pins the Vue package's own devDependencies).
+//   checked by vue-tsc on TypeScript 6, its pins examples/vue's: what a Vue app installs).
 import { execFileSync, spawn } from "node:child_process";
 import {
     mkdirSync,
@@ -141,10 +141,9 @@ export interface AdapterCheck {
 }
 
 /**
- * The version the smoke app installs of `name`: the pin of `dir` (`packages/react`,
- * `packages/vue`: the adapter's devDependencies, what its tests run on; the Vue package's include
- * the Vite plugin of single-file components and vue-tsc's TypeScript 6). A pin missing from it
- * fails.
+ * The version the smoke app installs of `name`: the pin of `dir` (`packages/react`: the adapter's
+ * devDependencies, what its tests run on; `examples/vue`: what a Vue app installs, the Vite plugin
+ * of single-file components and vue-tsc's TypeScript 6 included). A pin missing from it fails.
  */
 function smokeVersion(dir: string, name: string): string {
     const manifest = JSON.parse(
@@ -625,11 +624,11 @@ const VUE_SMOKE_SHIM = `declare module "*.vue" {
 /**
  * A scratch Vite + Vue app in \`dir\` that depends on the Vue tarball only (the core tarball
  * stands in for its dependency). vue-tsc runs on TypeScript 6 (it does not run on TypeScript 7
- * yet), its versions the Vue package's (\`@vitejs/plugin-vue\` included), with the published
+ * yet), its versions examples/vue's (\`@vitejs/plugin-vue\` included), with the published
  * declarations checked too (no skipLibCheck).
  */
 function writeVueSmokeApp(dir: string, core: string, vue: string): void {
-    const version = (name: string) => smokeVersion("packages/vue", name);
+    const version = (name: string) => smokeVersion("examples/vue", name);
     const manifest = {
         name: "pivot-table-smoke-vue",
         private: true,

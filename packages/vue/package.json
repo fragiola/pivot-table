@@ -120,7 +120,6 @@
     },
     "devDependencies": {
         "@testing-library/dom": "10.4.2",
-        "@vitejs/plugin-vue": "6.0.11",
         "@vue/test-utils": "2.5.1",
         "jsdom": "31.0.1",
         "tsdown": "0.23.7",
