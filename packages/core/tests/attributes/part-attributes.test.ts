@@ -261,6 +261,7 @@ describe("the part attributes", () => {
             }),
         ).toEqual({
             "data-pivot-table-part": "drop-indicator",
+            "aria-hidden": "true",
             "data-area": "cols",
         });
         expect(

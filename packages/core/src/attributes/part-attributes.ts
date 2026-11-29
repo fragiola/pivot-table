@@ -251,7 +251,13 @@ export function attributeGetters(context: AttributesContext): {
                         "data-side": side,
                     });
                 }
-                return record({ [PART]: part, "data-area": area });
+                return record({
+                    [PART]: part,
+                    // the drop indicator shows where a drag would drop: the live region says it
+                    "aria-hidden":
+                        part === "drop-indicator" ? "true" : undefined,
+                    "data-area": area,
+                });
             });
         },
         "row-attributes-by": ({ rowIndex }) => {
