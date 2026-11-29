@@ -25,6 +25,8 @@ It renders a `div` with `data-pivot-table-part="area"`, `data-area` (`unused`, `
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="rows-area.tsx"
 import { PivotTable } from "@fragiola/pivot-table-react";
 import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
@@ -75,6 +77,50 @@ export function RowsAreaWithIndicator() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="rows-area.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+</script>
+
+<template>
+    <!-- the state is in data-*: `.area[data-drop-target]`, `.area[data-empty]` -->
+    <PivotTable.Area area="rows" aria-label="Rows" class="area" v-slot="{ item }">
+        <PivotTable.Field :field="item" class="field">{{ item }}</PivotTable.Field>
+    </PivotTable.Area>
+</template>
+```
+
+```vue title="rows-area-with-indicator.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
+</script>
+
+<template>
+    <PivotTable.Area area="rows" aria-label="Rows">
+        <template #render="{ props, children }">
+            <div v-bind="props">
+                <component :is="children" />
+                <DropIndicator class="drop-line" />
+            </div>
+        </template>
+        <template #default="{ item }">
+            <PivotTable.Field :field="item" class="field">{{ item }}</PivotTable.Field>
+        </template>
+    </PivotTable.Area>
+</template>
+```
+
+React's `className` function of the state is a `data-*` selector in Vue, `render` is the
+`#render` slot, and the children function is the default slot, `v-slot="{ item }"`
+([Vue primitives](/docs/api/vue)).
+
+</Framework>
 
 ## Props
 

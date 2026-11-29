@@ -27,6 +27,8 @@ tab stop, else `-1`), `data-row-index`, `data-col-index`, `data-value-id` and, p
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="value-cell.tsx"
 import { type CellState, PivotTable, type ValueGridCell } from "@fragiola/pivot-table-react";
 
@@ -53,6 +55,35 @@ export function ValueCell({ cell }: { cell: ValueGridCell }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="value-cell.vue"
+<script setup lang="ts">
+import { type CellState, PivotTable, type ValueGridCell } from "@fragiola/pivot-table-vue";
+
+defineProps<{ cell: ValueGridCell }>();
+const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+function format(state: CellState) {
+    if (typeof state.value === "number") return money.format(state.value);
+    return state.value === null ? "" : String(state.value);
+}
+</script>
+
+<template>
+    <!-- the state is in data-*: `.cell[data-subtotal]`, `.cell[data-total]` -->
+    <PivotTable.Cell :cell="cell" class="cell" v-slot="state">{{ format(state) }}</PivotTable.Cell>
+</template>
+```
+
+</Framework>
 
 <Example id="heatmap" />
 

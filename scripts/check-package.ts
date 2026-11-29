@@ -1,18 +1,19 @@
 // Fails when a package cannot be published as it is. Run by `pnpm check:package`, after the
 // packages built. From Query Builder (fragiola/query-builder, scripts/check-package.ts), itself
 // from Calendar (fragiola/calendar) and Dockable (fragiola/dockable), same author and licence; the
-// Vue and Angular smoke apps come with their Epics.
+// Angular smoke app comes with its Epic.
 // Each package is packed with pnpm, which applies `publishConfig` as the publish does, then:
 //
 // - its packed `exports` (from `publishConfig.exports`) are the repo's `exports` without the source
 //   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
 //   that the tarball holds;
 // - publint (strict) and attw (`esm-only` profile) pass on the tarball;
-// - every package is the core or an adapter of `ADAPTERS` (React today), and each adapter depends
-//   on the core at its exact version and passes its smoke test: a scratch app outside the workspace
-//   that installs the adapter's tarball only (the core tarball comes as its dependency),
+// - every package is the core or an adapter of `ADAPTERS` (React and Vue today), and each adapter
+//   depends on the core at its exact version and passes its smoke test: a scratch app outside the
+//   workspace that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
-//   React package's own devDependencies).
+//   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of single-file components
+//   checked by vue-tsc on TypeScript 6, its pins examples/vue's: what a Vue app installs).
 import { execFileSync, spawn } from "node:child_process";
 import {
     mkdirSync,
@@ -142,7 +143,7 @@ export interface AdapterCheck {
 /**
  * The version the smoke app installs of `name`: the pin of `dir` (`packages/react`: the adapter's
  * devDependencies, what its tests run on; `examples/vue`: what a Vue app installs, the Vite plugin
- * of its components and vue-tsc's TypeScript 6 included, with its Epic). A pin missing from it fails.
+ * of single-file components and vue-tsc's TypeScript 6 included). A pin missing from it fails.
  */
 function smokeVersion(dir: string, name: string): string {
     const manifest = JSON.parse(
@@ -448,9 +449,271 @@ async function reactSmoke(
     await loadThroughDevServer(app, "/src/main.tsx");
 }
 
-/** The adapters `check:package` checks, each with its smoke app (Vue and Angular with their Epics). */
+// Everything from the Vue package, the core included: a Vue app installs that one only. A pivot
+// table in single-file components, so that vue-tsc checks the templates against the published
+// types: every primitive with its slots (`v-slot="{ item }"`, `{ rowIndex }`, `{ row }`,
+// `{ cell }`, a cell's state, `#render`), `v-model:config` and `@announce` on the root typed by
+// `typedPivotTable`, the composables typed by the registry, drag and drop and virtualization from
+// their entries, a derived field, a statistical aggregator and an export.
+const VUE_SMOKE_MAIN = `import { createApp } from "vue";
+import App from "./app.vue";
+
+createApp(App).mount("#root");
+`;
+
+const VUE_SMOKE_TYPES = `export type Sale = { region: string; year: number; units: number };
+export type Types = { record: Sale; field: "region" | "year" | "units" | "band" };
+`;
+
+const VUE_SMOKE_TOGGLE = `<script setup lang="ts">
+import { type HeaderGridCell, useGroupToggle } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ cell: HeaderGridCell }>();
+const { state, props: toggle } = useGroupToggle(() => ({ axis: props.cell.axis, key: props.cell.header.key }));
+</script>
+
+<template>
+    <button type="button" aria-label="Toggle" v-bind="toggle">{{ state.collapsed ? "+" : "-" }}</button>
+</template>
+`;
+
+const VUE_SMOKE_CELL = `<script setup lang="ts">
+import { type CellState, type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+import AppToggle from "./app-toggle.vue";
+
+defineProps<{ cell: GridCell }>();
+const format = (state: CellState) => (state.value === null ? "" : String(state.value));
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" :class="{ total: cell.header.kind === 'total' }" v-slot="state">
+        {{ state.total ? "Total" : String(state.key.at(-1)) }}
+        <AppToggle v-if="state.group" :cell="cell" />
+    </PivotTable.HeaderCell>
+    <PivotTable.Cell v-else :cell="cell">
+        <template #render="{ props, state, children }">
+            <td v-bind="props" :data-kind="state.kind"><component :is="children" /></td>
+        </template>
+        <template #default="state">{{ format(state) }}</template>
+    </PivotTable.Cell>
+</template>
+`;
+
+const VUE_SMOKE_ROW = `<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import AppCell from "./app-cell.vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <PivotTable.Row :row-index="rowIndex" v-slot="{ cell }"><AppCell :cell="cell" /></PivotTable.Row>
+</template>
+`;
+
+const VUE_SMOKE_CONTROLS = `<script setup lang="ts">
+import { useFieldFilter, useOrderControl, useValueControls } from "@fragiola/pivot-table-vue";
+import { useVirtualWindow } from "@fragiola/pivot-table-vue/virtualization";
+import type { Types } from "./types";
+
+const filter = useFieldFilter<Types>("region");
+const controls = useValueControls<Types>("u");
+const sort = useOrderControl("rows", { valueId: "u" });
+const window = useVirtualWindow();
+</script>
+
+<template>
+    <ul>
+        <li v-for="each in filter.state.value.values" :key="String(each.value)">
+            <input type="checkbox" :aria-label="String(each.value)" :checked="each.included" @change="filter.toggle(each.value)" />
+        </li>
+    </ul>
+    <select aria-label="Aggregator" :value="controls.state.value.value?.aggregator"
+        @change="controls.setAggregator(($event.target as HTMLSelectElement).value)">
+        <option v-for="each in controls.state.value.aggregators" :key="each.id">{{ each.id }}</option>
+    </select>
+    <button type="button" :aria-pressed="sort.state.value.active" @click="sort.toggle">Sort</button>
+    <output>{{ window ? window.rows.end - window.rows.start : 0 }}</output>
+</template>
+`;
+
+const VUE_SMOKE_APP = `<script setup lang="ts">
+import {
+    type Announcement,
+    builtInAggregators,
+    createPivotTableModel,
+    PivotTable,
+    type PivotTableDocument,
+    type PivotTableDocumentJson,
+    typedPivotTable,
+    usePivotTableRef,
+} from "@fragiola/pivot-table-vue";
+import { median } from "@fragiola/pivot-table-vue/aggregators/stats";
+import { bin } from "@fragiola/pivot-table-vue/derive";
+import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-vue/drag-and-drop";
+import { toCsv } from "@fragiola/pivot-table-vue/export";
+import { virtualization } from "@fragiola/pivot-table-vue/virtualization";
+import { shallowRef } from "vue";
+import AppControls from "./app-controls.vue";
+import AppRow from "./app-row.vue";
+import type { Sale, Types } from "./types";
+
+const records: Sale[] = [
+    { region: "North", year: 2024, units: 3 },
+    { region: "South", year: 2025, units: 5 },
+];
+const json: PivotTableDocumentJson<Types> = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "u", aggregator: "sum", fields: ["units"] }],
+};
+const features = [dragAndDrop(), virtualization({ rowSize: 24 })] as const;
+const model = createPivotTableModel<Types, typeof features>(json, {
+    records,
+    fields: [{ name: "band", derive: bin("units", 5) }],
+    aggregators: [...builtInAggregators, median],
+    features,
+});
+const Typed = typedPivotTable<Types, typeof features>();
+const table = usePivotTableRef<Types, typeof features>();
+const config = shallowRef<PivotTableDocumentJson<Types> | PivotTableDocument<Types>>(json);
+
+function onAnnounce(announcement: Announcement) {
+    console.log(announcement.kind);
+}
+function exportCsv() {
+    console.log(toCsv(table.current?.model.get("table") ?? model.get("table")));
+}
+</script>
+
+<template>
+    <Typed.Root :model="model" v-model:config="config" :pivot-table-ref="table" @announce="onAnnounce">
+        <PivotTable.Areas as="section">
+            <PivotTable.Area area="rows" v-slot="{ item }">
+                <PivotTable.Field :field="item">{{ item }}</PivotTable.Field>
+            </PivotTable.Area>
+            <PivotTable.Area area="values" v-slot="{ item }">
+                <PivotTable.Value :value-id="item" v-slot="{ kind }">{{ item }} {{ kind }}</PivotTable.Value>
+            </PivotTable.Area>
+            <Typed.Field field="band" v-slot="{ area }">band in {{ area }}</Typed.Field>
+            <DropIndicator area="rows" />
+        </PivotTable.Areas>
+        <AppControls />
+        <PivotTable.Table aria-label="Sales" class="table" style="width: 100%">
+            <PivotTable.Head>
+                <PivotTable.Cols v-slot="{ rowIndex }"><AppRow :row-index="rowIndex" /></PivotTable.Cols>
+            </PivotTable.Head>
+            <PivotTable.Body>
+                <PivotTable.Rows v-slot="{ row }"><AppRow :row-index="row.rowIndex" /></PivotTable.Rows>
+            </PivotTable.Body>
+        </PivotTable.Table>
+        <button type="button" @click="exportCsv">CSV</button>
+    </Typed.Root>
+</template>
+`;
+
+const VUE_SMOKE_SHIM = `declare module "*.vue" {
+    import type { DefineComponent } from "vue";
+    const component: DefineComponent;
+    export default component;
+}
+`;
+
+/**
+ * A scratch Vite + Vue app in \`dir\` that depends on the Vue tarball only (the core tarball
+ * stands in for its dependency). vue-tsc runs on TypeScript 6 (it does not run on TypeScript 7
+ * yet), its versions examples/vue's (\`@vitejs/plugin-vue\` included), with the published
+ * declarations checked too (no skipLibCheck).
+ */
+function writeVueSmokeApp(dir: string, core: string, vue: string): void {
+    const version = (name: string) => smokeVersion("examples/vue", name);
+    const manifest = {
+        name: "pivot-table-smoke-vue",
+        private: true,
+        type: "module",
+        dependencies: {
+            "@fragiola/pivot-table-vue": `file:${vue}`,
+            vue: version("vue"),
+        },
+        devDependencies: {
+            "@vitejs/plugin-vue": version("@vitejs/plugin-vue"),
+            typescript: version("typescript"),
+            vite: version("vite"),
+            "vue-tsc": version("vue-tsc"),
+        },
+    };
+    writeFileSync(
+        join(dir, "package.json"),
+        `${JSON.stringify(manifest, null, 4)}\n`,
+    );
+    writeFileSync(
+        join(dir, "pnpm-workspace.yaml"),
+        `overrides:\n  "@fragiola/pivot-table": "file:${core}"\n`,
+    );
+    writeFileSync(
+        join(dir, "vite.config.js"),
+        `import vue from "@vitejs/plugin-vue";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({ plugins: [vue()] });\n`,
+    );
+    writeFileSync(
+        join(dir, "index.html"),
+        `<!doctype html>\n<html lang="en">\n<body>\n<div id="root"></div>\n<script type="module" src="/src/main.ts"></script>\n</body>\n</html>\n`,
+    );
+    const tsconfig = {
+        compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            jsx: "preserve",
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            noEmit: true,
+            types: [],
+        },
+        include: ["src/**/*.ts", "src/**/*.vue"],
+    };
+    writeFileSync(
+        join(dir, "tsconfig.json"),
+        `${JSON.stringify(tsconfig, null, 4)}\n`,
+    );
+    mkdirSync(join(dir, "src"));
+    const files: Record<string, string> = {
+        "main.ts": VUE_SMOKE_MAIN,
+        "types.ts": VUE_SMOKE_TYPES,
+        "shims.d.ts": VUE_SMOKE_SHIM,
+        "app.vue": VUE_SMOKE_APP,
+        "app-controls.vue": VUE_SMOKE_CONTROLS,
+        "app-row.vue": VUE_SMOKE_ROW,
+        "app-cell.vue": VUE_SMOKE_CELL,
+        "app-toggle.vue": VUE_SMOKE_TOGGLE,
+    };
+    for (const [name, code] of Object.entries(files)) {
+        writeFileSync(join(dir, "src", name), code);
+    }
+}
+
+/**
+ * The Vue smoke test: the scratch Vite + Vue app installs the Vue tarball, typechecks its
+ * templates (vue-tsc), builds and loads its dev server.
+ */
+async function vueSmoke(
+    app: string,
+    tarballs: { core: string; adapter: string },
+): Promise<void> {
+    writeVueSmokeApp(app, tarballs.core, tarballs.adapter);
+    run("pnpm", ["install", "--no-frozen-lockfile"], app);
+    run("pnpm", ["exec", "vue-tsc", "--noEmit"], app);
+    run("pnpm", ["exec", "vite", "build"], app);
+    await loadThroughDevServer(app, "/src/main.ts");
+}
+
+/** The adapters `check:package` checks, each with its smoke app (Angular with its Epic). */
 export const ADAPTERS: readonly AdapterCheck[] = [
     { dir: "react", framework: "react", smoke: reactSmoke },
+    { dir: "vue", framework: "vue", smoke: vueSmoke },
 ];
 
 /** The packages/ directories that are neither the core nor an adapter of `adapters`. */

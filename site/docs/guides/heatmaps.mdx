@@ -36,6 +36,8 @@ Each cell reads the scale for its own value and its own line, from `CellState` (
 `rowKey`, `colKey`), and turns it into a number from 0 to 1. Totals are skipped here, so they stay
 plain:
 
+<Framework name="react">
+
 ```ts title="heat.ts"
 import type { CellState, PivotTableModel } from "@fragiola/pivot-table-react";
 
@@ -57,6 +59,33 @@ export function heatOf(model: PivotTableModel, state: CellState, scope: Scope): 
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```ts title="heat.ts"
+import type { CellState, PivotTableModel } from "@fragiola/pivot-table-vue";
+
+export type Scope = "all" | "row" | "col";
+
+/** The cell's place on its value's scale, 0 to 1; undefined for a total or a cell with no number. */
+export function heatOf(model: PivotTableModel, state: CellState, scope: Scope): number | undefined {
+    if (state.subtotal || state.total || state.valueId === null || typeof state.value !== "number") {
+        return undefined;
+    }
+    const { min, max } = model.get("value-scale-by", {
+        valueId: state.valueId,
+        scope,
+        ...(scope === "row" && { key: [...state.rowKey] }),
+        ...(scope === "col" && { key: [...state.colKey] }),
+    });
+    if (min === null || max === null || max === min) return 1;
+    return (state.value - min) / (max - min);
+}
+```
+
+</Framework>
+
 A linear place is one choice; a logarithmic one (`Math.log1p`), quantile buckets or a diverging
 scale around zero are the same few lines.
 
@@ -64,6 +93,8 @@ scale around zero are the same few lines.
 
 Hand the number to CSS as a custom property and let a rule mix the colour. Here a layer behind
 the text, so the text keeps the table's contrast:
+
+<Framework name="react">
 
 ```tsx title="heat-value.tsx"
 import { type CellState, usePivotTable } from "@fragiola/pivot-table-react";
@@ -84,6 +115,33 @@ export function HeatValue({ state, scope }: { state: CellState; scope: Scope }) 
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="heat-value.vue"
+<script setup lang="ts">
+import { type CellState, usePivotTable } from "@fragiola/pivot-table-vue";
+import { computed } from "vue";
+import { heatOf, type Scope } from "./heat";
+
+const props = defineProps<{ state: CellState; scope: Scope }>();
+const { model } = usePivotTable();
+const text = computed(() => (props.state.value === null ? "" : String(props.state.value)));
+const heat = computed(() => heatOf(model, props.state, props.scope));
+</script>
+
+<template>
+    <template v-if="heat === undefined">{{ text }}</template>
+    <template v-else>
+        <span aria-hidden="true" class="heat" :style="{ '--heat': heat }" />
+        <span class="heat-value">{{ text }}</span>
+    </template>
+</template>
+```
+
+</Framework>
+
 ```css title="heat.css"
 [data-pivot-table-part="cell"] {
     position: relative;
@@ -101,6 +159,8 @@ export function HeatValue({ state, scope }: { state: CellState; scope: Scope }) 
 }
 ```
 
+<Framework name="react">
+
 Render it from `PivotTable.Cell`'s children function:
 
 ```tsx
@@ -109,10 +169,24 @@ const renderValue = (state: CellState) => <HeatValue state={state} scope="all" /
 <PivotTable.Cell cell={cell}>{renderValue}</PivotTable.Cell>;
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+Render it in `PivotTable.Cell`'s default slot, which gives the cell's state:
+
+```vue
+<PivotTable.Cell :cell="cell" v-slot="state"><HeatValue :state="state" scope="all" /></PivotTable.Cell>
+```
+
+</Framework>
+
 `color-mix(in oklab, var(--heat-color) calc(var(--heat) * 100%), transparent)` as the cell's own
 background works as well, without the extra layer.
 
 ## Switching the scope
+
+<Framework name="react">
 
 The scope is the app's state. The example keeps it in a React context the cells read, so changing
 it renders the cells again with their new place:
@@ -125,6 +199,32 @@ function Value({ state }: { state: CellState }) {
     return <HeatValue state={state} scope={scope} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+The scope is the app's state. The example provides it as a ref the cells inject, so changing it
+renders the cells again with their new place:
+
+```ts title="scope.ts"
+import type { InjectionKey, Ref } from "vue";
+
+export type Scope = "all" | "row" | "col";
+
+export const SCOPE: InjectionKey<Readonly<Ref<Scope>>> = Symbol("heatmap-scope");
+```
+
+```ts
+// in the example's root component
+const scope = ref<Scope>("all");
+provide(SCOPE, scope);
+
+// in a cell's component
+const scope = inject(SCOPE, ref("all"));
+```
+
+</Framework>
 
 The colour alone says nothing to a screen reader or to a reader who cannot tell the shades apart:
 the number stays in the cell, and a legend ("fewer units" to "more units") says what the colour

@@ -6,8 +6,8 @@
 // (`/drag-and-drop`, `/virtualization`), no `/derive`, `/export` or `/aggregators/stats` code; a
 // subpath carries no other subpath's. Source maps, as Tree's guard reads them (its core names
 // every feature's keys, so string markers would match). Run by `pnpm build`, after the packages
-// built; `site/tests/check-bundle.test.ts` plants imports. The React adapter's entries are guarded
-// the same way (`REACT_SUBPATHS`): its root carries none of its features' parts.
+// built; `site/tests/check-bundle.test.ts` plants imports. The adapters' entries are guarded the
+// same way (`ADAPTER_SUBPATHS`): an adapter's root carries none of its features' parts.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { closureOf } from "./size-report.ts";
@@ -35,11 +35,11 @@ export const SUBPATHS: readonly Subpath[] = [
 ];
 
 /**
- * The React adapter's subpath entries (Epic #9): its features' parts (`/drag-and-drop`,
- * `/virtualization`) and its re-exports of the core's pure subpaths. Its root reads a feature's
- * keys by name, never its code.
+ * An adapter's subpath entries (React's from Epic #9, Vue's from Epic #12): its features' parts
+ * (`/drag-and-drop`, `/virtualization`) and its re-exports of the core's pure subpaths. Its root
+ * reads a feature's keys by name, never its code.
  */
-export const REACT_SUBPATHS: readonly Subpath[] = [
+export const ADAPTER_SUBPATHS: readonly Subpath[] = [
     { entry: "drag-and-drop.js", folders: ["src/drag-and-drop/"] },
     { entry: "virtualization.js", folders: ["src/virtualization/"] },
     { entry: "derive.js", folders: ["src/derive/"] },
@@ -53,7 +53,8 @@ export const PACKAGES: readonly {
     readonly subpaths: readonly Subpath[];
 }[] = [
     { dir: "core", subpaths: SUBPATHS },
-    { dir: "react", subpaths: REACT_SUBPATHS },
+    { dir: "react", subpaths: ADAPTER_SUBPATHS },
+    { dir: "vue", subpaths: ADAPTER_SUBPATHS },
 ];
 
 /** The root entry: its folders are none, so every subpath's are forbidden. */

@@ -6,8 +6,8 @@ description: bin and datePart from /derive - pure functions that make the derive
 `@fragiola/pivot-table/derive` makes `derive` functions for the [fields config](/docs/api/model#fieldconfig):
 a field the records do not hold, computed from one they do, once per record when the records are
 indexed. A derived field groups, filters and orders like any other. The entry is pure: no model,
-no DOM. The React package re-exports it on the same subpath,
-`@fragiola/pivot-table-react/derive`.
+no DOM. The React and Vue packages re-export it on the same subpath,
+`@fragiola/pivot-table-react/derive` and `@fragiola/pivot-table-vue/derive`.
 
 Each function reads the record's raw value, as you gave it (before any datatype), and gives a
 number or a sortable key, never text: a bin's label (`10–20`), a month's or a weekday's name are

@@ -16,7 +16,7 @@ missing bucket (a record without the field, `null` or `undefined`), distinct fro
 `"null"`.
 
 ```ts title="filters.ts"
-import type { PivotTableModel } from "@fragiola/pivot-table-react";
+import type { PivotTableModel } from "@fragiola/pivot-table";
 
 export function filterExamples(model: PivotTableModel) {
     // leave the West region and the records with no channel out
@@ -53,8 +53,10 @@ model.is("value-filtered", { field: "region", value: "West" }); // its filter le
 
 `get("field-values-by", { field, search? })` lists a field's distinct values in the field's order,
 each with `count` (how many records hold it, before any filter) and `included` (whether the filter
-keeps it). `useFieldFilter(field)` reads it for you and keeps the search: it renders again only
+keeps it). `useFieldFilter(field)` (a hook in React, a composable in Vue) reads it for you and keeps the search: it renders again only
 when that field's values or filter change.
+
+<Framework name="react">
 
 ```tsx title="filter-menu.tsx"
 import { useFieldFilter } from "@fragiola/pivot-table-react";
@@ -97,6 +99,39 @@ export function FilterMenu({ field, label }: { field: string; label: string }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="filter-menu.vue"
+<script setup lang="ts">
+import { type Scalar, useFieldFilter } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ field: string; label: string }>();
+const { state, toggle, only, clear, setSearch } = useFieldFilter(() => props.field);
+const nameOf = (value: Scalar) => (value === null ? "Not set" : String(value));
+</script>
+
+<template>
+    <div role="group" :aria-label="`Filter ${label}`">
+        <input type="search" :aria-label="`Search ${label}`" :value="state.search"
+            @input="setSearch(($event.target as HTMLInputElement).value)" />
+        <ul>
+            <li v-for="{ value, count, included } in state.values" :key="String(value)">
+                <label>
+                    <input type="checkbox" :checked="included" @change="toggle(value)" />
+                    {{ nameOf(value) }} ({{ count }})
+                </label>
+                <button type="button" :aria-label="`Only ${nameOf(value)}`" @click="only(value)">Only</button>
+            </li>
+        </ul>
+        <button type="button" :disabled="!state.filtered" @click="clear">Show every value</button>
+    </div>
+</template>
+```
+
+</Framework>
+
 The search keeps the values whose text contains it, case folded; the missing bucket never matches
 a search. It narrows the list only: the filter stays as it is. Put the menu in a popover, a
 drawer or a side panel, as you like; the [full UI example](/examples/full-ui) puts it in a popover
@@ -115,7 +150,7 @@ model.run("order.set", { axis: "cols", order: { by: "key", direction: "desc" } }
 The same order lives in the document, so a configuration can start with it:
 
 ```ts title="config.ts"
-import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table";
 
 export const CONFIG: PivotTableDocumentJson = {
     version: 1,
@@ -137,7 +172,7 @@ first, in its order, and the values it does not name after them in natural order
 decides alone. Both are functions of the app's configuration, never part of the document.
 
 ```ts title="fields.ts"
-import type { FieldConfig } from "@fragiola/pivot-table-react";
+import type { FieldConfig } from "@fragiola/pivot-table";
 
 /** A fiscal year that starts in April. */
 const FISCAL_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
@@ -179,6 +214,8 @@ ordered this button's way (by key without `valueId`, by that value with it), `st
 the direction while it is, and `toggle()` orders the axis this way, ascending first and then the
 other direction on every press. `set(order)` sets any order.
 
+<Framework name="react">
+
 ```tsx title="order-button.tsx"
 import { useOrderControl } from "@fragiola/pivot-table-react";
 
@@ -197,6 +234,32 @@ export function OrderButton({ label, valueId }: { label: string; valueId?: strin
 <OrderButton label="Fiscal year" />
 <OrderButton label="Revenue" valueId="revenue" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="order-button.vue"
+<script setup lang="ts">
+import { useOrderControl } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ label: string; valueId?: string }>();
+const { state, toggle } = useOrderControl("rows", () => ({ valueId: props.valueId }));
+</script>
+
+<template>
+    <button type="button" :aria-pressed="state.active" @click="toggle">
+        {{ label }}{{ state.active ? (state.direction === "desc" ? ", descending" : ", ascending") : "" }}
+    </button>
+</template>
+```
+
+```vue
+<OrderButton label="Fiscal year" />
+<OrderButton label="Revenue" value-id="revenue" />
+```
+
+</Framework>
 
 The example below orders the months by a fiscal year (an explicit order) or by their revenue, and
 the years newest first:

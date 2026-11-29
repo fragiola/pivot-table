@@ -1,14 +1,16 @@
 ---
 title: Installation
-description: Install the React package, which brings the core and re-exports it, and import each feature and pure helper from its own entry.
+description: Install the React or the Vue package, which brings the core and re-exports it, and import each feature and pure helper from its own entry.
 ---
 
-An app installs one package: `@fragiola/pivot-table-react`. It depends on the core
-`@fragiola/pivot-table` (at the exact same version) and re-exports all of it: the `PivotTable.*`
-primitives, the part hooks, the model, the aggregators and every core type come from the same
-import.
+An app installs one package: `@fragiola/pivot-table-react` for React, or
+`@fragiola/pivot-table-vue` for Vue. Each depends on the core `@fragiola/pivot-table` (at the exact
+same version) and re-exports all of it: the `PivotTable.*` primitives, the part hooks (the
+composables in Vue), the model, the aggregators and every core type come from the same import.
 
 ## Install the package
+
+<Framework name="react">
 
 <Tabs items={["pnpm", "npm", "yarn"]}>
     <Tab value="pnpm">
@@ -31,10 +33,40 @@ import.
 `react` and `react-dom` (`^19`) are peer dependencies: your app provides them. The package has no
 other runtime dependency, and ships ES modules only, with their type declarations.
 
+</Framework>
+
+<Framework name="vue">
+
+<Tabs items={["pnpm", "npm", "yarn"]}>
+    <Tab value="pnpm">
+        ```sh
+        pnpm add @fragiola/pivot-table-vue
+        ```
+    </Tab>
+    <Tab value="npm">
+        ```sh
+        npm install @fragiola/pivot-table-vue
+        ```
+    </Tab>
+    <Tab value="yarn">
+        ```sh
+        yarn add @fragiola/pivot-table-vue
+        ```
+    </Tab>
+</Tabs>
+
+`vue` (`^3.5`) is a peer dependency: your app provides it. The package has no other runtime
+dependency, and ships ES modules only, with their type declarations. Its primitives are render
+functions: no compiler option and no plugin to register.
+
+</Framework>
+
 ## Import the parts
 
-The primitives are one namespace, `PivotTable`; the hooks, the model and every core type are named
-exports of the same package:
+The primitives are one namespace, `PivotTable`; the hooks (composables in Vue), the model and every
+core type are named exports of the same package:
+
+<Framework name="react">
 
 ```tsx
 import {
@@ -50,12 +82,34 @@ import {
 In JSX the parts are written with their namespace: `<PivotTable.Root>`, `<PivotTable.Table>`,
 `<PivotTable.Row>`, `<PivotTable.Cell>`.
 
+</Framework>
+
+<Framework name="vue">
+
+```ts
+import {
+    createPivotTableModel,
+    PivotTable,
+    type PivotTableDocumentJson,
+    useFieldFilter,
+    useGroupToggle,
+    useValueControls,
+} from "@fragiola/pivot-table-vue";
+```
+
+In a template the parts are written with their namespace, `<PivotTable.Root>`,
+`<PivotTable.Table>`, `<PivotTable.Row>`, `<PivotTable.Cell>`: import `PivotTable` in
+`<script setup>` and it is in scope ([Vue primitives](/docs/api/vue)).
+
+</Framework>
+
 ## Import a feature or a helper from its entry
 
 What not every pivot table needs lives on its own entry, so an app that never drags a field never
-ships the drag code. Each entry of the React package re-exports the core's entry of the same name
-(`@fragiola/pivot-table/export`, …); `/drag-and-drop` adds the `DropIndicator` primitive and
-`/virtualization` the `useVirtualWindow` hook:
+ships the drag code. Each entry of the React and the Vue package re-exports the core's entry of the
+same name (`@fragiola/pivot-table/export`, …); `/drag-and-drop` adds the `DropIndicator` primitive
+and `/virtualization` the `useVirtualWindow` hook (a composable in Vue). The table names the React
+entries; the Vue ones are the same paths of its package (`@fragiola/pivot-table-vue/export`, …):
 
 | entry | exports |
 | --- | --- |
@@ -64,6 +118,8 @@ ships the drag code. Each entry of the React package re-exports the core's entry
 | `@fragiola/pivot-table-react/derive` | `bin`, `datePart` |
 | `@fragiola/pivot-table-react/export` | `toTsv`, `toCsv`, `toJson`, `textOf` |
 | `@fragiola/pivot-table-react/aggregators/stats` | `median`, `quantile`, `variance`, `stdev`, `statsAggregators` |
+
+<Framework name="react">
 
 ```tsx
 import { median } from "@fragiola/pivot-table-react/aggregators/stats";
@@ -76,6 +132,24 @@ import { toCsv } from "@fragiola/pivot-table-react/export";
 
 const FEATURES = [dragAndDrop()];
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+import { median } from "@fragiola/pivot-table-vue/aggregators/stats";
+import { datePart } from "@fragiola/pivot-table-vue/derive";
+import {
+    DropIndicator,
+    dragAndDrop,
+} from "@fragiola/pivot-table-vue/drag-and-drop";
+import { toCsv } from "@fragiola/pivot-table-vue/export";
+
+const FEATURES = [dragAndDrop()];
+```
+
+</Framework>
 
 [Drag and drop](/docs/guides/drag-and-drop), [Virtualization](/docs/guides/virtualization),
 [Derived fields](/docs/guides/derived-fields), [Export](/docs/guides/export) and
@@ -108,9 +182,9 @@ const model = createPivotTableModel(
 const csv = toCsv(model.get("table"));
 ```
 
-An app never needs it: it comes with the React package. The framework-neutral snippets of these
-docs (the model, the commands, the reads) import from the core; in an app, the same names come
-from `@fragiola/pivot-table-react`.
+An app never needs it: it comes with the React or the Vue package. The framework-neutral snippets
+of these docs (the model, the commands, the reads) import from the core; in an app, the same names
+come from `@fragiola/pivot-table-react` or `@fragiola/pivot-table-vue`.
 
 ## What each entry costs
 

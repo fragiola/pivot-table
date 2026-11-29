@@ -18,7 +18,10 @@
 //   api/engine.mdx; every field of the document's types on api/json-document.mdx;
 // - every export of the aggregators (the root's and /aggregators/stats), of /derive and of
 //   /export is on its page (api/aggregators.mdx, api/derive.mdx, api/export.mdx), and the React
-//   package mirrors each subpath;
+//   and Vue packages mirror each subpath;
+// - every export of @fragiola/pivot-table-vue (index.ts, and its /drag-and-drop and
+//   /virtualization entries) besides the core's, and every part of its PivotTable namespace (the
+//   React parts), is on api/vue.mdx, with the map of React's props;
 // - every example is linked (`/examples/<id>`) or embedded (`<Example id="<id>"`) from a page, and
 //   every example's `docs` link is a page.
 //
@@ -34,6 +37,7 @@ import { DOCS_DIR } from "../sources.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const REACT_SRC = join(ROOT, "packages/react/src");
+const VUE_SRC = join(ROOT, "packages/vue/src");
 const CORE_SRC = join(ROOT, "packages/core/src");
 const EXAMPLES = join(ROOT, "examples/react/src/examples");
 const META = join(ROOT, "examples/shared/src/meta");
@@ -297,6 +301,80 @@ describe("the React reference", () => {
     });
 });
 
+describe("the Vue reference", () => {
+    const vueIndex = read(join(VUE_SRC, "index.ts"));
+    const vueDragAndDrop = read(join(VUE_SRC, "drag-and-drop/index.ts"));
+    const vueVirtualization = read(join(VUE_SRC, "virtualization/index.ts"));
+    const mdx = page("vue");
+
+    it("re-exports the core and exports the PivotTable namespace from parts.ts", () => {
+        expect(vueIndex).toMatch(/^export \* from "@fragiola\/pivot-table";$/m);
+        expect(vueIndex).toMatch(/export \* as PivotTable from "\.\/parts"/);
+        expect(vueDragAndDrop).toMatch(
+            /^export \* from "@fragiola\/pivot-table\/drag-and-drop";$/m,
+        );
+        expect(vueVirtualization).toMatch(
+            /^export \* from "@fragiola\/pivot-table\/virtualization";$/m,
+        );
+    });
+
+    it("names every export of the Vue package, and of its feature entries, on api/vue.mdx", () => {
+        const names = [
+            ...exportedNames(vueIndex),
+            ...exportedNames(vueDragAndDrop),
+            ...exportedNames(vueVirtualization),
+        ];
+        expect(names).toContain("typedPivotTable");
+        expect(names).toContain("DropIndicatorSlots");
+        expect(names).toContain("useVirtualWindow");
+        expect(names.filter((name) => !mentions(mdx, name))).toEqual([]);
+        expect(mdx).toContain("@fragiola/pivot-table-vue/drag-and-drop");
+        expect(mdx).toContain("@fragiola/pivot-table-vue/virtualization");
+    });
+
+    it("lists every part, the React package's, as a row of its components table", () => {
+        const vueParts = exportedNames(read(join(VUE_SRC, "parts.ts")));
+        expect([...vueParts].sort()).toEqual(
+            [...exportedNames(read(join(REACT_SRC, "parts.ts")))].sort(),
+        );
+        for (const name of vueParts) {
+            expect(mdx, `PivotTable.${name}`).toMatch(
+                new RegExp(`^\\| \`PivotTable\\.${name}\` \\|`, "m"),
+            );
+        }
+        expect(mdx).toMatch(/^\| `DropIndicator` \|/m);
+    });
+
+    it("gives every hook of the React package its composable, on api/vue.mdx", () => {
+        const hooks = exportedNames(index).filter((name) =>
+            /^(use|create)[A-Z]/.test(name),
+        );
+        expect(hooks).toContain("useFieldFilter");
+        const vueNames = new Set(exportedNames(vueIndex));
+        for (const hook of hooks) {
+            expect(vueNames.has(hook), `the Vue package's ${hook}`).toBe(true);
+            expect(mdx, `api/vue.mdx: ${hook}`).toMatch(
+                new RegExp(`^\\| \`${hook}[<(]`, "m"),
+            );
+        }
+    });
+
+    it("maps every common React prop of a part to Vue", () => {
+        const table = section(mdx, "How React's props map") ?? "";
+        for (const prop of [
+            "render",
+            "className",
+            "ref",
+            "onAnnounce",
+            "config",
+        ]) {
+            expect(table, `React's ${prop}`).toMatch(
+                new RegExp(`^\\| \`${prop}[\`={ ]`, "m"),
+            );
+        }
+    });
+});
+
 describe("the core reference", () => {
     const queries = core("state/queries.ts");
     const attributes = core("attributes/part-attributes.ts");
@@ -438,10 +516,15 @@ describe("the subpaths", () => {
         const names = exportedNames(core(entry));
         expect(names.length, subpath).toBeGreaterThan(0);
         expectOnPage(page(slug), `api/${slug}.mdx (${subpath})`, names);
-        expect(
-            read(join(REACT_SRC, subpath, "index.ts")),
-            `packages/react/src/${subpath} re-exports the core's`,
-        ).toContain(`export * from "@fragiola/pivot-table/${subpath}"`);
+        for (const [name, src] of [
+            ["react", REACT_SRC],
+            ["vue", VUE_SRC],
+        ]) {
+            expect(
+                read(join(src ?? "", subpath, "index.ts")),
+                `packages/${name}/src/${subpath} re-exports the core's`,
+            ).toContain(`export * from "@fragiola/pivot-table/${subpath}"`);
+        }
     }
 
     it("puts every aggregator, the root's and /aggregators/stats', on api/aggregators.mdx", () => {

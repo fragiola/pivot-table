@@ -43,6 +43,8 @@ never ships it. List them in the model's `aggregators` option, beside the built-
 | `variance` | 1 | `number` | `{ population: true }` for a population's (a sample's by default) |
 | `stdev` | 1 | `number` | the same |
 
+<Framework name="react">
+
 ```tsx
 import {
     builtInAggregators,
@@ -81,6 +83,45 @@ export function OrderSizes() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="order-sizes.vue"
+<script setup lang="ts">
+import {
+    builtInAggregators,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-vue";
+import { median, quantile } from "@fragiola/pivot-table-vue/aggregators/stats";
+import { SALES } from "./sales";
+
+const AGGREGATORS = [...builtInAggregators, median, quantile];
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["category"],
+    values: [
+        { id: "median", aggregator: "median", fields: ["revenue"] },
+        {
+            id: "p90",
+            aggregator: "quantile",
+            fields: ["revenue"],
+            options: { q: 0.9 },
+        },
+    ],
+};
+</script>
+
+<template>
+    <PivotTable.Root :default-config="CONFIG" :records="SALES" :aggregators="AGGREGATORS">
+        <!-- … -->
+    </PivotTable.Root>
+</template>
+```
+
+</Framework>
 `statsAggregators` lists all four. A document naming an aggregator the model does not have is an
 issue at load, and a command naming one is refused.
 
@@ -91,7 +132,7 @@ their own, along the columns (`valuesAxis: "cols"`, the default) or down the row
 state carries its `valueId` and `kind`, so each value reads in its own format:
 
 ```ts
-import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table";
 
 const CONFIG: PivotTableDocumentJson = {
     version: 1,
@@ -160,11 +201,8 @@ An aggregator is a plain spec, `defineAggregator({ id, inputs, kind, init, push,
 This one is the share of orders worth more than a threshold, an option of the value:
 
 ```ts
-import {
-    builtInAggregators,
-    defineAggregator,
-} from "@fragiola/pivot-table-react";
-import { median } from "@fragiola/pivot-table-react/aggregators/stats";
+import { builtInAggregators, defineAggregator } from "@fragiola/pivot-table";
+import { median } from "@fragiola/pivot-table/aggregators/stats";
 
 const bigOrders = defineAggregator<{ over: number; big: number; all: number }>({
     id: "bigOrders",

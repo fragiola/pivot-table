@@ -1,0 +1,225 @@
+---
+title: Vue primitives
+description: The same primitives and part hooks for Vue 3.5, from @fragiola/pivot-table-vue, and how each React prop maps onto Vue props, slots, events and attributes.
+---
+
+`@fragiola/pivot-table-vue` has every primitive of the React package as a Vue 3.5 component, and
+every hook as a composable of the same name, over the same core (re-exported whole, so a Vue app
+installs and imports one package). The behaviour, the roles, the ARIA, the `data-*` attributes and
+the `data-pivot-table-part` of every element are the same: the React pages of this reference
+describe each part, and this page says how its React API is written in Vue.
+
+```ts
+import {
+    createPivotTableModel,
+    PivotTable,
+    type PivotTableDocumentJson,
+    useGroupToggle,
+    useHeaderCell,
+    usePivotTable,
+} from "@fragiola/pivot-table-vue";
+// the features from their own entries, with their parts and composables
+import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-vue/drag-and-drop";
+import { useVirtualWindow, virtualization } from "@fragiola/pivot-table-vue/virtualization";
+// the core's subpaths, on the same paths
+import { datePart } from "@fragiola/pivot-table-vue/derive";
+import { toCsv } from "@fragiola/pivot-table-vue/export";
+import { median } from "@fragiola/pivot-table-vue/aggregators/stats";
+```
+
+The table never enters Vue's reactivity. The model holds frozen data: create it once in
+`<script setup>` (or let `PivotTable.Root` make its own from `config` or `default-config`) and never
+wrap it in `ref()` or `reactive()`; a model you replace goes in a `shallowRef`. Each part reads its
+own slice through a computed over the root's version, and keeps its object while it holds the same
+data: a collapse renders only the rows that moved, a filter only the cells whose value changed, as
+in React ([computation](/docs/concepts/computation)).
+
+## How React's props map
+
+| React | Vue |
+| --- | --- |
+| `render={<section />}` | `as="section"` (a tag or a component) |
+| `render={(props, state) => …}` | the `render` scoped slot, `#render="{ props, state, children }"`: bind `v-bind="props"` on your element and render `<component :is="children" />` inside it |
+| `className`, `style` | the `class` and `style` attributes, merged under the part's structural style (whose keys win) |
+| `className={(state) => …}`, `style={(state) => …}` | no function form: a `data-*` selector (`data-total:`, `data-collapsed:`, `data-dragging:`), the `render` slot's `state`, or the part's composable in your own component (`useHeaderCell(() => props.cell)`, then `:style="headerStyle(state)"`) |
+| `onClick`, `onKeyDown`, … | listeners (`@click`, `@keydown`), run after the part's own |
+| `ref` | a template ref on a part is its component instance; the element is its `$el` |
+| `children` of a part | its default slot; `Root`, `Field`, `Value`, `HeaderCell` and `Cell` give their state as the slot's scope (`v-slot="state"`) |
+| `Area`'s, `Cols`', `Rows`' and `Row`'s children functions | default scoped slots: `Area` `v-slot="{ item }"`, `Cols` `v-slot="{ rowIndex }"`, `Rows` `v-slot="{ row }"`, `Row` `v-slot="{ cell }"` |
+| `config` + `onConfigChange` | `v-model:config` (or `:config` with `@update:config`) |
+| `onAnnounce` | the `announce` event, `@announce="(announcement) => …"` |
+| `defaultConfig`, `rowIndex`, `valueId`, `pageSize`, `createId`, `pivotTableRef` | kebab-case attributes: `:default-config`, `:row-index`, `:value-id`, `:page-size`, `:create-id`, `:pivot-table-ref` |
+| `<PivotTable.Root<T, F>>`, `useField<T>()` | `typedPivotTable<T, F>()`, the namespace typed by your records' types and the features; the composables take the same type arguments |
+| `useHeaderCell(cell)` and the other hooks | the composables of the same names, called in `setup`, returning computed refs (below) |
+
+A template's slot that reads only its scope is **stable**: Vue marks it, and `PivotTable.Rows`,
+`PivotTable.Row` and `PivotTable.Area` call it again only for an item that entered or moved, the
+counterpart of a stable children function. A slot nested in another slot or in a `v-for` is a
+dynamic one, a new function on every render: put each level in a component of its own
+(`table-row.vue`, `table-cell.vue`), as the examples do
+([composition](/docs/concepts/composition)).
+
+## Components
+
+Every part is `PivotTable.<Part>`, and `DropIndicator` comes from `/drag-and-drop`. Each takes the
+props of its React page except `render`, `className`, `style`, `ref` and `children` (the table
+above), plus `as`; each part that renders an element accepts the `render` slot.
+
+| part | props | slots | events |
+| --- | --- | --- | --- |
+| `PivotTable.Root` | `model`, or `config` / `default-config`, `records`, `fields`, `aggregators`, `features`, `create-id`; `page-size`, `pivot-table-ref`, `as` | `default` (`RootState`), `render` | `update:config`, `announce` |
+| `PivotTable.Areas` | `as` | `default`, `render` | |
+| `PivotTable.Area` | `area`, `as` | `default` (`{ item }`: a field's name, a value's id in the values area), `render` (`AreaState`) | |
+| `PivotTable.Field` | `field`, `as` | `default` (`FieldState`), `render` | |
+| `PivotTable.Value` | `value-id`, `as` | `default` (`ValueState`), `render` | |
+| `PivotTable.Table` | `as` | `default` (`TableState`), `render` | |
+| `PivotTable.Head` | `as` | `default`, `render` | |
+| `PivotTable.Body` | `as` | `default`, `render` | |
+| `PivotTable.Cols` | | `default` (`{ rowIndex }`, per head row) | |
+| `PivotTable.Rows` | | `default` (`{ row }`: a `BodyRow`, `{ rowIndex, line }`, the window's with `virtualization()`) | |
+| `PivotTable.Row` | `row-index`, `as` | `default` (`{ cell }`: a `GridCell`, per part of the row), `render` (`RowState`) | |
+| `PivotTable.Corner` | `as` | `default`, `render` | |
+| `PivotTable.HeaderCell` | `cell`, `as` | `default` (`HeaderCellState`), `render` | |
+| `PivotTable.Cell` | `cell`, `as` | `default` (`CellState`), `render` | |
+| `DropIndicator` | `area`, `as` | `render` (`DropIndicatorState`) | |
+
+```vue title="sales-table.vue"
+<script setup lang="ts">
+import { PivotTable, type PivotTableDocumentJson } from "@fragiola/pivot-table-vue";
+import { FIELDS, SALES } from "./sales";
+import TableRow from "./table-row.vue";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+</script>
+
+<template>
+    <PivotTable.Root :default-config="CONFIG" :records="SALES" :fields="FIELDS">
+        <PivotTable.Table aria-label="Revenue by region and year" class="table">
+            <PivotTable.Head>
+                <PivotTable.Cols v-slot="{ rowIndex }"><TableRow :row-index="rowIndex" /></PivotTable.Cols>
+            </PivotTable.Head>
+            <PivotTable.Body>
+                <PivotTable.Rows v-slot="{ row }"><TableRow :row-index="row.rowIndex" /></PivotTable.Rows>
+            </PivotTable.Body>
+        </PivotTable.Table>
+    </PivotTable.Root>
+</template>
+```
+
+```vue title="table-row.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableCell from "./table-cell.vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <PivotTable.Row :row-index="rowIndex" v-slot="{ cell }"><TableCell :cell="cell" /></PivotTable.Row>
+</template>
+```
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ cell: GridCell }>();
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" v-slot="state">
+        {{ state.total ? "Total" : String(state.key.at(-1)) }}
+    </PivotTable.HeaderCell>
+    <PivotTable.Cell v-else :cell="cell" v-slot="state">
+        {{ typeof state.value === "number" ? money.format(state.value) : "" }}
+    </PivotTable.Cell>
+</template>
+```
+
+## Composables
+
+Each hook of the [Hooks](/docs/api/hooks) page is a composable of the same name, with the same
+fields. Call it in `setup`; its entity argument is a value, a ref or a getter
+(`useField(() => props.field)`, `useHeaderCell(() => props.cell)`). `state` and `props` are
+computed refs: a template unwraps them when you destructure them (`v-bind="props"`), a script reads
+`state.value`.
+
+| composable | gives |
+| --- | --- |
+| `usePivotTable<T, F>()` | `UsePivotTableResult<T, F>`: `{ model, engine }`, no reactive state |
+| `useField<T>(field)` | `UseFieldResult<T>`: `{ state, props }`, `state` a `ComputedRef<FieldState<T>>` |
+| `useValue<T>(valueId)` | `UseValueResult<T>`: `{ state, props }`, `state` a `ComputedRef<ValueState<T>>` |
+| `useHeaderCell(cell)` | `UseHeaderCellResult`: `{ state, props }` of a `HeaderGridCell`, `state` a `ComputedRef<HeaderCellState>` |
+| `useCell(cell)` | `UseCellResult`: `{ state, props }` of a `ValueGridCell`, `state` a `ComputedRef<CellState>` |
+| `useGroupToggle(group)` | `UseGroupToggleResult`: `{ state, props, toggle }` for your button, `state` a `ComputedRef<GroupToggleState>` |
+| `useFieldFilter<T>(field)` | `UseFieldFilterResult`: `{ state, toggle, only, clear, setSearch }`, `state` a `ComputedRef<FieldFilterState>` |
+| `useValueControls<T>(valueId)` | `UseValueControlsResult<T>`: `{ state, setAggregator, setFields, move, remove }`, `state` a `ComputedRef<ValueControlsState<T>>` |
+| `useOrderControl(axis, { valueId? })` | `UseOrderControlResult`: `{ state, toggle, set }`, `state` a `ComputedRef<OrderControlState>` |
+| `useVirtualWindow()` | from `/virtualization`: a `ComputedRef` of the engine's window, `null` without one |
+| `createPivotTableRef<T, F>()` | a `PivotTableRef<T, F>` for `:pivot-table-ref`, its `current` (a `PivotTableHandle`, `{ model, engine }`) reactive |
+| `usePivotTableRef<T, F>()` | the same, made in `setup` |
+| `typedPivotTable<T, F>()` | a `TypedPivotTable<T, F>`: the `PivotTable` namespace typed by your types and features |
+
+```vue title="group-toggle.vue"
+<script setup lang="ts">
+import { type HeaderCellState, useGroupToggle } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ state: HeaderCellState; label: string }>();
+const { state, props: toggle } = useGroupToggle(() => props.state);
+</script>
+
+<template>
+    <button type="button" v-bind="toggle" :aria-label="`${state.collapsed ? 'Expand' : 'Collapse'} ${label}`">
+        ▸
+    </button>
+</template>
+```
+
+Reading the document for an output (a saved configuration, an export, an undo history) is a
+subscription of yours: `model.subscribe` into a `shallowRef` of `model.get("pivot-table-json")`,
+stopped with `onScopeDispose` ([persistence and undo](/docs/guides/persistence-and-undo)).
+
+## Types
+
+Every type of the core comes with the package. Its own:
+
+| type | what it is |
+| --- | --- |
+| `RootProps`, `RootSlots`, `RootEmits`, `RootState` | `PivotTable.Root`'s props, slots, events and state |
+| `AreasProps`, `AreasSlots`, `AreasState` | `PivotTable.Areas`' |
+| `AreaProps`, `AreaSlots`, `AreaState` | `PivotTable.Area`'s |
+| `FieldProps`, `FieldSlots` | `PivotTable.Field`'s (its state is `useField`'s `FieldState`) |
+| `ValueProps`, `ValueSlots` | `PivotTable.Value`'s (its state is `useValue`'s `ValueState`) |
+| `TableProps`, `TableSlots`, `TableState` | `PivotTable.Table`'s |
+| `HeadProps`, `HeadSlots`, `HeadState` | `PivotTable.Head`'s |
+| `BodyProps`, `BodySlots`, `BodyState` | `PivotTable.Body`'s |
+| `ColsProps`, `ColsSlots` | `PivotTable.Cols`' |
+| `RowsProps`, `RowsSlots`, `BodyRow` | `PivotTable.Rows`' and its slot's row |
+| `RowProps`, `RowSlots`, `RowState` | `PivotTable.Row`'s |
+| `CornerProps`, `CornerSlots`, `CornerState` | `PivotTable.Corner`'s |
+| `HeaderCellProps`, `HeaderCellSlots`, `HeaderCellState`, `HeaderGridCell` | `PivotTable.HeaderCell`'s, and the header part of a row |
+| `CellProps`, `CellSlots`, `CellState`, `ValueGridCell` | `PivotTable.Cell`'s, and the cell part of a row |
+| `DropIndicatorProps`, `DropIndicatorSlots`, `DropIndicatorState` | `DropIndicator`'s, from `@fragiola/pivot-table-vue/drag-and-drop` |
+| `UsePivotTableResult`, `UseFieldResult`, `UseValueResult`, `UseHeaderCellResult`, `UseCellResult`, `UseGroupToggleResult`, `UseFieldFilterResult`, `UseValueControlsResult`, `UseOrderControlResult` | what the composables give |
+| `FieldState`, `ValueState`, `GroupToggleState`, `FieldFilterState`, `ValueControlsState`, `OrderControlState` | the composables' state |
+| `PivotTableRef`, `PivotTableHandle` | `createPivotTableRef`'s ref and its `current` |
+| `TypedPivotTable` | `typedPivotTable`'s namespace |
+| `PartProps` | the attributes a composable's `props` holds |
+| `PrimitiveProps` | the props every part takes: `as` |
+| `AsProp` | what `as` takes: a tag or a component |
+| `ElementRef` | a function template ref, as a part puts it on its element |
+| `RenderSlot`, `RenderSlotProps` | the `render` slot, and its scope `{ props, state, children }` |
+| `SlotFunction` | a scoped slot's function |
+| `PivotTableComponent` | a part's public type: a component with its props, slots and events |
+
+The subpaths are the React package's and the core's: `/drag-and-drop` (`dragAndDrop()`,
+`DropIndicator`), `/virtualization` (`virtualization()`, `useVirtualWindow`), `/derive`, `/export`
+and `/aggregators/stats`, each re-exporting the core's
+([Installation](/docs/getting-started/installation)).

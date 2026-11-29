@@ -43,6 +43,8 @@ The other keys move the focus over the table ([`PivotTable.Table`](/docs/api/tab
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="header.tsx"
 import {
     type HeaderCellState,
@@ -95,6 +97,56 @@ function GroupToggle({ state, label }: { state: HeaderCellState; label: string }
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="table-header.vue"
+<script setup lang="ts">
+import { type HeaderCellState, type HeaderGridCell, PivotTable } from "@fragiola/pivot-table-vue";
+import GroupToggle from "./group-toggle.vue";
+
+defineProps<{ cell: HeaderGridCell }>();
+
+function labelOf(state: HeaderCellState) {
+    if (state.total) return "Total";
+    if (state.kind === "value") return state.valueId ?? "";
+    if (state.missing) return "(none)";
+    return String(state.key.at(-1));
+}
+</script>
+
+<template>
+    <!-- the state is in data-*: `.header[data-total]` -->
+    <PivotTable.HeaderCell :cell="cell" class="header" v-slot="state">
+        <span class="header-content">
+            <GroupToggle v-if="state.group" :state="state" :label="labelOf(state)" />
+            {{ labelOf(state) }}
+        </span>
+    </PivotTable.HeaderCell>
+</template>
+```
+
+```vue title="group-toggle.vue"
+<script setup lang="ts">
+import { type HeaderCellState, useGroupToggle } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ state: HeaderCellState; label: string }>();
+const { state, props: toggle } = useGroupToggle(() => props.state);
+</script>
+
+<template>
+    <button type="button" v-bind="toggle" :aria-label="`${state.collapsed ? 'Expand' : 'Collapse'} ${label}`">
+        {{ state.collapsed ? "▸" : "▾" }}
+    </button>
+</template>
+```
+
+The header's slot is called again only when its state changes, and `group-toggle.vue` renders again
+only when its props do ([Vue primitives](/docs/api/vue)).
+
+</Framework>
 
 <Example id="subtotals-and-collapse" />
 

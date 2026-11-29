@@ -18,7 +18,7 @@ string, a number, a boolean or `null` (the missing bucket). Functions never ente
 configuration document: the document names the field, the fields config says how it is made.
 
 ```ts title="fields.ts"
-import type { FieldConfig } from "@fragiola/pivot-table-react";
+import type { FieldConfig } from "@fragiola/pivot-table";
 
 interface Sale {
     readonly product: string;
@@ -48,7 +48,7 @@ export const FIELDS: readonly FieldConfig[] = [
 ```
 
 ```ts title="config.ts"
-import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table";
 
 export const CONFIG: PivotTableDocumentJson = {
     version: 1,
@@ -84,8 +84,8 @@ month's or the weekday's name is yours (`Intl.DateTimeFormat`, see
 missing bucket.
 
 ```ts title="fields.ts"
-import type { FieldConfig } from "@fragiola/pivot-table-react";
-import { datePart } from "@fragiola/pivot-table-react/derive";
+import type { FieldConfig } from "@fragiola/pivot-table";
+import { datePart } from "@fragiola/pivot-table/derive";
 
 export const FIELDS: readonly FieldConfig[] = [
     { name: "date", datatype: "string", areas: ["values"] },
@@ -106,8 +106,8 @@ zone throws a `RangeError` when the config is written, not while indexing.
 number, so the bins sort numerically.
 
 ```ts
-import type { FieldConfig } from "@fragiola/pivot-table-react";
-import { bin } from "@fragiola/pivot-table-react/derive";
+import type { FieldConfig } from "@fragiola/pivot-table";
+import { bin } from "@fragiola/pivot-table/derive";
 
 const FIELDS: readonly FieldConfig[] = [
     { name: "size", derive: bin("units", 10) }, // 0, 10, 20, ...

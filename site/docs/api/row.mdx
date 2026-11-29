@@ -33,6 +33,8 @@ adds `data-pivot-table-path` (its place in the visible tree, `/0/2`), `data-axis
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="rows.tsx"
 import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
 
@@ -67,6 +69,43 @@ function renderCell(cell: GridCell) {
     }
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="table-row.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableCell from "./table-cell.vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <!-- the state is in data-*: `.row[data-subtotal]`, `.row[data-total]`, `.row[data-level="1"]` -->
+    <PivotTable.Row :row-index="rowIndex" class="row" v-slot="{ cell }"><TableCell :cell="cell" /></PivotTable.Row>
+</template>
+```
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ cell: GridCell }>();
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" />
+    <PivotTable.Cell v-else :cell="cell" />
+</template>
+```
+
+React's `className` function of the state is a `data-*` selector in Vue
+([Vue primitives](/docs/api/vue)).
+
+</Framework>
 
 <Example id="subtotals-and-collapse" />
 

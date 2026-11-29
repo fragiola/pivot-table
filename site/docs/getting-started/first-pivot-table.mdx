@@ -16,10 +16,12 @@ every pixel are yours.
 Records are plain objects (or rows under a header row,
 [Records and fields](/docs/concepts/records-and-fields)). The fields configuration is optional: it
 gives a datatype, and says where a field may go. Here the numbers are values only, so a
-drag (or a command) cannot put `revenue` on an axis.
+drag (or a command) cannot put `revenue` on an axis. (The types are the core's,
+`@fragiola/pivot-table`; the React and the Vue package re-export them, so an app imports them from
+its own package.)
 
 ```ts title="sales.ts"
-import type { FieldConfig } from "@fragiola/pivot-table-react";
+import type { FieldConfig } from "@fragiola/pivot-table";
 
 export interface Sale {
     region: string;
@@ -51,7 +53,7 @@ values fill the cells. Everything else (filters, orders, collapsed groups, total
 takes its default ([The configuration document](/docs/concepts/document)).
 
 ```ts title="config.ts"
-import type { PivotTableDocumentJson } from "@fragiola/pivot-table-react";
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table";
 
 export const CONFIG: PivotTableDocumentJson = {
     version: 1,
@@ -66,8 +68,10 @@ export const CONFIG: PivotTableDocumentJson = {
 `PivotTable.Root` makes the model from `defaultConfig`, `records` and `fields` once, at mount, and
 attaches the engine to its element. Inside it, `PivotTable.Table` is the `table` (a `treegrid` in
 the default compact layout), with its `PivotTable.Head` and `PivotTable.Body`. `PivotTable.Cols`
-calls your function once per row of the head (one per column header level), and
+renders your content once per row of the head (one per column header level), and
 `PivotTable.Rows` once per visible row line. The table's accessible name is yours.
+
+<Framework name="react">
 
 ```tsx title="sales-report.tsx"
 import {
@@ -96,12 +100,46 @@ export function SalesReport() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+`Cols` and `Rows` give each line to their default slot: `v-slot="{ rowIndex }"` and
+`v-slot="{ row }"`. Render the row in a component of its own, so that each slot reads only its
+scope and stays stable.
+
+```vue title="sales-report.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import { CONFIG } from "./config";
+import { FIELDS, SALES } from "./sales";
+import TableRow from "./table-row.vue";
+</script>
+
+<template>
+    <PivotTable.Root :default-config="CONFIG" :records="SALES" :fields="FIELDS">
+        <PivotTable.Table aria-label="Revenue by region and year">
+            <PivotTable.Head>
+                <PivotTable.Cols v-slot="{ rowIndex }"><TableRow :row-index="rowIndex" /></PivotTable.Cols>
+            </PivotTable.Head>
+            <PivotTable.Body>
+                <PivotTable.Rows v-slot="{ row }"><TableRow :row-index="row.rowIndex" /></PivotTable.Rows>
+            </PivotTable.Body>
+        </PivotTable.Table>
+    </PivotTable.Root>
+</template>
+```
+
+</Framework>
+
 ## Render each row and its cells
 
-`PivotTable.Row` is a `tr`. It calls your function once per part of the row, in order: the
+`PivotTable.Row` is a `tr`. It renders your content once per part of the row, in order: the
 `corner` (above the row headers), a `header-cell` (a column or a row header, with its spans) or a
 `cell` (a value). Render `PivotTable.Corner`, `PivotTable.HeaderCell` or `PivotTable.Cell` for
 each, passing the part as `cell`.
+
+<Framework name="react">
 
 ```tsx title="sales-report.tsx"
 // Module functions: stable, so each is called again only for a row or a cell that changed.
@@ -130,13 +168,56 @@ The children functions live outside the component: a function made inside it wou
 on every render, and every row and cell would be called again
 ([The computation and performance](/docs/concepts/computation)).
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="table-row.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableCell from "./table-cell.vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <PivotTable.Row :row-index="rowIndex" v-slot="{ cell }"><TableCell :cell="cell" /></PivotTable.Row>
+</template>
+```
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type CellState, type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+import HeaderCell from "./header-cell.vue";
+import { money } from "./labels";
+
+defineProps<{ cell: GridCell }>();
+const valueText = (state: CellState) =>
+    typeof state.value === "number" ? money.format(state.value) : "";
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" />
+    <HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" />
+    <PivotTable.Cell v-else :cell="cell" v-slot="state">{{ valueText(state) }}</PivotTable.Cell>
+</template>
+```
+
+A slot nested in another slot, or in a `v-for`, is a new function on every render, and every row
+and cell would render again: each level is a component of its own
+([The computation and performance](/docs/concepts/computation)).
+
+</Framework>
+
 ## Label the headers and format the values
 
-A header cell's children can be a function of its state: its `key` (the group's values from the
-axis root), its `kind` (`group`, `leaf`, `subtotal`, `total`, or `value` for a value's header) and
-whether it is the `missing` bucket. A cell's state carries its `value`, its aggregator's `kind`
-and its record `count`. The words and the number format are yours
+A header cell's content reads its state: its `key` (the group's values from the axis root), its
+`kind` (`group`, `leaf`, `subtotal`, `total`, or `value` for a value's header) and whether it is
+the `missing` bucket. A cell's state carries its `value`, its aggregator's `kind` and its record
+`count`. The words and the number format are yours
 ([Labels and formats](/docs/getting-started/labels-and-formats)).
+
+<Framework name="react">
 
 ```tsx title="sales-report.tsx"
 const money = new Intl.NumberFormat("en-US", {
@@ -159,12 +240,41 @@ const renderValue = (state: CellState) =>
     typeof state.value === "number" ? money.format(state.value) : "";
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+`PivotTable.HeaderCell` and `PivotTable.Cell` give their state as the default slot's scope
+(`v-slot="state"`, as `table-cell.vue` does); the words live in a module of yours.
+
+```ts title="labels.ts"
+import type { HeaderCellState } from "@fragiola/pivot-table-vue";
+
+export const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+export function headerLabel(state: HeaderCellState): string {
+    if (state.kind === "total") return "Total";
+    if (state.kind === "value") return "Revenue";
+    const last = state.key.at(-1) ?? null;
+    const name = last === null ? "Not set" : String(last);
+    return state.kind === "subtotal" ? `${name} total` : name;
+}
+```
+
+</Framework>
+
 ## Add a collapse toggle
 
 In the compact layout every region is a group row: Enter or Space on its header collapses it, and
 the arrows expand, collapse and walk the tree. A toggle for the pointer is your own button,
-wired by `useGroupToggle`: it gets `aria-expanded`, `tabIndex` -1 (the table keeps one tab stop)
-and a click that runs `group.toggle`. Its name and its icon are yours.
+wired by `useGroupToggle`: it gets `aria-expanded`, a `tabindex` of -1 (the table keeps one tab
+stop) and a click that runs `group.toggle`. Its name and its icon are yours.
+
+<Framework name="react">
 
 ```tsx title="sales-report.tsx"
 import { useGroupToggle } from "@fragiola/pivot-table-react";
@@ -196,11 +306,55 @@ function GroupToggle(props: { state: HeaderCellState; label: string }) {
 The hook runs inside a component of its own (`Header`, `GroupToggle`), never in the children
 function itself.
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="header-cell.vue"
+<script setup lang="ts">
+import { type HeaderGridCell, PivotTable } from "@fragiola/pivot-table-vue";
+import GroupToggle from "./group-toggle.vue";
+import { headerLabel } from "./labels";
+
+defineProps<{ cell: HeaderGridCell }>();
+</script>
+
+<template>
+    <PivotTable.HeaderCell :cell="cell" v-slot="state">
+        <span class="header">
+            <GroupToggle v-if="state.group" :state="state" :label="headerLabel(state)" />
+            {{ headerLabel(state) }}
+        </span>
+    </PivotTable.HeaderCell>
+</template>
+```
+
+```vue title="group-toggle.vue"
+<script setup lang="ts">
+import { type HeaderCellState, useGroupToggle } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ state: HeaderCellState; label: string }>();
+const { state, props: toggle } = useGroupToggle(() => props.state);
+</script>
+
+<template>
+    <button type="button" v-bind="toggle" :aria-label="`${state.collapsed ? 'Expand' : 'Collapse'} ${label}`">
+        ›
+    </button>
+</template>
+```
+
+The composable runs in a component of its own (`GroupToggle`), called in its `setup`, never in a
+slot.
+
+</Framework>
+
 ## Style it from its state
 
 Every element carries `data-pivot-table-part` and its state as `data-*` attributes, present or
-absent ([Part and state attributes](/docs/concepts/state-attributes)), and each part also takes a
-`className` function of its state ([The primitive contract](/docs/concepts/primitive-contract)):
+absent ([Part and state attributes](/docs/concepts/state-attributes)); in React each part also
+takes a `className` function of its state
+([The primitive contract](/docs/concepts/primitive-contract)):
 
 ```css title="sales-report.css"
 [data-pivot-table-part="table"] {
@@ -235,7 +389,7 @@ absent ([Part and state attributes](/docs/concepts/state-attributes)), and each 
 
 <Cards>
 <Card title="Labels and formats" href="/docs/getting-started/labels-and-formats" description="Field, key, aggregator and missing-bucket labels, and Intl formats by a cell's kind." />
-<Card title="Composition" href="/docs/concepts/composition" description="The parts tree, children functions, and part hooks on your own elements." />
+<Card title="Composition" href="/docs/concepts/composition" description="The parts tree, children functions (scoped slots in Vue), and part hooks on your own elements." />
 <Card title="Aggregators" href="/docs/concepts/aggregators" description="The built-ins, their kinds and options, several values side by side, and your own." />
 <Card title="Filters and orders" href="/docs/guides/filters-and-orders" description="A filter menu per field, key and value orders, and explicit orders." />
 </Cards>

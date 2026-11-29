@@ -23,6 +23,8 @@ each row as a `BodyRow` (`{ rowIndex, line }`), and you render a `PivotTable.Row
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="body-rows.tsx"
 import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
 
@@ -52,6 +54,45 @@ function renderCell(cell: GridCell) {
     return <PivotTable.Cell cell={cell} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="body-rows.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import BodyRow from "./body-row.vue";
+</script>
+
+<template>
+    <PivotTable.Body>
+        <!-- the slot reads only its scope: Vue calls it only for the rows that entered or moved -->
+        <PivotTable.Rows v-slot="{ row }"><BodyRow :row="row" /></PivotTable.Rows>
+    </PivotTable.Body>
+</template>
+```
+
+```vue title="body-row.vue"
+<script setup lang="ts">
+import { type BodyRow, PivotTable } from "@fragiola/pivot-table-vue";
+import TableCell from "./table-cell.vue";
+
+defineProps<{ row: BodyRow }>();
+</script>
+
+<template>
+    <PivotTable.Row :row-index="row.rowIndex" :class="row.line.kind === 'total' ? 'row row-total' : 'row'"
+        v-slot="{ cell }">
+        <TableCell :cell="cell" />
+    </PivotTable.Row>
+</template>
+```
+
+`table-cell.vue` renders the corner, a header cell or a cell by `cell.part`, as on
+[Body](/docs/api/body).
+
+</Framework>
 
 <Example id="large-data" />
 

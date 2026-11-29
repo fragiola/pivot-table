@@ -24,11 +24,25 @@ In both, the columns are nested `columnheader`s with column spans, and a value i
 The elements are native (`table`, `thead`, `tbody`, `tr`, `th`, `td`), so the spans are `colspan`
 and `rowspan`.
 
+<Framework name="react">
+
 ```tsx
 <PivotTable.Table aria-label="Revenue by region and year">
     {/* role="treegrid" in the compact layout, "grid" in the tabular one */}
 </PivotTable.Table>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Table aria-label="Revenue by region and year">
+    <!-- role="treegrid" in the compact layout, "grid" in the tabular one -->
+</PivotTable.Table>
+```
+
+</Framework>
 
 With `virtualization()`, the rows and cells in the window carry `aria-rowindex` and
 `aria-colindex`, and the table `aria-rowcount` and `aria-colcount`, so a screen reader knows the
@@ -58,11 +72,25 @@ A key whose target is your own control inside a header (a filter button, a toggl
 control's: the table hears only keys on its stops. The collapse toggle is `tabindex="-1"`: the
 keyboard reaches its group from the header (Enter or Space), the pointer from the button.
 
+<Framework name="react">
+
 ```tsx
 <PivotTable.Root defaultConfig={CONFIG} records={SALES} pageSize={20}>
     {/* … */}
 </PivotTable.Root>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Root :default-config="CONFIG" :records="SALES" :page-size="20">
+    <!-- … -->
+</PivotTable.Root>
+```
+
+</Framework>
 
 `engine.run("focus", { rowIndex, colIndex })` moves the focus from code and makes that stop the
 tab stop (`usePivotTable().engine`).
@@ -73,11 +101,25 @@ The engine reads the root's direction when a key is pressed. In a right-to-left 
 moves the way it points, and in the compact tree column Left expands and goes in, Right collapses
 and goes out ([Right-to-left](/docs/guides/rtl), the [rtl](/examples/rtl) example).
 
+<Framework name="react">
+
 ```tsx
 <PivotTable.Root dir="rtl" defaultConfig={CONFIG} records={SALES}>
     {/* … */}
 </PivotTable.Root>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Root dir="rtl" :default-config="CONFIG" :records="SALES">
+    <!-- … -->
+</PivotTable.Root>
+```
+
+</Framework>
 
 ## Move a field from the keyboard
 
@@ -91,7 +133,9 @@ field after the drop ([Drag and drop](/docs/guides/drag-and-drop)).
 The engine announces what happened, as data, never text: every commit while the table is attached
 (`{ kind, field?, axis?, key?, valueId?, collapsed? }`, `kind` the command's name), and a drag's
 steps (`grab`, `drag-over`, `drop`, `cancel`, with `field` and `to`). `onAnnounce` on the root
-hears them; your live region says them in your words:
+(the `announce` event in Vue) hears them; your live region says them in your words:
+
+<Framework name="react">
 
 ```tsx
 import {
@@ -136,6 +180,50 @@ export function Report() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="report.vue"
+<script setup lang="ts">
+import {
+    type Announcement,
+    createPivotTableModel,
+    PivotTable,
+} from "@fragiola/pivot-table-vue";
+import { ref } from "vue";
+import { CONFIG, SALES } from "./sales";
+
+function announcementText(announcement: Announcement): string | undefined {
+    const { kind, key, collapsed } = announcement;
+    if (kind === "group.toggle" && key) {
+        return `${String(key.at(-1))} ${collapsed ? "collapsed" : "expanded"}.`;
+    }
+    if (kind === "filter.clear") return "Filters cleared.";
+    if (kind === "grab") {
+        return "Field grabbed. Arrows to move, Enter to drop, Escape to cancel.";
+    }
+    return undefined;
+}
+
+const model = createPivotTableModel(CONFIG, { records: SALES });
+const message = ref("");
+
+function announce(announcement: Announcement) {
+    const text = announcementText(announcement);
+    if (text) message.value = text;
+}
+</script>
+
+<template>
+    <PivotTable.Root :model="model" @announce="announce">
+        <!-- the field list and the table -->
+        <p role="status" class="sr-only">{{ message }}</p>
+    </PivotTable.Root>
+</template>
+```
+
+</Framework>
 The examples word every announcement in a copyable `_kit/announce.ts`, the missing bucket and the
 months included.
 

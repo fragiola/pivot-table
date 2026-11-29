@@ -19,6 +19,8 @@ It renders a `div` with `data-pivot-table-part="areas"`.
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="field-list.tsx"
 import { type AreaName, PivotTable } from "@fragiola/pivot-table-react";
 
@@ -51,6 +53,54 @@ export function FieldList() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="field-list.vue"
+<script setup lang="ts">
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
+import AreaSection from "./area-section.vue";
+
+const AREAS: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+</script>
+
+<template>
+    <PivotTable.Areas class="field-list">
+        <AreaSection v-for="area in AREAS" :key="area" :area="area" />
+    </PivotTable.Areas>
+</template>
+```
+
+```vue title="area-section.vue"
+<script setup lang="ts">
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ area: AreaName }>();
+const LABELS: Record<AreaName, string> = {
+    unused: "Fields",
+    rows: "Rows",
+    cols: "Columns",
+    values: "Values",
+};
+</script>
+
+<template>
+    <section :aria-label="LABELS[area]">
+        <h3>{{ LABELS[area] }}</h3>
+        <PivotTable.Area :area="area" class="area" v-slot="{ item }">
+            <PivotTable.Value v-if="area === 'values'" :value-id="item">{{ item }}</PivotTable.Value>
+            <PivotTable.Field v-else :field="item">{{ item }}</PivotTable.Field>
+        </PivotTable.Area>
+    </section>
+</template>
+```
+
+An area in a component of its own keeps its slot stable (a slot inside a `v-for` is a new one on
+every render) ([Vue primitives](/docs/api/vue)).
+
+</Framework>
 
 <Example id="full-ui" />
 

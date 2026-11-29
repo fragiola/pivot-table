@@ -1,13 +1,13 @@
 ---
 title: The computation and performance
-description: A staged, memoised pipeline does work proportional to each change, and per-cell subscriptions render only what changed. Keep your children functions stable.
+description: A staged, memoised pipeline does work proportional to each change, and per-cell subscriptions render only what changed. Keep your functions and slots stable.
 ---
 
 A pivot table recomputes on every change: a filter, a collapse, a new aggregator, a sort. The
 model never recomputes everything. Its computation is a pipeline of stages, each memoised on its
-inputs, so a command only runs the stages its change reaches. The React package then renders only
-the parts whose value or attributes changed. What stays yours is to keep what you pass in stable:
-the model, the features, the records, and the children functions.
+inputs, so a command only runs the stages its change reaches. The React and the Vue package then
+render only the parts whose value or attributes changed. What stays yours is to keep what you pass
+in stable: the model, the features, the records, and the children functions (the slots, in Vue).
 
 ## The stages
 
@@ -47,7 +47,7 @@ before === after; // false: the row lines changed
 before.cols === after.cols; // true: the column lines are the same array
 ```
 
-## Per-cell subscriptions in React
+## Per-cell subscriptions
 
 One store per `PivotTable.Root` hears every commit of the model and every change of the engine's
 view. Each part reads its own slice (a row its attributes and its parts, a cell its value and its
@@ -62,7 +62,14 @@ attributes, a header its state) and keeps its snapshot while it holds the same d
 `PivotTable.Rows` and `PivotTable.Row` keep each item by its key, so a scroll with
 `virtualization()` or a collapse calls the children functions only for what entered or moved.
 
+The Vue package does the same with one shallow-ref version per root: each part's `computed` reads
+it and keeps its last object while it holds the same data, so Vue renders the same parts, the
+model's frozen state never entering Vue's reactivity. A cell's content is its default slot: a
+component of yours in it renders again only when its props change.
+
 ## Keep the children functions stable
+
+<Framework name="react">
 
 `PivotTable.Rows`, `PivotTable.Cols`, `PivotTable.Row`, `PivotTable.Area` and the function children
 of `PivotTable.HeaderCell` and `PivotTable.Cell` are called again only when the function or its
@@ -107,12 +114,55 @@ A component that reads more (a header's label from the configuration, a hook lik
 belongs in a component of its own that the children function renders (`<Header state={state} />`),
 so its hooks belong to it.
 
+</Framework>
+
+<Framework name="vue">
+
+In Vue the list parts call their default scoped slot per item, and a template's slot that reads
+only its scope is **stable**: Vue keeps the same function, and a part calls it again only for an
+item that entered or moved. A slot nested in another slot or in a `v-for` is a dynamic one, a new
+function on every render: put each level in a component of its own, as every example does.
+
+```vue title="table-row.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import TableCell from "./table-cell.vue";
+
+defineProps<{ rowIndex: number }>();
+</script>
+
+<template>
+    <!-- the slot reads only its scope: stable -->
+    <PivotTable.Row :row-index="rowIndex" v-slot="{ cell }"><TableCell :cell="cell" /></PivotTable.Row>
+</template>
+```
+
+A value of your component (a locale) is a prop of the cell's component, so only the cells render
+again when it changes:
+
+```vue title="value-text.vue"
+<script setup lang="ts">
+import type { CellState } from "@fragiola/pivot-table-vue";
+
+defineProps<{ state: CellState; locale: string }>();
+</script>
+
+<template>{{ typeof state.value === "number" ? state.value.toLocaleString(locale) : "" }}</template>
+```
+
+A component that reads more (a header's label from the configuration, a composable like
+`useGroupToggle`) is its own component in the slot (`<HeaderLabel :state="state" />`), which calls
+the composable in its `setup`.
+
+</Framework>
+
 ## Create the model and the features once
 
-A new model identity is a new pivot table. Create it once (`useState(() => createPivotTableModel(...))`),
-or let `PivotTable.Root` make its own from `defaultConfig`, `records` and `fields`, read once at
-mount. Declare the features at module level (`const FEATURES = [dragAndDrop()]`): they are fixed
-when the model is made.
+A new model identity is a new pivot table. Create it once, or let `PivotTable.Root` make its own
+from `defaultConfig`, `records` and `fields`, read once at mount. Declare the features at module
+level (`const FEATURES = [dragAndDrop()]`): they are fixed when the model is made.
+
+<Framework name="react">
 
 ```tsx
 const FEATURES = [dragAndDrop()];
@@ -129,11 +179,40 @@ export function Report() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+Create it in `<script setup>`, which runs once per component, and never in `ref()` or
+`reactive()`: a model you replace goes in a `shallowRef`.
+
+```vue title="report.vue"
+<script setup lang="ts">
+import { createPivotTableModel, PivotTable } from "@fragiola/pivot-table-vue";
+import { dragAndDrop } from "@fragiola/pivot-table-vue/drag-and-drop";
+import { CONFIG, FIELDS, SALES } from "./sales";
+
+const FEATURES = [dragAndDrop()];
+const model = createPivotTableModel(CONFIG, {
+    records: SALES,
+    fields: FIELDS,
+    features: FEATURES,
+});
+</script>
+
+<template>
+    <PivotTable.Root :model="model"><!-- … --></PivotTable.Root>
+</template>
+```
+
+</Framework>
+
 ## Give records a new array only when they change
 
 `PivotTable.Root` runs `records.set` when its `records` prop is a new array, and `records.set`
 indexes everything again. Keep the array's identity while the data is the same (from your data
-cache, or `useMemo`), and give a new one when it changes.
+cache, `useMemo` in React, a `shallowRef` or a `computed` in Vue), and give a new one when it
+changes.
 
 ## Large tables
 

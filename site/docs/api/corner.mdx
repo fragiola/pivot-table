@@ -18,6 +18,8 @@ It renders a `td` with `data-pivot-table-part="corner"`, and `colspan` and `rows
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="corner.tsx"
 import { type GridCell, PivotTable } from "@fragiola/pivot-table-react";
 
@@ -33,6 +35,28 @@ export function renderCell(cell: GridCell) {
     return <PivotTable.Cell cell={cell} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="table-cell.vue"
+<script setup lang="ts">
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-vue";
+
+defineProps<{ cell: GridCell }>();
+</script>
+
+<template>
+    <PivotTable.Corner v-if="cell.part === 'corner'" class="corner">
+        <span class="corner-label">Region</span>
+    </PivotTable.Corner>
+    <PivotTable.HeaderCell v-else-if="cell.part === 'header-cell'" :cell="cell" />
+    <PivotTable.Cell v-else :cell="cell" />
+</template>
+```
+
+</Framework>
 
 ## Props
 

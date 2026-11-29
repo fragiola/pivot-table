@@ -6,7 +6,9 @@ description: What every PivotTable part accepts and guarantees (its element, ref
 Every part of `PivotTable.*`, and `DropIndicator` from `/drag-and-drop`, follows one contract,
 the same in every Fragiola library. Learn it once and every part composes the same way with your
 components, your styling and your tests. A part renders **nothing of its own** but its element:
-no text, no class name, no accessible name, no style beyond the structural.
+no text, no class name, no accessible name, no style beyond the structural. Each framework writes
+it in its own idiom: the table below is React's, and [Vue primitives](/docs/api/vue) maps every
+row to Vue's props, slots and attributes.
 
 ## What a part accepts
 
@@ -18,6 +20,8 @@ no text, no class name, no accessible name, no style beyond the structural.
 | `style` | an object, or a function of the part's state returning one; the part's structural keys win |
 | event handlers | composed: the part's runs first, then yours |
 | any other DOM prop | passed to the element (`aria-label`, `id`, `title`, `data-*`, …) |
+
+<Framework name="react">
 
 ```tsx
 <PivotTable.Row
@@ -36,8 +40,34 @@ no text, no class name, no accessible name, no style beyond the structural.
 </PivotTable.Cell>
 ```
 
-A `render` function receives the props to spread (attributes, handlers and a callback `ref`) and
-the part's state, so the element can follow it:
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<!-- no function form for class and style: the state is in data-* (and the #render slot's state) -->
+<PivotTable.Row :row-index="row.rowIndex" class="row" @dblclick="openDetails(row.line.key)" v-slot="{ cell }">
+    <TableCell :cell="cell" />
+</PivotTable.Row>
+```
+
+```css
+.row[data-total] { font-weight: 600; }
+[data-pivot-table-part="cell"][data-subtotal] { opacity: 0.8; }
+```
+
+In Vue, `class` and `style` are plain attributes merged under the part's structural style,
+listeners (`@click`, `@keydown`) run after the part's own, `as` replaces the element by a tag or a
+component, and a template ref on a part is its component (its element is `$el`). A style that
+follows the state comes from the part's composable in a component of yours
+(`const { state } = useHeaderCell(() => props.cell)`, then `:style="headerStyle(state)"`).
+
+</Framework>
+
+A `render` function (the `#render` slot, in Vue) receives the props to spread (attributes,
+handlers and a callback `ref`) and the part's state, so the element can follow it:
+
+<Framework name="react">
 
 ```tsx
 <PivotTable.Field
@@ -50,12 +80,32 @@ the part's state, so the element can follow it:
 />
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<PivotTable.Field :field="name">
+    <template #render="{ props, state }">
+        <button type="button" v-bind="props" :aria-pressed="state.filtered">{{ fieldLabel(state.field) }}</button>
+    </template>
+</PivotTable.Field>
+```
+
+The `#render` slot also gives `children`, the part's content, for `<component :is="children" />`
+inside your element.
+
+</Framework>
+
 ## Handlers are composed
 
 The table's keyboard lives on the root: a key on a header or a cell is the engine's first, then
-your `onKeyDown` hears it, with `event.defaultPrevented` true when the engine took it. A key whose
+your `onKeyDown` (`@keydown` in Vue) hears it, with `event.defaultPrevented` true when the engine
+took it. A key whose
 target is your own control inside a header (a button, an input) is never the table's: your control
 keeps its keys.
+
+<Framework name="react">
 
 ```tsx
 <PivotTable.Root
@@ -69,9 +119,29 @@ keeps its keys.
 </PivotTable.Root>
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<script setup lang="ts">
+function onKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented) return; // an arrow, Home, End, Enter on a group…
+    if (event.key === "Delete") clearSelection();
+}
+</script>
+
+<template>
+    <PivotTable.Root :model="model" @keydown="onKeydown"><!-- … --></PivotTable.Root>
+</template>
+```
+
+</Framework>
+
 ## Each part's state
 
-`className`, `style` and `render` functions receive the part's state:
+`className`, `style` and `render` functions receive the part's state (in Vue, the `#render` slot
+and the default slot of `Root`, `Field`, `Value`, `HeaderCell` and `Cell`):
 
 | part | state |
 | --- | --- |
@@ -100,10 +170,23 @@ A part sets a style only where the behaviour needs one, and those keys win over 
 Everything else (colours, borders, padding, the indentation of a compact row header, the toggle's
 rotation) is yours, from the state.
 
+<Framework name="react">
+
 ```tsx
 // with dragAndDrop(): touch-action stays "none", the colour is yours
 <PivotTable.Field field={name} style={{ touchAction: "auto", color: "navy" }} />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<!-- with dragAndDrop(): touch-action stays "none", the colour is yours -->
+<PivotTable.Field :field="name" style="touch-action: auto; color: navy" />
+```
+
+</Framework>
 
 ## Part attributes
 
@@ -129,7 +212,8 @@ the part's `GridCell` (`rowSpan`, `colSpan`) for your grid placement.
 
 ## Your own element for a part
 
-When `render` is not enough (you need your own handlers and content order), the part hook gives
-the same state and props for your element: `useHeaderCell(cell)`, `useCell(cell)`,
-`useField(name)`, `useValue(valueId)`. Spread its `props` and the element is the part, with its
-role, its position attributes and its tab stop ([Composition](/docs/concepts/composition)).
+When `render` is not enough (you need your own handlers and content order), the part hook (the
+composable of the same name in Vue) gives the same state and props for your element:
+`useHeaderCell(cell)`, `useCell(cell)`, `useField(name)`, `useValue(valueId)`. Spread its `props`
+(`v-bind` in Vue) and the element is the part, with its role, its position attributes and its tab
+stop ([Composition](/docs/concepts/composition)).

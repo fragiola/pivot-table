@@ -25,11 +25,11 @@ export interface Entry {
 }
 
 const core = "packages/core/dist";
-const react = "packages/react/dist";
 
 /**
- * The public entries, each measured with what it imports: the core's (Epic #5) and the React
- * adapter's (Epic #9); each adapter's Epic adds its own. A feature counts over the root, which an app always imports with it.
+ * The public entries, each measured with what it imports: the core's (Epic #5) and the adapters'
+ * (React's from Epic #9, Vue's from Epic #12); each adapter's Epic adds its own. A feature counts
+ * over the root, which an app always imports with it.
  */
 export const ENTRIES: readonly Entry[] = [
     { name: "core root", entry: `${core}/index.js` },
@@ -42,14 +42,19 @@ export const ENTRIES: readonly Entry[] = [
         entry: `${core}/${feature}.js`,
         over: `${core}/index.js`,
     })),
-    // the React adapter (Epic #9): its root, and its features' entries over it (the re-exports of
-    // /derive, /export and /aggregators/stats are the core's, measured above)
-    { name: "react root", entry: `${react}/index.js` },
-    ...["drag-and-drop", "virtualization"].map((feature) => ({
-        name: `react /${feature}`,
-        entry: `${react}/${feature}.js`,
-        over: `${react}/index.js`,
-    })),
+    // each adapter: its root, and its features' entries over it (the re-exports of /derive,
+    // /export and /aggregators/stats are the core's, measured above)
+    ...["react", "vue"].flatMap((adapter) => {
+        const dist = `packages/${adapter}/dist`;
+        return [
+            { name: `${adapter} root`, entry: `${dist}/index.js` },
+            ...["drag-and-drop", "virtualization"].map((feature) => ({
+                name: `${adapter} /${feature}`,
+                entry: `${dist}/${feature}.js`,
+                over: `${dist}/index.js`,
+            })),
+        ];
+    }),
 ];
 
 type Minify = (filename: string, code: string) => string;

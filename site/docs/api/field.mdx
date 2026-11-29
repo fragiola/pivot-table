@@ -39,6 +39,8 @@ root's `onAnnounce` ([drag and drop](/docs/guides/drag-and-drop)).
 
 ## Usage
 
+<Framework name="react">
+
 ```tsx title="field-item.tsx"
 import { PivotTable, useFieldFilter } from "@fragiola/pivot-table-react";
 
@@ -73,6 +75,42 @@ function ClearFilter({ field }: { field: string }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="field-item.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import ClearFilter from "./clear-filter.vue";
+
+defineProps<{ field: string }>();
+</script>
+
+<template>
+    <!-- the state is in data-*: `.field[data-filtered]`, `.field[data-dragging]` -->
+    <PivotTable.Field :field="field" aria-describedby="move-help" class="field">
+        {{ field }}
+        <ClearFilter :field="field" />
+    </PivotTable.Field>
+</template>
+```
+
+```vue title="clear-filter.vue"
+<script setup lang="ts">
+import { useFieldFilter } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ field: string }>();
+const { state, clear } = useFieldFilter(() => props.field);
+</script>
+
+<template>
+    <button v-if="state.filtered" type="button" :aria-label="`Clear the ${field} filter`" @click="clear">×</button>
+</template>
+```
+
+</Framework>
 
 <Example id="full-ui" />
 

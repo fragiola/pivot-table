@@ -13,10 +13,12 @@ the words of the announcements stay **yours**.
 
 ## Installing the feature
 
-Import `dragAndDrop` and `DropIndicator` from `@fragiola/pivot-table-react/drag-and-drop` and
+Import `dragAndDrop` and `DropIndicator` from your package's `/drag-and-drop` entry and
 give the feature to the model: the root's `features` prop when the root makes its model, or the
 `features` option of `createPivotTableModel` when the app makes it. Declare the list once, outside
 the component: the features are read once, when the model is made.
+
+<Framework name="react">
 
 ```tsx title="pivot.tsx"
 import {
@@ -65,6 +67,74 @@ The same with a root that makes its own model:
 </PivotTable.Root>
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+Create the model once, in `<script setup>`, and never inside `ref()` or `reactive()`:
+
+```vue title="pivot.vue"
+<script setup lang="ts">
+import {
+    createPivotTableModel,
+    type FieldConfig,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-vue";
+import { dragAndDrop } from "@fragiola/pivot-table-vue/drag-and-drop";
+import FieldList from "./field-list.vue";
+
+const props = defineProps<{ records: readonly object[] }>();
+
+const FEATURES = [dragAndDrop()];
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "region", datatype: "string" },
+    { name: "year", datatype: "number" },
+    { name: "revenue", datatype: "number", areas: ["values"] },
+];
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+const model = createPivotTableModel(CONFIG, {
+    records: props.records,
+    fields: FIELDS,
+    features: FEATURES,
+});
+</script>
+
+<template>
+    <PivotTable.Root :model="model">
+        <FieldList />
+        <!-- your PivotTable.Table -->
+    </PivotTable.Root>
+</template>
+```
+
+A root that makes its own model takes the features as a prop. The namespace typed by them
+(`typedPivotTable`) accepts that prop:
+
+```vue
+<script setup lang="ts">
+import { type DefaultTypes, typedPivotTable } from "@fragiola/pivot-table-vue";
+
+const PivotTable = typedPivotTable<DefaultTypes, typeof FEATURES>();
+</script>
+
+<template>
+    <PivotTable.Root :default-config="CONFIG" :records="records" :fields="FIELDS" :features="FEATURES">
+        <FieldList />
+    </PivotTable.Root>
+</template>
+```
+
+</Framework>
+
 The option `threshold` is how far, in pixels, a press moves before it is a drag (3 by default):
 
 ```ts
@@ -90,7 +160,7 @@ area by its `areas`). The hover commits nothing: one command, at the drop.
 ## Placing the drop indicator
 
 `DropIndicator` renders only while the drag points at a place in its area, with that place's
-index (`data-index`, and `state.index` for a render function). It sets no geometry: where the line
+index (`data-index`, and `state.index` for a render function or the `render` slot). It sets no geometry: where the line
 goes among the area's items is yours. Put one in each area, inside `PivotTable.Area` (it reads
 its area from there) or anywhere with its `area` prop.
 
@@ -117,6 +187,8 @@ export function placeDropLine(line: HTMLElement | null, index: number) {
     line.style.height = `${target.offsetHeight}px`;
 }
 ```
+
+<Framework name="react">
 
 ```tsx title="field-list.tsx"
 import { PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
@@ -162,7 +234,47 @@ function renderField(field: string) {
 ```
 
 The ref runs when the indicator mounts or its index changes, so the layout is read once per
-index, never on a pointer move. The [full UI example](/examples/full-ui)'s `drop-line.ts` is the
+index, never on a pointer move.
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="axis-area.vue"
+<script setup lang="ts">
+import { PivotTable } from "@fragiola/pivot-table-vue";
+import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
+import { placeDropLine } from "./drop-line";
+
+// an area's element, its items, and the line where a drag would drop
+defineProps<{ area: "rows" | "cols"; label: string }>();
+</script>
+
+<template>
+    <PivotTable.Area :area="area" :aria-label="label" class="area">
+        <template #render="{ props, children }">
+            <fieldset v-bind="props">
+                <component :is="children" />
+                <DropIndicator class="drop-line">
+                    <template #render="{ props: line, state }">
+                        <div v-bind="line" :ref="(element) => placeDropLine(element as HTMLElement | null, state.index)" />
+                    </template>
+                </DropIndicator>
+            </fieldset>
+        </template>
+        <template #default="{ item }">
+            <PivotTable.Field :field="item" class="field">{{ item }}</PivotTable.Field>
+        </template>
+    </PivotTable.Area>
+</template>
+```
+
+Vue calls the function ref on every render of the indicator, which renders again only when its
+index changes, so the layout is read once per index, never on a pointer move.
+
+</Framework>
+
+The [full UI example](/examples/full-ui)'s `drop-line.ts` is the
 same, centred in the gap and aware of right-to-left areas.
 
 ## The drag's attributes
@@ -217,6 +329,8 @@ of each, the refused ones skipped. After a keyboard drop the focus stays on the 
 area. Escape also cancels a pointer drag, wherever the focus is in the root. Tell keyboard users
 the keys, with a help text named by each field's `aria-describedby`:
 
+<Framework name="react">
+
 ```tsx
 <p id="field-help" hidden>
     Press Space to move a field, the arrow keys to choose its place, Enter to drop it.
@@ -227,8 +341,24 @@ the keys, with a help text named by each field's `aria-describedby`:
 </PivotTable.Field>
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<p id="field-help" hidden>
+    Press Space to move a field, the arrow keys to choose its place, Enter to drop it.
+</p>
+
+<PivotTable.Field :field="field" aria-describedby="field-help">{{ label }}</PivotTable.Field>
+```
+
+</Framework>
+
 From code, the engine's `grab`, `drop` and `cancel-drag` actions do the same, and
 `engine.get("drag")` is the drag under way (`field`, `from`, `keyboard`, `to`) or `null`:
+
+<Framework name="react">
 
 ```ts
 import { type DefaultTypes, usePivotTable } from "@fragiola/pivot-table-react";
@@ -239,12 +369,30 @@ engine.run("grab", { field: "country" });
 engine.run("drop");
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```ts
+import { type DefaultTypes, usePivotTable } from "@fragiola/pivot-table-vue";
+
+// inside a component under the root; FEATURES is the list the model was made with
+const { engine } = usePivotTable<DefaultTypes, typeof FEATURES>();
+engine.run("grab", { field: "country" });
+engine.run("drop");
+```
+
+</Framework>
+
 ## Announcements
 
-The engine announces each step of a drag as data, to the root's `onAnnounce`: `grab`,
+The engine announces each step of a drag as data, to the root's `onAnnounce` (`@announce` in
+Vue): `grab`,
 `drag-over` (with `to`, the place, or `null` over no place), `drop` (with `to`) and `cancel`,
 each with the `field`. A drop's command is announced after it (`field.move`, `value.add`). The
 words in your live region are yours:
+
+<Framework name="react">
 
 ```tsx title="announce.tsx"
 import type { Announcement } from "@fragiola/pivot-table-react";
@@ -271,6 +419,39 @@ export function announcementText({ kind, field, to }: Announcement): string | un
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```ts title="announce.ts"
+import type { Announcement } from "@fragiola/pivot-table-vue";
+
+const AREA_WORDS = { unused: "Fields", rows: "Rows", cols: "Columns", values: "Values" } as const;
+
+function placeOf(to: Announcement["to"]): string {
+    return to ? `${AREA_WORDS[to.area]}, position ${to.index + 1}` : "no place here";
+}
+
+export function announcementText({ kind, field, to }: Announcement): string | undefined {
+    switch (kind) {
+        case "grab":
+            return `${field} grabbed. Use the arrow keys to move it, Enter to drop, Escape to cancel.`;
+        case "drag-over":
+            return `${field}: ${placeOf(to)}.`;
+        case "drop":
+            return `${field} dropped in ${placeOf(to)}.`;
+        case "cancel":
+            return `${field}: move cancelled.`;
+        default:
+            return undefined;
+    }
+}
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```tsx
 const [message, setMessage] = useState("");
 
@@ -288,6 +469,34 @@ const [message, setMessage] = useState("");
 </PivotTable.Root>
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<script setup lang="ts">
+import { type Announcement, PivotTable } from "@fragiola/pivot-table-vue";
+import { ref } from "vue";
+import { announcementText } from "./announce";
+
+const message = ref("");
+
+function announce(announcement: Announcement) {
+    const text = announcementText(announcement);
+    if (text) message.value = text;
+}
+</script>
+
+<template>
+    <PivotTable.Root :model="model" @announce="announce">
+        <!-- the field list and the table -->
+        <p role="status" class="sr-only">{{ message }}</p>
+    </PivotTable.Root>
+</template>
+```
+
+</Framework>
+
 The drop indicator is hidden from assistive technology (`aria-hidden`): the live region is what a
 screen reader hears.
 
@@ -297,7 +506,7 @@ The fields config already refuses places (`hidden`, `areas`). For a rule of your
 middleware that vetoes the command: the drag asks `model.can`, so a vetoed place is never offered.
 
 ```ts title="keep-years-on-columns.ts"
-import { type PivotTableModel, veto } from "@fragiola/pivot-table-react";
+import { type PivotTableModel, veto } from "@fragiola/pivot-table";
 
 /** The year stays on the columns: a drag offers no other place for it. */
 export function keepYearsOnColumns(model: PivotTableModel) {

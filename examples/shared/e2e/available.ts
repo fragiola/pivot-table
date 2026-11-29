@@ -7,12 +7,13 @@
 // `EXAMPLES_FRAMEWORK`, and a spec that opens an example the framework does not have is skipped,
 // not failed: a framework may ship a subset of the examples (contract §5) while it is being
 // written. A framework of `COMPLETE_FRAMEWORKS` ships every example: a missing one fails. React
-// is one (Epic #9); Vue and Angular join it with their Epics, once their apps have every example.
+// (Epic #9) and Vue (Epic #12) are; Angular joins them with its Epic, once its app has every
+// example.
 
 import { FRAMEWORKS, type Framework, isFramework } from "../src/framework.ts";
 
 /** The frameworks whose app has every example: for them, a spec never skips. */
-export const COMPLETE_FRAMEWORKS: readonly Framework[] = ["react"];
+export const COMPLETE_FRAMEWORKS: readonly Framework[] = ["react", "vue"];
 
 /** The framework of `EXAMPLES_FRAMEWORK`; anything else throws (a config that forgot to set it). */
 export function frameworkOf(value: string | undefined): Framework {

@@ -1,0 +1,10 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "jsx": "preserve",
+        "types": [],
+        "allowImportingTsExtensions": true,
+        "stripInternal": true
+    },
+    "include": ["src", "tests", "*.config.ts"]
+}
