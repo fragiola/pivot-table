@@ -1,0 +1,153 @@
+---
+title: The configuration document
+description: A pivot table is a versioned JSON document of rows, columns, values, filters, orders, collapsed groups, totals and layout, never the data itself.
+---
+
+What a pivot table shows is a **configuration document**: plain JSON, versioned, that says which
+fields group the rows and the columns, which values fill the cells, what is filtered out, how each
+axis is ordered, which groups are collapsed, which totals show, and how the row headers are laid
+out. It holds no record: the data is a source given to the model beside it
+([Records and fields](/docs/concepts/records-and-fields)). So a configuration is small, saves
+anywhere, travels to a server or an assistant, and loads again over new records.
+
+## The shape
+
+Only `version` is required. Every other part takes its default at load:
+
+```ts
+import type { PivotTableDocumentJson } from "@fragiola/pivot-table";
+
+const config: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country"],
+    cols: ["year"],
+    values: [
+        { id: "revenue", aggregator: "sum", fields: ["revenue"] },
+        { id: "share", aggregator: "fractionOfTotal", fields: ["revenue"] },
+    ],
+    valuesAxis: "cols",
+    filters: { channel: { exclude: [null] } },
+    order: {
+        rows: { by: "value", valueId: "revenue", direction: "desc" },
+        cols: { by: "key", direction: "asc" },
+    },
+    collapsed: { rows: [["Europe"]], cols: [] },
+    totals: { rows: true, cols: true, subtotals: true },
+    rowLayout: "compact",
+};
+```
+
+| part | what it is | default |
+| --- | --- | --- |
+| `version` | the document's version, `1` | required |
+| `rows`, `cols` | the fields that group each axis, outermost first | `[]` |
+| `values` | the values in every cell: `{ id, aggregator, fields, options? }` | `[]` |
+| `valuesAxis` | the axis the values are laid along when there are two or more | `"cols"` |
+| `filters` | per field, the values left out (`exclude`) or the only ones kept (`include`) | `{}` |
+| `order` | per axis, by key or by a value's totals, ascending or descending | by key, ascending |
+| `collapsed` | per axis, the key paths of the collapsed groups | none |
+| `totals` | the grand total row (`rows`), the grand total column (`cols`), every group's subtotal (`subtotals`) | all `true` |
+| `rowLayout` | `compact` (one tree column, a treegrid) or `tabular` (a column per row field, a grid) | `"compact"` |
+
+[JSON document](/docs/api/json-document) lists every field and its JSON Schema.
+
+## Values and their ids
+
+A value is an aggregator over 0, 1 or 2 input fields (`count` reads none, `sum` one, `sumOverSum`
+two), with options when the aggregator takes some (`{ q: 0.9 }` for `quantile`). Its `id` names it
+in an order by value, in a cell's state and in the commands; a value without one gets one at load
+(`v1`, `v2`, …, or your `createId`) ([Aggregators](/docs/concepts/aggregators)).
+
+## Keys, filters and the missing bucket
+
+A **key path** is an array of scalars from the axis root: `["Europe"]` is a region's group,
+`["Europe", "France"]` a country in it, `[]` the grand total. Filters and collapsed groups name
+values and key paths the same way, and `null` stands for the **missing** bucket (a record without
+the field, or with `null` or `undefined`), distinct from the string `"null"`:
+
+```ts
+const filters = {
+    country: { include: ["France", "Spain"] },
+    channel: { exclude: [null] }, // leave the records with no channel out
+};
+```
+
+A collapsed key path outlives a filter or a new set of records: the group collapses again when it
+comes back.
+
+## Load a document
+
+`createPivotTableModel(json, options)` fills the defaults, generates the missing ids and checks the
+document against the model's fields and aggregators. An invalid one throws a
+`PivotTableValidationError` whose `issues` list every problem at its JSON path. It is the only
+throw of the model: a command never throws ([The model and commands](/docs/concepts/commands)).
+
+```ts
+import {
+    createPivotTableModel,
+    PivotTableValidationError,
+} from "@fragiola/pivot-table";
+
+try {
+    createPivotTableModel(
+        { version: 1, values: [{ aggregator: "median", fields: ["revenue"] }] },
+        { records: [] },
+    );
+} catch (error) {
+    if (error instanceof PivotTableValidationError) {
+        error.issues; // [{ path: "/values/0", message: 'unknown aggregator "median"' }]
+    }
+}
+```
+
+`median` lives on `/aggregators/stats`: a model that lists it in its `aggregators` option loads
+this document.
+
+## Check a document before you load it
+
+`validatePivotTable(json, options?)` returns the same issues without making a model: for a saved
+configuration from storage or a URL, or a document an assistant wrote. Give it the model's
+`fields` and `aggregators` to check the same rules (an unknown aggregator, the wrong number of input
+fields, a field hidden or out of its areas):
+
+```ts
+import {
+    type PivotTableDocumentJson,
+    validatePivotTable,
+} from "@fragiola/pivot-table";
+import { FIELDS } from "./fields";
+
+const saved: unknown = JSON.parse(localStorage.getItem("report") ?? "null");
+const issues = validatePivotTable(saved, { fields: FIELDS });
+if (issues.length === 0) {
+    model.run("document.set", { document: saved as PivotTableDocumentJson });
+}
+```
+
+`pivotTableSchema` is the document's JSON Schema, for a form, a server or an assistant's tool.
+
+## Read it back and replace it
+
+`model.get("pivot-table-json")` gives the document as the model holds it, every default filled and
+every id set: load it again and you get the same table. `document.set` replaces the whole
+configuration at once, checked the same way; each top-level part equal to the current one keeps
+its computation, so a new filter regroups and aggregates nothing more than it must.
+
+```ts
+const config = model.get("pivot-table-json");
+localStorage.setItem("report", JSON.stringify(config));
+
+// later: each part equal to the current one keeps its computation
+model.run("document.set", {
+    document: {
+        version: 1,
+        rows: ["region"],
+        cols: ["year"],
+        values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+        filters: { region: { exclude: ["Americas"] } },
+    },
+});
+```
+
+`PivotTable.Root` takes the document as `defaultConfig`, or controlled as `config` with
+`onConfigChange` ([Persistence and undo](/docs/guides/persistence-and-undo)).

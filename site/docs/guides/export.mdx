@@ -1,0 +1,128 @@
+---
+title: Export
+description: Write the computed table as CSV, TSV or JSON with the pure /export functions, label its headers your way, guard against formulas, and download or copy the text.
+---
+
+The computed table is one read, `get("table")`: every visible line, every header and every cell,
+as plain JSON. `/export` turns it into text with three pure functions, `toCsv`, `toTsv` and
+`toJson`, that need no model and no DOM (a server can run them on a table it computed). The text
+is laid out as the grid shows it. The labels, the number format, the file name and where the text
+goes (a download, the clipboard, a request) stay **yours**.
+
+<Example id="export" />
+
+## From the table to text
+
+```ts title="export.ts"
+import type { PivotTableModel } from "@fragiola/pivot-table-react";
+import { toCsv, toJson, toTsv } from "@fragiola/pivot-table-react/export";
+
+export function exportTable(model: PivotTableModel) {
+    const table = model.get("table");
+    return {
+        csv: toCsv(table),
+        tsv: toTsv(table),
+        json: toJson(table),
+    };
+}
+```
+
+The head's rows come first, over the row headers' columns, with the corner empty; a spanned
+header is written in its first slot, and the slots it spans are left empty (a spreadsheet can
+merge them). Collapsed groups are exported collapsed, hidden totals are left out: what the table
+shows is what is written.
+
+- `toCsv` quotes as RFC 4180 does (a separator, a `"`, a CR or a LF in a value) and ends every
+  record with CRLF. `separator` and `newline` change both (`";"` where a comma is the decimal
+  mark).
+- `toTsv` escapes a tab, a newline, a carriage return and a backslash in a value (`\t`, `\n`,
+  `\r`, `\\`) and ends every line with `\n`: what a spreadsheet reads from the clipboard.
+- `toJson` is `JSON.stringify(get("table"))`: raw values and the whole structure, for a file, a
+  server or a chart.
+
+## Labels and numbers
+
+Values are written raw: a header's is its key's last part (`null` for a total, a value header's
+its value id), a cell's its value. The default text is empty for `null`, a list's items joined
+with `", "`, and `String(value)` for the rest. `format(value, item)` replaces it: `item` says
+what is being written, a `header-cell` (with its `axis` and `header`) or a `cell` (with its `cell`,
+`row` and `col` lines), with its place in the grid.
+
+```ts title="export-format.ts"
+import type { PivotTableModel } from "@fragiola/pivot-table-react";
+import { type ExportItem, textOf, toCsv } from "@fragiola/pivot-table-react/export";
+
+/** The value labels of the app, and the numbers rounded to cents. */
+function formatFor(model: PivotTableModel) {
+    const config = model.get("pivot-table-json");
+    return (value: Parameters<typeof textOf>[0], item: ExportItem): string => {
+        if (item.part === "cell") {
+            return typeof value === "number" ? String(Math.round(value * 100) / 100) : textOf(value);
+        }
+        const { header } = item;
+        if (header.kind === "total") return "Total";
+        if (header.kind === "value") {
+            const found = config.values.find((each) => each.id === header.valueId);
+            return found ? `${found.aggregator} of ${found.fields.join(", ")}` : textOf(value);
+        }
+        const text = value === null ? "Not set" : textOf(value);
+        return header.kind === "subtotal" ? `${text} total` : text;
+    };
+}
+
+export const csvOf = (model: PivotTableModel) =>
+    toCsv(model.get("table"), { format: formatFor(model), guardFormulas: true });
+```
+
+`textOf` is the default text, exported so that a `format` that labels only some items can fall
+back to it. Keep the numbers as numbers (rounded, without grouping or a currency sign) when the
+text goes to a spreadsheet, so that it can still sum them; a formatted report can use
+`Intl.NumberFormat` instead.
+
+## Guarding against formulas
+
+A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula, and a value from
+your data (a product named `=HYPERLINK(...)`) could be one. `guardFormulas: true` prefixes such a
+text with `'`, and a text that starts with a tab or a carriage return too. A number's text is
+never touched, so `-12` stays a number. It is off by default; turn it on for any text a reader
+opens in a spreadsheet.
+
+```ts
+const csv = toCsv(model.get("table"), { guardFormulas: true, separator: ";" });
+```
+
+## Download and clipboard
+
+Making a file or copying is app code. A download:
+
+```ts title="download.ts"
+/** Offers `text` as a file named `name` (a download, in the browser). */
+export function download(text: string, name: string, type: string) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+}
+```
+
+```tsx
+<button type="button" onClick={() => download(csvOf(model), "revenue.csv", "text/csv")}>
+    Download CSV
+</button>
+```
+
+The clipboard takes TSV, which pastes into a spreadsheet as cells. `navigator.clipboard` can
+refuse (no permission, an insecure page), so say what happened in a status of yours:
+
+```ts
+navigator.clipboard.writeText(toTsv(model.get("table"), { guardFormulas: true })).then(
+    () => setStatus("Copied: paste it into a spreadsheet."),
+    () => setStatus("The clipboard is not available here."),
+);
+```
+
+To keep a preview current, write the text again after every commit, for instance with
+`useSyncExternalStore(model.subscribe, () => csvOf(model))`: a string compares by value, so the
+preview renders again only when the text changed.

@@ -1,0 +1,172 @@
+---
+title: Virtualization
+description: Render only the rows and columns in view of a large pivot table, with sticky headers, ARIA counts and the keyboard intact, by installing virtualization().
+---
+
+A pivot table over many records can have thousands of lines. `virtualization()`, on its own
+subpath, renders a window of them instead: the row lines and column lines in view plus a few past
+each edge, spacers standing for the rest, the head and the row headers sticky. The records are
+still indexed and grouped once; the window only decides what is in the DOM. The scroll container's
+size, the borders and the look of the sticky parts stay **yours**.
+
+<Example id="large-data" />
+
+## Installing the feature
+
+Import `virtualization` from `@fragiola/pivot-table-react/virtualization` and give it to the
+model, through the root's `features` prop or `createPivotTableModel`'s `features` option.
+`PivotTable.Rows` and `PivotTable.Row` render the window by themselves, with their spacers: the
+rest of your table does not change.
+
+```tsx title="large-pivot.tsx"
+import {
+    type BodyRow,
+    type FieldConfig,
+    type GridCell,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-react";
+import { virtualization } from "@fragiola/pivot-table-react/virtualization";
+
+const FEATURES = [virtualization({ estimateRowSize: 34, estimateColSize: 96, overscan: 6 })];
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country", "product", "month"],
+    cols: ["year", "quarter"],
+    values: [{ id: "units", aggregator: "sum", fields: ["units"] }],
+};
+
+export function LargePivot({ records, fields }: { records: readonly object[]; fields: readonly FieldConfig[] }) {
+    return (
+        <PivotTable.Root
+            defaultConfig={CONFIG}
+            records={records}
+            fields={fields}
+            features={FEATURES}
+            className="pivot-scroller"
+        >
+            <PivotTable.Table aria-label="Units by region, country, product and month" className="pivot">
+                <PivotTable.Head>
+                    <PivotTable.Cols>{renderHeadRow}</PivotTable.Cols>
+                </PivotTable.Head>
+                <PivotTable.Body>
+                    <PivotTable.Rows>{renderBodyRow}</PivotTable.Rows>
+                </PivotTable.Body>
+            </PivotTable.Table>
+        </PivotTable.Root>
+    );
+}
+
+function renderHeadRow(rowIndex: number) {
+    return <PivotTable.Row rowIndex={rowIndex}>{renderCell}</PivotTable.Row>;
+}
+
+function renderBodyRow(row: BodyRow) {
+    return <PivotTable.Row rowIndex={row.rowIndex}>{renderCell}</PivotTable.Row>;
+}
+
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") {
+        return <PivotTable.HeaderCell cell={cell}>{(state) => (state.kind === "total" ? "Total" : String(state.key.at(-1)))}</PivotTable.HeaderCell>;
+    }
+    return <PivotTable.Cell cell={cell}>{(state) => String(state.value ?? "")}</PivotTable.Cell>;
+}
+```
+
+The children functions live outside the component: stable, they are called again only for the
+lines that enter the window or change.
+
+## The scroll element
+
+The window follows the scroll of one element: the root by default. Give it a height and let it
+scroll both ways:
+
+```css title="pivot.css"
+.pivot-scroller {
+    block-size: 560px; /* or flex: 1 and min-block-size: 0 in a column layout */
+    overflow: auto;
+}
+
+/* separate borders: the sticky head and header column keep theirs while the body scrolls */
+.pivot {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+[data-pivot-table-part="head"],
+[data-pivot-table-part="header-cell"][data-axis="rows"] {
+    background: var(--header-bg); /* sticky parts need a background, or the body shows through */
+}
+```
+
+Another element can scroll instead (a panel around the root): name it with `scrollElement`.
+
+```ts
+const FEATURES = [
+    virtualization({
+        scrollElement: () => document.getElementById("report-panel"),
+    }),
+];
+```
+
+## Sizes
+
+Each line has a size along its axis. By default the sizes are estimated, then measured once per
+line after it renders and kept while the line is the same, so lines of different heights are
+fine. When every line has the same size, say so and nothing is measured:
+
+| option | default | what it is |
+| --- | --- | --- |
+| `rowSize` | none | every row line's exact height, in px |
+| `colSize` | none | every column line's exact width, in px |
+| `estimateRowSize` | `32` | a row line's height until it is measured |
+| `estimateColSize` | `96` | a column line's width until it is measured |
+| `overscan` | `4` | how many lines are rendered past each edge of the view |
+| `scrollElement` | the root | the element whose scroll the window follows |
+| `initialViewport` | none | `{ width, height }` while the scroll element has no size (a server render, a test without layout) |
+
+The closer the estimate, the less the scrollbar moves as lines are measured. The head's height
+and the header columns' widths are measured once per head shape, for the sticky offsets.
+
+## Sticky headers
+
+With the feature, the head, the corner and the row headers get a structural style:
+`position: sticky` with their offsets (`inset-block-start` for the head, `inset-inline-start` for
+each row header column), so they stay in view as the body scrolls. That style is the only one the
+package sets; stacking (`z-index`), backgrounds, borders and shadows are yours. A tabular row
+header whose group starts above the window is repeated in its first visible line, with
+`data-continued` (and `HeaderCellState.continued`), so the group still has its label.
+
+## Accessibility
+
+A screen reader sees only the rendered lines, so the feature tells it where they are: the table
+carries `aria-rowcount` and `aria-colcount` (the whole grid), each row `aria-rowindex` and each
+cell `aria-colindex`. The spacers are `aria-hidden`. The keyboard works over the whole table, not
+only the window: moving the focus past the window's edge scrolls the line into view, Ctrl+End
+goes to the last cell, and PageUp and PageDown move by the rows in view. While the focused line is
+scrolled away, the tab stop is the window's first line, in the same column.
+
+## Reading the window
+
+`useVirtualWindow()` gives the window the root renders, for a status line or a renderer of your
+own: `rows` and `cols`, each with `start` and `end` (the line indexes rendered, `end` past the
+last), `before` and `after` (the size of the lines left out on each side) and `total`.
+
+```tsx title="window-status.tsx"
+import { useVirtualWindow } from "@fragiola/pivot-table-react/virtualization";
+
+export function WindowStatus() {
+    const view = useVirtualWindow();
+    if (!view) return null;
+    return (
+        <p>
+            Rows {view.rows.start + 1} to {view.rows.end} rendered
+        </p>
+    );
+}
+```
+
+It is `null` without the feature, and renders again only when the window changes, never on a
+scroll inside it.

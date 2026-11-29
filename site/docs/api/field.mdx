@@ -1,0 +1,100 @@
+---
+title: PivotTable.Field
+description: A field of the field list - its area, datatype and filter state in data attributes, and with dragAndDrop() a draggable tab stop of its own.
+---
+
+`PivotTable.Field` renders one field in an area: a `div` with your content (the field's label, a
+filter menu wired by `useFieldFilter`, a grip icon). `PivotTable.Area`'s children function gives its
+name. Its part hook, [`useField`](/docs/api/hooks#usefield), gives the same state and attributes
+for an element of your own.
+
+## Behaviour
+
+- Its state says where it is (`area`: `rows`, `cols` or `unused`), its datatype, whether a filter
+  applies to it and, with `dragAndDrop()`, whether it is being dragged.
+- With `dragAndDrop()` it is a tab stop of its own and what the pointer drags (its structural
+  style sets `touch-action: none`). A drop to another area mounts a new element for it there: the
+  focus follows it to that element.
+- Its accessible name is its content, yours; describe the keyboard move with your own text
+  (`aria-describedby`).
+
+It renders a `div` with `data-pivot-table-part="field"`, `data-field` (its name), `data-area` and
+`data-filtered` (a filter applies to it); with `dragAndDrop()`, `tabindex="0"` and `data-dragging`
+while it is dragged.
+
+## Keyboard
+
+With `dragAndDrop()`, on a field:
+
+| key | action |
+| --- | --- |
+| Space | grabs the field |
+| Arrow keys | while grabbed, go through the places it may take, across the areas in order (the places the model refuses are skipped) |
+| Enter or Space | drops it at that place |
+| Escape | cancels the move |
+| Tab | cancels the move and leaves the field |
+
+What happens at each step is announced as data (`grab`, `drag-over`, `drop`, `cancel`) through the
+root's `onAnnounce` ([drag and drop](/docs/guides/drag-and-drop)).
+
+## Usage
+
+```tsx title="field-item.tsx"
+import { PivotTable, useFieldFilter } from "@fragiola/pivot-table-react";
+
+export function FieldItem({ field }: { field: string }) {
+    return (
+        <PivotTable.Field
+            field={field}
+            aria-describedby="move-help"
+            className={(state) =>
+                [
+                    "field",
+                    state.filtered && "field-filtered",
+                    state.dragging && "field-dragging",
+                ]
+                    .filter(Boolean)
+                    .join(" ")
+            }
+        >
+            {field}
+            <ClearFilter field={field} />
+        </PivotTable.Field>
+    );
+}
+
+function ClearFilter({ field }: { field: string }) {
+    const { state, clear } = useFieldFilter(field);
+    if (!state.filtered) return null;
+    return (
+        <button type="button" aria-label={`Clear the ${field} filter`} onClick={clear}>
+            ×
+        </button>
+    );
+}
+```
+
+<Example id="full-ui" />
+
+## Props
+
+The field's own props (`FieldProps<T>`). It also takes the
+[common props](/docs/api/root#common-props) and every `div` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `field` | `FieldName<T>` | required | the field's name, as `PivotTable.Area`'s children function gives it |
+| `children` | `ReactNode` | | its content: the field's label and your controls |
+
+## State
+
+What `className`, `style` and `render` receive (`FieldState<T>`, the same as
+[`useField`](/docs/api/hooks#usefield)'s):
+
+| field | type | description |
+| --- | --- | --- |
+| `field` | `FieldName<T>` | the field's name |
+| `area` | `AreaName` | where it is: `rows`, `cols`, or on neither (`unused`) |
+| `datatype` | `Datatype \| undefined` | `string`, `number`, `boolean` or `date` (given, or inferred from the records) |
+| `filtered` | `boolean` | a filter applies to it |
+| `dragging` | `boolean` | it is being dragged (with `dragAndDrop()`) |

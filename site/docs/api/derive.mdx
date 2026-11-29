@@ -1,0 +1,84 @@
+---
+title: Derived fields
+description: bin and datePart from /derive - pure functions that make the derive functions of the fields config, numbers into bins and dates into their parts.
+---
+
+`@fragiola/pivot-table/derive` makes `derive` functions for the [fields config](/docs/api/model#fieldconfig):
+a field the records do not hold, computed from one they do, once per record when the records are
+indexed. A derived field groups, filters and orders like any other. The entry is pure: no model,
+no DOM. The React package re-exports it on the same subpath,
+`@fragiola/pivot-table-react/derive`.
+
+Each function reads the record's raw value, as you gave it (before any datatype), and gives a
+number or a sortable key, never text: a bin's label (`10–20`), a month's or a weekday's name are
+your formatting ([derived fields](/docs/guides/derived-fields)).
+
+```ts title="fields.ts"
+import type { FieldConfig } from "@fragiola/pivot-table";
+import { bin, datePart } from "@fragiola/pivot-table/derive";
+
+export const fields: readonly FieldConfig[] = [
+    { name: "units", datatype: "number", areas: ["values"] },
+    { name: "date", datatype: "string", areas: ["values"] },
+    { name: "orderYear", derive: datePart("date", "year") },
+    { name: "orderQuarter", derive: datePart("date", "quarter") },
+    { name: "orderMonth", derive: datePart("date", "year-month", { timeZone: "Europe/Lisbon" }) },
+    { name: "size", derive: bin("units", 10) },
+];
+```
+
+<Example id="derived-fields" />
+
+## `bin`
+
+```ts
+function bin(field: string, width: number): (record: object) => Scalar;
+```
+
+The lower bound of the bin of `width` that holds the record's `field`: `bin("units", 10)` gives
+`0` for 7, `10` for 10 and 19, `-10` for -3 (a negative value falls in the bin below). A bin is a
+number, so the natural order sorts the bins numerically. It reads numbers and numeric strings;
+anything else is `null`, the missing bucket. A ratio a hair under a whole number counts as that
+number (0.3 by 0.1 is 2.9999999999999996 in floating point, and still falls in the bin starting at
+0.3), and `-0` is `0`.
+
+A zero, negative or non-finite `width` throws a `RangeError` when the config is written, never
+while the records are indexed.
+
+## `datePart`
+
+```ts
+function datePart(field: string, part: DatePart, options?: DatePartOptions): (record: object) => Scalar;
+```
+
+The `part` of the record's `field`, read in UTC or in `options.timeZone`; `null` when it holds no
+date. The field may hold a `Date`, epoch milliseconds, or a string `Date.parse` reads (give a
+time-of-day string its offset). A zone's offset is read through `Intl` once per zone and quarter
+hour; the process' own time zone is never read.
+
+A `DatePart` is one of:
+
+| part | value |
+| --- | --- |
+| `year` | the year, a number (`2025`) |
+| `quarter` | the quarter, 1 to 4 |
+| `month` | the month, 1 to 12 |
+| `day` | the day of the month, 1 to 31 |
+| `weekday` | the ISO weekday, 1 (Monday) to 7 (Sunday) |
+| `hour` | the hour, 0 to 23 |
+| `minute` | the minute, 0 to 59 |
+| `date` | the day as a sortable key, `"YYYY-MM-DD"` (`"2025-03-09"`) |
+| `year-month` | the month as a sortable key, `"YYYY-MM"` (`"2025-03"`) |
+
+`DatePartOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `timeZone` | `string` | UTC | an IANA time zone (`"Europe/Lisbon"`) the parts are read in |
+
+An unknown time zone throws a `RangeError` (`Intl`'s) when the config is written.
+
+```ts
+const weekday = datePart("date", "weekday", { timeZone: "America/New_York" });
+weekday({ date: "2025-03-09T03:30:00Z" }); // 6: still Saturday in New York
+```

@@ -1,0 +1,97 @@
+---
+title: PivotTable.Area
+description: An area of the field list - unused fields, rows, columns or values. It calls a children function per item and marks itself as a drop target.
+---
+
+`PivotTable.Area` renders one area of the field list: the fields on no axis (`unused`), the row
+fields (`rows`), the column fields (`cols`) or the values (`values`). It calls its children
+function once per item, in order: a field's name in the first three, a value's id in `values`.
+You render a `PivotTable.Field` or a `PivotTable.Value` for each, with its label (yours).
+
+## Behaviour
+
+- The items are the model's (`area-items-by`): a `field.move`, a `value.add` or a `value.move`
+  changes them, from your code, from a drop, or from a controlled `config`.
+- A stable children function (a module function, `useCallback`) is called again only for the
+  items that change: a field moved between two areas calls it for that field only.
+- The parts below an area belong to it: a `DropIndicator` inside takes its area from it.
+- With `dragAndDrop()`, `data-drop-target` (and `state.dropTarget`) marks the area a drag would
+  drop into. A field may be dropped only where the model accepts it (`model.can("field.move", …)`):
+  a field whose `areas` leave out the rows is never dropped on the rows. A field dropped on the
+  values area adds a value (`value.add`: `sum` for a number field, else `count`).
+
+It renders a `div` with `data-pivot-table-part="area"`, `data-area` (`unused`, `rows`, `cols` or
+`values`) and, with `dragAndDrop()`, `data-drop-target` while a drag would drop there.
+
+## Usage
+
+```tsx title="rows-area.tsx"
+import { PivotTable } from "@fragiola/pivot-table-react";
+import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
+
+// a module function: stable, called only for the fields that change
+function renderField(field: string) {
+    return (
+        <PivotTable.Field field={field} className="field">
+            {field}
+        </PivotTable.Field>
+    );
+}
+
+export function RowsArea() {
+    return (
+        <PivotTable.Area
+            area="rows"
+            aria-label="Rows"
+            className={(state) =>
+                [
+                    "area",
+                    state.dropTarget && "area-target",
+                    state.empty && "area-empty",
+                ]
+                    .filter(Boolean)
+                    .join(" ")
+            }
+        >
+            {renderField}
+        </PivotTable.Area>
+    );
+}
+
+export function RowsAreaWithIndicator() {
+    return (
+        <PivotTable.Area
+            area="rows"
+            aria-label="Rows"
+            render={(props) => (
+                <div {...props}>
+                    {props.children}
+                    <DropIndicator className="drop-line" />
+                </div>
+            )}
+        >
+            {renderField}
+        </PivotTable.Area>
+    );
+}
+```
+
+## Props
+
+The area's own props (`AreaProps`). It also takes the [common props](/docs/api/root#common-props)
+and every `div` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `area` | `AreaName` | required | which area: `unused` (the fields on no axis), `rows`, `cols` or `values` |
+| `children` | `(item: string) => ReactNode` | | called per item, in order: a field's name (render a `PivotTable.Field`), or in the values area a value's id (render a `PivotTable.Value`) |
+
+## State
+
+What `className`, `style` and `render` receive (`AreaState`):
+
+| field | type | description |
+| --- | --- | --- |
+| `area` | `AreaName` | the area |
+| `dropTarget` | `boolean` | a drag would drop here (with `dragAndDrop()`) |
+| `empty` | `boolean` | it lists no field (no value, for the values area) |

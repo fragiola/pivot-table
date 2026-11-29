@@ -1,0 +1,215 @@
+---
+title: Field controls
+description: Build the field list around the table - areas, fields, each value's aggregator and input fields, filter menus, sort buttons - on your own controls.
+---
+
+A pivot table is usually more than its table: a field list with the fields nobody uses yet, the
+rows, the columns and the values, each field with a filter menu, each value with its aggregator
+and the fields it reads. The package renders none of those controls. It gives the parts that hold
+the field list (`PivotTable.Areas`, `PivotTable.Area`, `PivotTable.Field`, `PivotTable.Value`),
+and part hooks that hand each control its state and its commands. The selects, checkboxes,
+popovers, icons and every label stay **yours**.
+
+<Example id="full-ui" />
+
+## The field list
+
+`PivotTable.Areas` is the element that holds the areas. Each `PivotTable.Area` names one of four
+areas, `unused` (the fields on neither axis), `rows`, `cols` or `values`, and calls its children
+function once per item, in order: a field's name, or for the values area a value's id. A module
+function (or a `useCallback`) is called again only for the items that change.
+
+```tsx title="field-list.tsx"
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-react";
+
+const AREAS: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+
+const AREA_LABELS: Record<AreaName, string> = {
+    unused: "Fields",
+    rows: "Rows",
+    cols: "Columns",
+    values: "Values",
+};
+
+export function FieldList() {
+    return (
+        <PivotTable.Areas className="areas">
+            {AREAS.map((area) => (
+                <PivotTable.Area key={area} area={area} aria-label={AREA_LABELS[area]} className="area">
+                    {area === "values" ? renderValue : renderField}
+                </PivotTable.Area>
+            ))}
+        </PivotTable.Areas>
+    );
+}
+
+function renderField(field: string) {
+    return (
+        <PivotTable.Field field={field} className="field">
+            {field}
+        </PivotTable.Field>
+    );
+}
+
+function renderValue(valueId: string) {
+    return (
+        <PivotTable.Value valueId={valueId} className="value">
+            {valueId}
+        </PivotTable.Value>
+    );
+}
+```
+
+Put the field list inside `PivotTable.Root`, beside the table, laid out as you like. Each part
+carries its attributes: `data-pivot-table-part`, `data-area` on an area and a field,
+`data-field`, `data-value-id`, and `data-filtered` on a field whose filter applies. An empty area
+says so in its state (`empty`), for a placeholder of yours.
+
+The fields an area lists come from the fields config: a `hidden` field is listed nowhere, and
+`areas` restricts where a field may go (a number field that only makes sense as a value takes
+`areas: ["values"]`: it waits in the unused area, and a move onto an axis is refused).
+
+## Fields on your own element
+
+`useField(field)` is `PivotTable.Field`'s hook, for an element of yours: `state` has the field's
+`area`, its `datatype`, `filtered` and `dragging`, and `props` carries its attributes and a ref
+that keeps the focus on it when a drop moves it to another area.
+
+```tsx title="field-chip.tsx"
+import { useField } from "@fragiola/pivot-table-react";
+
+export function FieldChip({ field, label }: { field: string; label: string }) {
+    const { state, props } = useField(field);
+    return (
+        <li {...props} className="field">
+            {label}
+            {state.filtered && <span className="dot" aria-label="filtered" />}
+        </li>
+    );
+}
+```
+
+Without [drag and drop](/docs/guides/drag-and-drop), a field moves by its own buttons or menus:
+`field.move` puts it on an axis at an index (the end by default), or out of both.
+
+```ts
+model.run("field.move", { field: "country", to: { area: "rows", index: 1 } });
+model.run("field.move", { field: "country", to: { area: "unused" } });
+```
+
+A field is on one axis at most, so moving it to the columns takes it off the rows. A move the
+fields config forbids is `refused`.
+
+## Values and their aggregators
+
+A value is an aggregator over zero, one or two input fields: `count` reads none, `sum` one,
+`sumOverSum` two. `useValueControls(valueId)` gives everything a value's controls need:
+`state.value` (its aggregator, fields and options), `state.aggregator` (its `inputs` and `kind`),
+`state.aggregators` (every aggregator the model knows, the picker's options) and `state.fields`
+(the fields a value may read). Its actions are `setAggregator`, `setFields`, `move` and `remove`.
+
+```tsx title="value-controls.tsx"
+import { useValueControls } from "@fragiola/pivot-table-react";
+
+export function ValueControls({ valueId }: { valueId: string }) {
+    const { state, setAggregator, setFields, remove } = useValueControls(valueId);
+    const { value, aggregator } = state;
+    if (!value) return null;
+    const inputs = aggregator?.inputs ?? 0;
+    return (
+        <>
+            <select aria-label="Aggregator" value={value.aggregator} onChange={(event) => setAggregator(event.target.value)}>
+                {state.aggregators.map((each) => (
+                    <option key={each.id} value={each.id}>
+                        {each.id}
+                    </option>
+                ))}
+            </select>
+            {Array.from({ length: inputs }, (_, input) => (
+                <select
+                    // biome-ignore lint/suspicious/noArrayIndexKey: one select per input, in order
+                    key={input}
+                    aria-label={inputs > 1 ? `Field ${input + 1}` : "Field"}
+                    value={value.fields[input] ?? ""}
+                    onChange={(event) => {
+                        const fields = [...value.fields];
+                        fields[input] = event.target.value;
+                        setFields(fields);
+                    }}
+                >
+                    <option value="" disabled>
+                        Choose a field
+                    </option>
+                    {state.fields.map((each) => (
+                        <option key={each.name} value={each.name}>
+                            {each.name}
+                        </option>
+                    ))}
+                </select>
+            ))}
+            <button type="button" aria-label="Remove value" onClick={remove}>
+                ×
+            </button>
+        </>
+    );
+}
+```
+
+```tsx
+function renderValue(valueId: string) {
+    return (
+        <PivotTable.Value valueId={valueId} className="value">
+            <ValueControls valueId={valueId} />
+        </PivotTable.Value>
+    );
+}
+```
+
+The aggregator ids are data: show them through your own words (`sum` as "Sum", `fractionOfRow`
+as "Share of row"). A new aggregator that reads fewer fields keeps the first ones; one that reads
+more than the value has is `refused`, so pick its fields first or add a new value. `useValue`
+gives the lighter state of `PivotTable.Value` (the value and its aggregator's `kind`) when a value
+only shows a label.
+
+A value is added with `value.add`, which returns its id; give your own `id` to name it:
+
+```ts
+const result = model.run("value.add", { aggregator: "average", fields: ["units"] });
+if (result.ok) {
+    // result.value.valueId: "v1", or your id
+}
+model.run("value.add", { id: "share", aggregator: "fractionOfTotal", fields: ["revenue"], index: 0 });
+```
+
+The [aggregators concept](/docs/concepts/aggregators) lists the built-ins and how to define your
+own.
+
+## Filter menus and sort buttons
+
+Each field's filter menu is `useFieldFilter(field)` on your popover: the values with their counts
+and whether each is kept, a search, `toggle`, `only` and `clear`. Each axis' sort button is
+`useOrderControl(axis)` (by key) or `useOrderControl(axis, { valueId })` (by a value's totals).
+Both are on [Filters and orders](/docs/guides/filters-and-orders), with copyable menus. In a
+field list, the filter menu sits inside its field, and the order button beside its area's title:
+
+```tsx
+function renderField(field: string) {
+    return (
+        <PivotTable.Field field={field} className="field">
+            {field}
+            <FilterMenu field={field} label={field} />
+        </PivotTable.Field>
+    );
+}
+```
+
+A control inside a field keeps its own keys: the field list's keys (Space to grab a field, with
+drag and drop) are heard only when the field itself has the focus.
+
+## What stays in sync
+
+Every control reads through a hook that subscribes to its own slice of the model: a filter menu
+renders again when its field's values or filter change, a value's controls when that value
+changes, nothing else. The same commands run whether a control, a drag, the keyboard, your code or
+an [assistant](/docs/guides/ai-and-automation) issues them, so the field list and the table never
+disagree.

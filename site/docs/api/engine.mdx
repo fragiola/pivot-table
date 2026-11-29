@@ -1,0 +1,328 @@
+---
+title: Engine
+description: createPivotTableEngine, the pivot table on screen - its verbs and keys, drag and drop, virtualization, announcements as data and the adapter surface.
+---
+
+The engine is one pivot table on screen. It holds what depends on the screen and not on the
+configuration: the table's tab stop and the roving focus over its headers and cells (kept across
+commits), the keyboard of both row layouts, the installed features' state (a drag in progress, a
+virtual window) and the part attributes with that view state added. It turns the model's commits
+into announcements as data, reaches the DOM only through the root element it is attached to
+(its `ownerDocument` and `defaultView`), and changes the model only by running commands.
+
+`PivotTable.Root` makes the engine of its model and attaches it for you: an app reaches it with
+[`usePivotTable`](/docs/api/hooks), and calls `createPivotTableEngine` only to write an adapter or
+to test without one. The words of an announcement, the focus ring and the layout of a drag stay
+yours.
+
+```tsx title="focus-first-cell.tsx"
+import { type DefaultTypes, usePivotTable } from "@fragiola/pivot-table-react";
+import { dragAndDrop } from "@fragiola/pivot-table-react/drag-and-drop";
+
+// given to the root: <PivotTable.Root features={FEATURES} ...>
+export const FEATURES = [dragAndDrop()];
+
+export function FocusFirstCell() {
+    const { model, engine } = usePivotTable<DefaultTypes, typeof FEATURES>();
+    const focusFirstCell = () => {
+        const grid = model.get("grid");
+        engine.run("focus", { rowIndex: grid.headRowCount, colIndex: grid.headerColCount });
+    };
+    return (
+        <button type="button" onClick={focusFirstCell}>
+            Go to the first cell
+        </button>
+    );
+}
+```
+
+## `createPivotTableEngine`
+
+```ts
+function createPivotTableEngine<M extends Pick<PivotTableModel, "dispatch">>(
+    model: M,
+    options?: PivotTableEngineOptions,
+): PivotTableEngine<FeaturesOf<M>>;
+```
+
+The features are the model's (`createPivotTableModel(json, { records, features })`, or the root's
+`features` prop): each engine on the model sets them up for itself. The installed features type
+the engine's verbs: with `dragAndDrop()`, `run("grab", …)` and `get("drag")` type-check, and
+without it they do not. An action of a feature that is not installed is a `not_found` failure that
+names it (`"grab" requires the dragAndDrop() feature`).
+
+`PivotTableEngineOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `pageSize` | `number` | `10` | how many rows PageUp and PageDown move while no virtual window says (the root's `pageSize` prop) |
+
+```ts title="engine.ts"
+import { createPivotTableEngine, createPivotTableModel } from "@fragiola/pivot-table";
+import { virtualization } from "@fragiola/pivot-table/virtualization";
+
+const model = createPivotTableModel(
+    { version: 1, rows: ["region"], cols: ["year"], values: [{ aggregator: "count" }] },
+    { records: [], features: [virtualization({ rowSize: 32 })] },
+);
+const engine = createPivotTableEngine(model, { pageSize: 20 });
+
+engine.get("virtual-window").rows.start; // typed: the feature is installed
+const stop = engine.subscribe((announcement) => console.log(announcement.kind));
+```
+
+## Members
+
+| member | signature | description |
+| --- | --- | --- |
+| `run` | `run(key, payload?): CommandResult` | runs an engine action |
+| `can` | `can(key, payload?): boolean` | whether the action would succeed |
+| `check` | `check(key, payload?): CommandResult` | what the action would return, doing nothing |
+| `get` | `get(key, payload?)` | an engine read |
+| `is` | `is(key, payload?): boolean` | an engine question (`EngineIsMap`: none of its own, the verb is there for the features') |
+| `subscribe` | `subscribe(listener: (announcement: Announcement) => void): () => void` | the announcements, for the app's live region; returns the unsubscription |
+| `adapter` | `{ attach, flush, subscribe, model }` | what only an adapter calls ([below](#the-adapter-surface)) |
+
+## `run` actions
+
+| key | payload | does |
+| --- | --- | --- |
+| `focus` | `{ rowIndex, colIndex }` | focuses the stop covering a grid position and makes it the table's tab stop (`EngineRunMap`); a position with no stop is `not_found` |
+| `grab` | `{ field }` | `dragAndDrop()`: grabs a field, as Space does on it |
+| `drop` | none | `dragAndDrop()`: drops the drag where it is (one `field.move`, or `value.add`) |
+| `cancel-drag` | none | `dragAndDrop()`: cancels the drag; nothing is committed |
+
+A grid position (`GridPosition`) is a `rowIndex` and a `colIndex`, 0-based from the table's top
+start: the head's rows first, then one per row line; the row headers' columns first, then one per
+column line (`model.get("grid")`).
+
+## `get` keys
+
+| key | payload | result |
+| --- | --- | --- |
+| `active` | none | `GridPosition \| null`: the stop that is the table's tab stop, its first row and column (`null` in a table with no stop) |
+| `style-by` | `StyleRequest` | `StructuralStyle \| undefined`: a part's structural style, from the features (sticky headers, spacers, a draggable field) |
+| `drag` | none | `DragState \| null`: `dragAndDrop()`'s drag in progress |
+| `virtual-window` | none | `VirtualWindow`: `virtualization()`'s rendered lines |
+
+The engine also answers every attribute key of the model (`root-attributes`,
+`part-attributes-by`, `row-attributes-by`, `header-attributes-by`, `cell-attributes-by`,
+`toggle-attributes-by`, `area-attributes-by`, `field-attributes-by`, `value-attributes-by`, with
+the [model's payloads](/docs/api/model#get-keys)): the model's record with the view's state
+added, a new object per read. That is `tabindex` (0 on the tab stop, -1 on the other stops),
+`data-focused` on the stop while the table has the focus, and the features' attributes below.
+The model's other reads stay the model's.
+
+A `StyleRequest` names a part: `{ part: "head" }`, `{ part: "corner" }`,
+`{ part: "header-cell", axis, index }`, `{ part: "field", field }` or
+`{ part: "spacer", axis, side }`. A `StructuralStyle` holds only `position` (`sticky`),
+`insetBlockStart`, `insetInlineStart`, `blockSize`, `inlineSize` and `touchAction` (`none`): the
+core never writes a style of its own.
+
+## Features
+
+A feature is opt-in behaviour installed on the model, at creation, and set up by each engine on
+it. Each lives on its own subpath, so a table without it ships none of its code; the React package
+re-exports both on the same subpaths (`@fragiola/pivot-table-react/drag-and-drop`,
+`@fragiola/pivot-table-react/virtualization`).
+
+```ts
+import { createPivotTableModel } from "@fragiola/pivot-table";
+import { dragAndDrop } from "@fragiola/pivot-table/drag-and-drop";
+import { virtualization } from "@fragiola/pivot-table/virtualization";
+
+const model = createPivotTableModel(
+    { version: 1, rows: ["region"] },
+    { records: [], features: [dragAndDrop({ threshold: 4 }), virtualization({ overscan: 6 })] },
+);
+```
+
+### Drag and drop
+
+`dragAndDrop(options?: DragAndDropOptions)` moves a field between the areas of the field list
+and within one, by pointer or by keyboard, in one commit at the drop: `field.move` onto the rows
+or the columns at an index, or out of both (the unused area is one place); a field dropped on the
+values area runs `value.add` at that gap (`sum` over the field when it is a number and `sum` is an
+aggregator, else `count` with no field). Values themselves are reordered or removed by your
+controls (`value.move`, `value.remove`). A place is offered only when `model.can` accepts its
+command, so a middleware's veto hides the indicator.
+
+By pointer, Pointer Events with the pointer captured on the root; every area's and item's rect is
+measured once at the drag's start, and the place is worked out once per animation frame. By
+keyboard on a field: Space grabs, the arrows go through every place the field may take across the
+areas in order (refused places skipped), Enter or Space drops, Escape cancels, Tab cancels and
+leaves. A keyboard drop gives the focus back to the field
+([drag and drop](/docs/guides/drag-and-drop)).
+
+With the feature, a field is a tab stop of its own (`tabindex` 0) with `touch-action: none` from
+`style-by`; while a drag runs, the dragged field and the root are `data-dragging`, the target area
+`data-drop-target`, and the drop indicator of that area carries `data-index`.
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `threshold` | `number` | `3` | how far (px) a press moves before it is a drag |
+
+`DragState`, what `get("drag")` gives:
+
+| field | type | description |
+| --- | --- | --- |
+| `field` | `string` | the field dragged |
+| `from` | `AreaName` | the area it comes from |
+| `keyboard` | `boolean` | a keyboard drag (Space), not a pointer one |
+| `to` | `DropPlace \| null` | where it would drop; `null` over no place the model accepts (the indicator hidden) |
+
+A `DropPlace` is `{ area, index }`: an `area` (`unused`, `rows`, `cols`, `values`) and an `index`
+in it. Its keys are typed by `DragAndDropRun` and `DragAndDropGet`.
+
+### Virtualization
+
+`virtualization(options?: VirtualizationOptions)` renders a window of the table's row lines and
+column lines instead of all of them, so a table of a hundred thousand rows scrolls and navigates
+like a small one. The window is the lines in view plus `overscan` on each side; sizes are given,
+or estimated and then measured once per line after the adapter's render. The head and the row
+headers stay in view by structural style (sticky), and spacers (the `spacer` part, sized by
+`style-by`) stand for the lines left out. A tabular row header cut by the window's start is
+repeated in its first line, `data-continued`. The table, its rows and its cells carry
+`aria-rowcount`, `aria-colcount`, `aria-rowindex` and `aria-colindex`. While the active stop is
+out of the window the tab stop is the window's first line (same column); moving the focus scrolls
+the window to it, and PageUp and PageDown move by the rows in view
+([virtualization](/docs/guides/virtualization)).
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `rowSize` | `number` | measured | every row line's exact size (px): rows are never measured |
+| `colSize` | `number` | measured | every column line's exact size (px): columns are never measured |
+| `estimateRowSize` | `number` | `32` | a row line's size until it is measured |
+| `estimateColSize` | `number` | `96` | a column line's size until it is measured |
+| `overscan` | `number` | `4` | how many lines are rendered past each edge of the view |
+| `scrollElement` | `() => HTMLElement \| null \| undefined` | the root | the element that scrolls the table |
+| `initialViewport` | `{ width, height }` | `0` by `0` | the view's size while the scroll element has none (a server render, a test without layout) |
+
+`VirtualWindow`, what `get("virtual-window")` gives (the same object while it is the same):
+
+| field | type | description |
+| --- | --- | --- |
+| `rows` | `AxisWindow` | the row lines rendered (indexes in `visible-rows`) |
+| `cols` | `AxisWindow` | the column lines rendered (indexes in `visible-cols`) |
+
+An `AxisWindow` is `start` (the first line rendered) and `end` (past the last), `before` and
+`after` (the size in px of the lines left out on each side) and `total` (every line's size,
+summed). Its key is typed by `VirtualizationGet`. In React, `useVirtualWindow` from
+`@fragiola/pivot-table-react/virtualization` reads it for an app that renders the lines its own
+way.
+
+### Your own feature
+
+`defineFeature<Types>(spec)` makes a feature the way the shipped ones are made: a `name`, the
+names it `requires`, and an `engine(kit)` that returns its `FeatureEngine`, every hook optional:
+its `run`, `get` and `is` keys, a `keydown` (before the table's own keys, on a `KeyTarget`: a stop,
+a field, a value or the root), `attributes` (adds to a part's `MutableAttributes`), `styleOf`,
+`reveal`, `tabStop`, `pageSize`, `rendered` (after `adapter.flush()`) and `attach`. The
+`EngineKit` lends it the `model`, the `root()`, the `grid()`, `focus(position)`,
+`focusField(field)`, `changed()` and `announce(announcement)`. `Types` (a `FeatureTypes`) names the
+keys it adds: `commands`, `get` and `is` on the model, `run` and `engineGet` on the engine.
+
+```ts title="highlight.ts"
+import { defineFeature, type GridPosition } from "@fragiola/pivot-table";
+
+/** Marks one stop: `engine.run("highlight", position)`, read back as `data-highlighted`. */
+export const highlight = () =>
+    defineFeature<{
+        run: { highlight: GridPosition };
+        engineGet: { highlighted: { payload: undefined; result: GridPosition | null } };
+    }>({
+        name: "highlight",
+        engine(kit) {
+            let at: GridPosition | null = null;
+            return {
+                run: {
+                    highlight: (position: GridPosition, dry: boolean) => {
+                        if (!dry) {
+                            at = position;
+                            kit.changed();
+                        }
+                        return { ok: true, value: position };
+                    },
+                },
+                get: { highlighted: () => at },
+                attributes(part, _payload, attributes, base) {
+                    if (
+                        (part === "cell" || part === "header-cell") &&
+                        at &&
+                        base["data-row-index"] === at.rowIndex &&
+                        base["data-col-index"] === at.colIndex
+                    ) {
+                        attributes["data-highlighted"] = "";
+                    }
+                },
+            };
+        },
+    });
+```
+
+A feature listed twice, or one whose `requires` is missing, throws at the model's creation, naming
+it. `Feature`, `AnyFeature`, `FeatureRunOf` and `FeatureEngineGetOf` are the types the verbs are
+typed with.
+
+## Announcements
+
+The engine tells the app's live region what happened, as data: no text is in the package, so the
+words (and their language) are yours. Every commit while attached is announced, its `kind` the
+command's name; a drag's steps come from `dragAndDrop()`. An `Announcement` is:
+
+| field | type | description |
+| --- | --- | --- |
+| `kind` | `string` | a command committed (`group.toggle`, `field.move`, `filter.set`, …), or a drag's step (`grab`, `drag-over`, `drop`, `cancel`) |
+| `field` | `string` | the field it is about (the payload's, or the dragged field) |
+| `axis` | `Axis` | the payload's axis |
+| `key` | `KeyPath` | the payload's group key |
+| `valueId` | `string` | the payload's value |
+| `collapsed` | `boolean` | a group's state after a `group.` command |
+| `to` | `DropPlace \| null` | where a drag would drop (`drag-over`) or dropped (`drop`); `null` over no valid place |
+
+`PivotTable.Root`'s `onAnnounce` is this subscription.
+
+```ts title="announcer.ts"
+import type { Announcement } from "@fragiola/pivot-table";
+
+export function announcementText(announcement: Announcement): string | undefined {
+    switch (announcement.kind) {
+        case "group.toggle":
+            return announcement.collapsed ? "Collapsed" : "Expanded";
+        case "filter.set":
+        case "filter.toggle-value":
+            return `Filter on ${announcement.field} changed`;
+        case "grab":
+            return `${announcement.field} grabbed. Use the arrow keys to move, Enter to drop, Escape to cancel.`;
+        case "drag-over":
+            return announcement.to ? `${announcement.to.area}, position ${announcement.to.index + 1}` : "No place here";
+        case "drop":
+            return "Dropped";
+        case "cancel":
+            return "Move cancelled";
+        default:
+            return undefined;
+    }
+}
+```
+
+[Keyboard](/examples/keyboard) says these in a live region
+([keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)).
+
+## The adapter surface
+
+`engine.adapter` is for adapter authors (the React adapter's root and parts call it); an app never
+needs it.
+
+| member | signature | description |
+| --- | --- | --- |
+| `attach` | `attach(root: HTMLElement): () => void` | binds the root element (its `ownerDocument` and `defaultView` are the engine's DOM and frames); returns the detach. While attached, the engine hears the keys, the focus and the pointer presses under the root, and the model's commits |
+| `flush` | `flush(): void` | after a render: focuses a stop or a field waiting for its element, and lets the features measure |
+| `subscribe` | `subscribe(listener: () => void): () => void` | listens to view changes (the tab stop, a drag, a window): the parts read their attributes again |
+| `model` | `PivotTableModel` | the engine's model |
+
+The stops are found by `data-pivot-table-part` (`cell`, `header-cell`) and their
+`data-row-index` / `data-col-index` under the attached root, the fields by `data-field`, so an
+adapter spreads the engine's attribute keys on every part's element, renders a row from the
+model's `row-cells-by` (with the `virtual-window` when there is one), calls `flush()` after each
+render, and the engine does the rest.

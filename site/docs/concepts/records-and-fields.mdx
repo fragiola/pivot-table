@@ -1,0 +1,233 @@
+---
+title: Records and fields
+description: Records are a source beside the document, as objects or rows under a header. The fields configuration gives datatypes, orders, derived fields and areas.
+---
+
+The model computes the table over **records** you give it, and reads them through a **fields
+configuration** you may give beside them. Neither enters the configuration document: the document
+says how to pivot, the records are what is pivoted, and the fields say how to read them. So the
+same document loads over today's records and tomorrow's, and a function of yours (a derivation, a
+comparator) never has to be saved as JSON.
+
+## Give the records
+
+Records are an array of objects, each field a key:
+
+```ts
+import { createPivotTableModel } from "@fragiola/pivot-table";
+
+const model = createPivotTableModel(
+    { version: 1, rows: ["region"], values: [{ aggregator: "count" }] },
+    {
+        records: [
+            { region: "North", channel: "Online", units: 3 },
+            { region: "South", channel: "Retail", units: 5 },
+            { region: "North", units: 2 },
+        ],
+    },
+);
+```
+
+Or an array of rows whose first row is the header, as a CSV parser gives them. A short row is
+padded with the missing value, a long one truncated:
+
+```ts
+const records = [
+    ["region", "channel", "units"],
+    ["North", "Online", 3],
+    ["South", "Retail", 5],
+    ["North"], // channel and units: missing
+];
+```
+
+An array of objects is neither copied nor frozen: treat it as immutable, and give a new array when
+the data changes. `records.set` replaces the records in one commit (the shape of each record is
+checked), and `PivotTable.Root` runs it when its `records` prop is a new array:
+
+```ts
+import { fetchSales } from "./api";
+
+model.run("records.set", { records: await fetchSales() });
+```
+
+`model.get("records")` gives them back as objects.
+
+## Configure the fields
+
+Every field the records hold is a field of the table, configured or not. Configure one to say
+more about it:
+
+```ts
+import type { FieldConfig } from "@fragiola/pivot-table";
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "region", datatype: "string", order: ["North", "South", "East", "West"] },
+    { name: "year", datatype: "number" },
+    { name: "revenue", datatype: "number", areas: ["values"] },
+    { name: "internalId", hidden: true },
+];
+```
+
+| key | what it does |
+| --- | --- |
+| `name` | the record's key, or a derived field's own name |
+| `datatype` | `string`, `number`, `boolean` or `date`: how its values are read |
+| `order` | an explicit order of its values (the others after it, in natural order), or a comparator `(a, b) => number` |
+| `derive` | computes the field from a record, once per record when the records are indexed |
+| `hidden` | left out of `get("fields")` and refused in every area |
+| `areas` | the areas it may take: `rows`, `cols`, `values` (every one when omitted) |
+
+`model.get("fields")` lists every field but the hidden ones, with its datatype, its `place` (`rows`,
+`cols` or `unused`), its areas, whether it is derived and whether a filter applies to it: what a
+field list renders.
+
+## Datatypes
+
+A datatype you give **coerces** the values when the records are indexed, so every aggregator sees
+the same values: `"12"` is `12` for a `number`, a number is its text for a `string`, `"true"` is
+`true` for a `boolean`, and a parsable string or a `Date` is its time in milliseconds for a `date`.
+
+Without one, the datatype is inferred from the field's first non-missing values (one type for all
+of them, else `string`) and the values stay as they are, so a field of mixed numbers and text keeps
+its numbers. A `Date` is always its time (a `date`), and a number that is not finite is missing.
+
+## The missing bucket
+
+A record without the field, or with `null` or `undefined`, falls in the **missing** bucket: the key
+`null`, distinct from the string `"null"`. It is a group like any other: it has a header, it can be
+filtered (`{ exclude: [null] }`) and collapsed, and the natural order puts it last, ascending or
+descending. Its header is `data-missing` and its state's `missing` is true; its label (`Not set`,
+`Unknown`, `—`) is yours ([Labels and formats](/docs/getting-started/labels-and-formats)).
+
+Aggregators skip it where it means nothing: `sum`, `average`, `min` and `max` read numbers only,
+and `countUnique` and `listUnique` leave the missing value out.
+
+## Orders of values
+
+A field's values are in **natural order** by default: numbers first, then text (digit runs compared
+as numbers, so `Item 2` comes before `Item 10`; case folded), then booleans, the missing bucket last.
+An explicit `order` puts its values first, in its order, and the rest after in natural order; a
+comparator decides alone. The document's `order` then sorts each axis by key in that order, or by a
+value's totals ([Filters and orders](/docs/guides/filters-and-orders)).
+
+```ts
+const FIELDS: readonly FieldConfig[] = [
+    { name: "size", order: ["S", "M", "L", "XL"] },
+    { name: "priority", order: (a, b) => Number(b) - Number(a) },
+];
+```
+
+## Derived fields
+
+A derived field is computed from each record once, when the records are indexed, and is then a
+field like the others. `/derive` makes the common ones: `bin(field, width)` for a bin's lower bound,
+`datePart(field, part, { timeZone? })` for a year, a quarter, a month or a sortable day
+([Derived fields](/docs/guides/derived-fields)).
+
+```ts
+import { bin, datePart } from "@fragiola/pivot-table/derive";
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "month", derive: datePart("date", "month") },
+    { name: "priceBand", derive: bin("price", 100) },
+    { name: "large", derive: (record) => (record as { units: number }).units > 10 },
+];
+```
+
+## Type the records and the fields
+
+A registry types the model by your record and your field names, so a command naming a field you do
+not have is a type error:
+
+```ts
+import {
+    createPivotTableModel,
+    type PivotTableDocumentJson,
+    type PivotTableTypes,
+} from "@fragiola/pivot-table";
+
+interface Sale {
+    readonly region: string;
+    readonly year: number;
+    readonly revenue: number;
+}
+
+interface SalesTypes extends PivotTableTypes {
+    readonly record: Sale;
+    readonly field: "region" | "year" | "revenue" | "month";
+}
+
+const CONFIG: PivotTableDocumentJson<SalesTypes> = {
+    version: 1,
+    rows: ["region"],
+    values: [{ aggregator: "sum", fields: ["revenue"] }],
+};
+
+declare const SALES: readonly Sale[];
+
+const model = createPivotTableModel<SalesTypes>(CONFIG, { records: SALES });
+model.run("field.move", { field: "region", to: { area: "rows" } });
+model.get("records"); // readonly Sale[]
+```
+
+## Drill down into a cell
+
+Every cell knows its records. `get("cell-records-by", { rowKey, colKey })` gives the records of a
+cell, a subtotal or a total (the document's filters applied), and `get("cell-filter-by", ...)` the
+field values that select them, for a query of your own on a server:
+
+```ts
+model.get("cell-records-by", { rowKey: ["Americas", null], colKey: [2025] });
+// [{ region: "Americas", year: 2025, revenue: 100 }]
+
+model.get("cell-filter-by", { rowKey: ["Americas", null], colKey: [2025] });
+// { region: "Americas", country: null, year: 2025 }
+```
+
+A cell's state (`useCell`, or `PivotTable.Cell`'s children function) carries its `rowKey`,
+`colKey` and `count`, so a click or Enter on it opens its records. In the
+[drill-down](/examples/drill-down) example, each cell is your own `td` wired by `useCell`, and a
+dialog lists its sales:
+
+<Example id="drill-down" />
+
+```tsx
+import {
+    useCell,
+    usePivotTable,
+    type ValueGridCell,
+} from "@fragiola/pivot-table-react";
+
+function DrillCell(props: {
+    cell: ValueGridCell;
+    onDrill: (records: readonly object[]) => void;
+}) {
+    const { state, props: cellProps } = useCell(props.cell);
+    const { model } = usePivotTable();
+    const open = () => {
+        if (state.count === 0) return;
+        props.onDrill(
+            model.get("cell-records-by", {
+                rowKey: state.rowKey,
+                colKey: state.colKey,
+            }),
+        );
+    };
+    return (
+        <td
+            {...cellProps}
+            aria-haspopup={state.count > 0 ? "dialog" : undefined}
+            onClick={open}
+            onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                open();
+            }}
+        >
+            {typeof state.value === "number" ? state.value.toLocaleString() : ""}
+        </td>
+    );
+}
+```
+
+[Drill-down](/docs/guides/drill-down) shows the whole dialog.

@@ -1,0 +1,142 @@
+---
+title: The computation and performance
+description: A staged, memoised pipeline does work proportional to each change, and per-cell subscriptions render only what changed. Keep your children functions stable.
+---
+
+A pivot table recomputes on every change: a filter, a collapse, a new aggregator, a sort. The
+model never recomputes everything. Its computation is a pipeline of stages, each memoised on its
+inputs, so a command only runs the stages its change reaches. The React package then renders only
+the parts whose value or attributes changed. What stays yours is to keep what you pass in stable:
+the model, the features, the records, and the children functions.
+
+## The stages
+
+| stage | runs when | what it does |
+| --- | --- | --- |
+| **Index** | the records change (`records.set`) | per field, a dictionary of its distinct values to integer codes and a column of codes; derived fields are computed here, once per record |
+| **Group** | the rows, the columns or the filters change | one pass over the included records builds a row tree and a column tree of codes (the inner nodes are the subtotals) and assigns each record to its leaf pair |
+| **Aggregate** | the values change | one accumulator per row node, column node and value, subtotals and totals included, filled from the grouping without grouping again |
+| **Order** | the order or the grouping changes | sorts each node's children: natural order, explicit orders, comparators, or a value's cached totals |
+| **Flatten** | the collapsed groups or the totals change | lists the visible lines and headers of each axis, with no aggregation |
+
+Each stage is skipped when its inputs are the same objects as last time, and a command writes only
+the parts of the document it changes (sharing the rest), so:
+
+- a collapse or an expand touches no accumulator: it only flattens again;
+- an aggregator change does not group again;
+- an order change does not aggregate again;
+- `document.set` with the same document is no change, and one whose only new part is a filter
+  groups again and keeps the rest.
+
+The work is lazy too: a statistic that sorts (`median`, `quantile`) sorts once per cell, when the
+cell is read, and distinct values are kept in `Set`s.
+
+## Identity is kept
+
+A read keeps the identity of its result while its inputs are the same, and a line keeps its object
+while its node, kind, value and state are the same. So `model.get("visible-cols")` after a collapse
+of a row group gives the same array, a cell whose value did not change is the same object, and a
+part attribute record is the same record. An adapter compares by identity and renders nothing
+more; your code can too:
+
+```ts
+const before = model.get("table");
+model.run("group.toggle", { axis: "rows", key: ["Europe"] });
+const after = model.get("table");
+before === after; // false: the row lines changed
+before.cols === after.cols; // true: the column lines are the same array
+```
+
+## Per-cell subscriptions in React
+
+One store per `PivotTable.Root` hears every commit of the model and every change of the engine's
+view. Each part reads its own slice (a row its attributes and its parts, a cell its value and its
+attributes, a header its state) and keeps its snapshot while it holds the same data. So:
+
+- a collapse renders the group's row and what it moved, never a cell outside the group; a cell
+  that only moved renders for its new position, and its children function is not called again;
+- a filter value renders only the cells whose value changed;
+- a drag frame renders the drop indicator only;
+- a focus move renders the two stops it left and reached.
+
+`PivotTable.Rows` and `PivotTable.Row` keep each item by its key, so a scroll with
+`virtualization()` or a collapse calls the children functions only for what entered or moved.
+
+## Keep the children functions stable
+
+`PivotTable.Rows`, `PivotTable.Cols`, `PivotTable.Row`, `PivotTable.Area` and the function children
+of `PivotTable.HeaderCell` and `PivotTable.Cell` are called again only when the function or its
+argument changes. A function written inline is a new one on every render of your component, and
+calls every row and every cell again. Write them at module level when they read only their
+argument, as every example does:
+
+```tsx
+function renderBodyRow(row: BodyRow) {
+    return (
+        <PivotTable.Row rowIndex={row.rowIndex}>{renderCell}</PivotTable.Row>
+    );
+}
+
+const renderValue = (state: CellState) => <Value state={state} />;
+```
+
+When one needs your component's state, keep it stable with `useCallback`, and its dependencies as
+few as they can be:
+
+```tsx
+import {
+    type CellState,
+    PivotTable,
+    type ValueGridCell,
+} from "@fragiola/pivot-table-react";
+import { useCallback } from "react";
+
+function Cells({ cell, locale }: { cell: ValueGridCell; locale: string }) {
+    const renderValue = useCallback(
+        (state: CellState) =>
+            typeof state.value === "number"
+                ? state.value.toLocaleString(locale)
+                : "",
+        [locale],
+    );
+    return <PivotTable.Cell cell={cell}>{renderValue}</PivotTable.Cell>;
+}
+```
+
+A component that reads more (a header's label from the configuration, a hook like `useGroupToggle`)
+belongs in a component of its own that the children function renders (`<Header state={state} />`),
+so its hooks belong to it.
+
+## Create the model and the features once
+
+A new model identity is a new pivot table. Create it once (`useState(() => createPivotTableModel(...))`),
+or let `PivotTable.Root` make its own from `defaultConfig`, `records` and `fields`, read once at
+mount. Declare the features at module level (`const FEATURES = [dragAndDrop()]`): they are fixed
+when the model is made.
+
+```tsx
+const FEATURES = [dragAndDrop()];
+
+export function Report() {
+    const [model] = useState(() =>
+        createPivotTableModel(CONFIG, {
+            records: SALES,
+            fields: FIELDS,
+            features: FEATURES,
+        }),
+    );
+    return <PivotTable.Root model={model}>{/* … */}</PivotTable.Root>;
+}
+```
+
+## Give records a new array only when they change
+
+`PivotTable.Root` runs `records.set` when its `records` prop is a new array, and `records.set`
+indexes everything again. Keep the array's identity while the data is the same (from your data
+cache, or `useMemo`), and give a new one when it changes.
+
+## Large tables
+
+For thousands of visible lines, `virtualization()` renders a window of rows and columns with
+overscan, sizes estimated then measured once, and sticky headers by structural style
+([Virtualization](/docs/guides/virtualization), the [large data](/examples/large-data) example).

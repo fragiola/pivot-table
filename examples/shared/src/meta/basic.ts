@@ -16,5 +16,5 @@ export default {
         "useGroupToggle",
         "Intl.NumberFormat",
     ],
-    docs: "/docs/getting-started",
+    docs: "/docs/getting-started/first-pivot-table",
 } satisfies ExampleMeta;

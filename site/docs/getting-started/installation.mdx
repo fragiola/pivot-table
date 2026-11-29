@@ -1,0 +1,121 @@
+---
+title: Installation
+description: Install the React package, which brings the core and re-exports it, and import each feature and pure helper from its own entry.
+---
+
+An app installs one package: `@fragiola/pivot-table-react`. It depends on the core
+`@fragiola/pivot-table` (at the exact same version) and re-exports all of it: the `PivotTable.*`
+primitives, the part hooks, the model, the aggregators and every core type come from the same
+import.
+
+## Install the package
+
+<Tabs items={["pnpm", "npm", "yarn"]}>
+    <Tab value="pnpm">
+        ```sh
+        pnpm add @fragiola/pivot-table-react
+        ```
+    </Tab>
+    <Tab value="npm">
+        ```sh
+        npm install @fragiola/pivot-table-react
+        ```
+    </Tab>
+    <Tab value="yarn">
+        ```sh
+        yarn add @fragiola/pivot-table-react
+        ```
+    </Tab>
+</Tabs>
+
+`react` and `react-dom` (`^19`) are peer dependencies: your app provides them. The package has no
+other runtime dependency, and ships ES modules only, with their type declarations.
+
+## Import the parts
+
+The primitives are one namespace, `PivotTable`; the hooks, the model and every core type are named
+exports of the same package:
+
+```tsx
+import {
+    createPivotTableModel,
+    PivotTable,
+    type PivotTableDocumentJson,
+    useFieldFilter,
+    useGroupToggle,
+    useValueControls,
+} from "@fragiola/pivot-table-react";
+```
+
+In JSX the parts are written with their namespace: `<PivotTable.Root>`, `<PivotTable.Table>`,
+`<PivotTable.Row>`, `<PivotTable.Cell>`.
+
+## Import a feature or a helper from its entry
+
+What not every pivot table needs lives on its own entry, so an app that never drags a field never
+ships the drag code. Each entry of the React package re-exports the core's entry of the same name
+(`@fragiola/pivot-table/export`, …); `/drag-and-drop` adds the `DropIndicator` primitive and
+`/virtualization` the `useVirtualWindow` hook:
+
+| entry | exports |
+| --- | --- |
+| `@fragiola/pivot-table-react/drag-and-drop` | `dragAndDrop()`, `DropIndicator` |
+| `@fragiola/pivot-table-react/virtualization` | `virtualization()`, `useVirtualWindow` |
+| `@fragiola/pivot-table-react/derive` | `bin`, `datePart` |
+| `@fragiola/pivot-table-react/export` | `toTsv`, `toCsv`, `toJson`, `textOf` |
+| `@fragiola/pivot-table-react/aggregators/stats` | `median`, `quantile`, `variance`, `stdev`, `statsAggregators` |
+
+```tsx
+import { median } from "@fragiola/pivot-table-react/aggregators/stats";
+import { datePart } from "@fragiola/pivot-table-react/derive";
+import {
+    DropIndicator,
+    dragAndDrop,
+} from "@fragiola/pivot-table-react/drag-and-drop";
+import { toCsv } from "@fragiola/pivot-table-react/export";
+
+const FEATURES = [dragAndDrop()];
+```
+
+[Drag and drop](/docs/guides/drag-and-drop), [Virtualization](/docs/guides/virtualization),
+[Derived fields](/docs/guides/derived-fields), [Export](/docs/guides/export) and
+[Aggregators](/docs/concepts/aggregators) show each one at work.
+
+## Without a framework
+
+The core is published on its own as `@fragiola/pivot-table`, for code that renders nothing: a
+server that loads a saved configuration and writes the table to CSV, a script, a test.
+
+```sh
+pnpm add @fragiola/pivot-table
+```
+
+```ts
+import { createPivotTableModel } from "@fragiola/pivot-table";
+import { toCsv } from "@fragiola/pivot-table/export";
+import { loadSales } from "./sales";
+
+const model = createPivotTableModel(
+    {
+        version: 1,
+        rows: ["region"],
+        cols: ["year"],
+        values: [{ aggregator: "sum", fields: ["revenue"] }],
+    },
+    { records: await loadSales() },
+);
+
+const csv = toCsv(model.get("table"));
+```
+
+An app never needs it: it comes with the React package. The framework-neutral snippets of these
+docs (the model, the commands, the reads) import from the core; in an app, the same names come
+from `@fragiola/pivot-table-react`.
+
+## What each entry costs
+
+An entry costs nothing until it is imported: the root holds the model, the commands, the built-in
+aggregators and the engine, and each feature and helper is its own subpath (`/drag-and-drop`,
+`/virtualization`, `/derive`, `/export`, `/aggregators/stats`), which an app that does not import it
+never ships. The core has no runtime dependency, and every package is ESM with
+`"sideEffects": false`, so a bundler drops what the app does not use.

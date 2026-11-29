@@ -1,0 +1,69 @@
+---
+title: PivotTable.Areas
+description: The field list's element - it holds the four areas (unused fields, rows, columns, values) and the drag and drop of fields between them.
+---
+
+`PivotTable.Areas` is the field list: a `div` holding the areas (`PivotTable.Area`) in the order and
+layout you choose, with your headings, your order buttons and anything else between them. It has
+no state of its own and renders no area by itself: you render the ones you want (a read-only
+table renders no field list at all).
+
+## Behaviour
+
+- It sits inside `PivotTable.Root`, anywhere: before the table, beside it, in a dialog of yours.
+- With `dragAndDrop()`, a field is dragged between the areas it holds, with the pointer or the
+  keyboard (Space grabs it on the field, the arrows go through the places it may take across the
+  areas, Enter drops it) ([drag and drop](/docs/guides/drag-and-drop)).
+
+It renders a `div` with `data-pivot-table-part="areas"`.
+
+## Usage
+
+```tsx title="field-list.tsx"
+import { type AreaName, PivotTable } from "@fragiola/pivot-table-react";
+
+const AREAS: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+const LABELS: Record<AreaName, string> = {
+    unused: "Fields",
+    rows: "Rows",
+    cols: "Columns",
+    values: "Values",
+};
+
+export function FieldList() {
+    return (
+        <PivotTable.Areas className="field-list">
+            {AREAS.map((area) => (
+                <section key={area} aria-label={LABELS[area]}>
+                    <h3>{LABELS[area]}</h3>
+                    <PivotTable.Area area={area} className="area">
+                        {(item) =>
+                            area === "values" ? (
+                                <PivotTable.Value valueId={item}>{item}</PivotTable.Value>
+                            ) : (
+                                <PivotTable.Field field={item}>{item}</PivotTable.Field>
+                            )
+                        }
+                    </PivotTable.Area>
+                </section>
+            ))}
+        </PivotTable.Areas>
+    );
+}
+```
+
+<Example id="full-ui" />
+
+## Props
+
+The field list's own props (`AreasProps`). It also takes the
+[common props](/docs/api/root#common-props) and every `div` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | | the areas (`PivotTable.Area`), laid out as you like |
+
+## State
+
+`AreasState` is empty: the field list shows nothing of its own, and the function forms of
+`className`, `style` and `render` receive `{}`.

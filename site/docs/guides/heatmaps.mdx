@@ -1,0 +1,132 @@
+---
+title: Heatmaps
+description: Colour each cell by its place on a value's scale - over the whole table, its row or its column - with value-scale-by and a CSS custom property of your own.
+---
+
+A heatmap is data, not a look. The model gives a value's scale, the smallest and the largest
+number of its cells, over the whole table, one row or one column; each cell works out its own
+place on that scale. The colours, the gradient, the legend and whether totals take part stay
+**yours**: the package paints nothing.
+
+<Example id="heatmap" />
+
+## A value's scale
+
+`get("value-scale-by", { valueId, scope, key? })` returns `{ min, max }` for one value:
+
+- `scope: "all"`: every leaf cell of the table;
+- `scope: "row"` with the row's `key`: the cells of that row line;
+- `scope: "col"` with the column's `key`: the cells of that column line.
+
+```ts
+const all = model.get("value-scale-by", { valueId: "units", scope: "all" });
+const desks = model.get("value-scale-by", { valueId: "units", scope: "row", key: ["Desk"] });
+const march = model.get("value-scale-by", { valueId: "units", scope: "col", key: [3] });
+// each: { min: number | null, max: number | null }
+```
+
+The scale spans the leaf cells only, never the subtotals or grand totals, which would flatten it
+(an axis with no field counts its total line, the only one it has). Cells with no number are left
+out; with none at all, `min` and `max` are `null`. A scale is cached per payload until the
+computation changes.
+
+## A cell's place on it
+
+Each cell reads the scale for its own value and its own line, from `CellState` (`valueId`,
+`rowKey`, `colKey`), and turns it into a number from 0 to 1. Totals are skipped here, so they stay
+plain:
+
+```ts title="heat.ts"
+import type { CellState, PivotTableModel } from "@fragiola/pivot-table-react";
+
+export type Scope = "all" | "row" | "col";
+
+/** The cell's place on its value's scale, 0 to 1; undefined for a total or a cell with no number. */
+export function heatOf(model: PivotTableModel, state: CellState, scope: Scope): number | undefined {
+    if (state.subtotal || state.total || state.valueId === null || typeof state.value !== "number") {
+        return undefined;
+    }
+    const { min, max } = model.get("value-scale-by", {
+        valueId: state.valueId,
+        scope,
+        ...(scope === "row" && { key: [...state.rowKey] }),
+        ...(scope === "col" && { key: [...state.colKey] }),
+    });
+    if (min === null || max === null || max === min) return 1;
+    return (state.value - min) / (max - min);
+}
+```
+
+A linear place is one choice; a logarithmic one (`Math.log1p`), quantile buckets or a diverging
+scale around zero are the same few lines.
+
+## Painting it with CSS
+
+Hand the number to CSS as a custom property and let a rule mix the colour. Here a layer behind
+the text, so the text keeps the table's contrast:
+
+```tsx title="heat-value.tsx"
+import { type CellState, usePivotTable } from "@fragiola/pivot-table-react";
+import type { CSSProperties } from "react";
+import { heatOf, type Scope } from "./heat";
+
+export function HeatValue({ state, scope }: { state: CellState; scope: Scope }) {
+    const { model } = usePivotTable();
+    const text = state.value === null ? "" : String(state.value);
+    const heat = heatOf(model, state, scope);
+    if (heat === undefined) return text;
+    return (
+        <>
+            <span aria-hidden className="heat" style={{ "--heat": heat } as CSSProperties} />
+            <span className="heat-value">{text}</span>
+        </>
+    );
+}
+```
+
+```css title="heat.css"
+[data-pivot-table-part="cell"] {
+    position: relative;
+}
+
+.heat {
+    position: absolute;
+    inset: 0;
+    background: var(--heat-color, steelblue);
+    opacity: calc(var(--heat) * 0.6);
+}
+
+.heat-value {
+    position: relative;
+}
+```
+
+Render it from `PivotTable.Cell`'s children function:
+
+```tsx
+const renderValue = (state: CellState) => <HeatValue state={state} scope="all" />;
+
+<PivotTable.Cell cell={cell}>{renderValue}</PivotTable.Cell>;
+```
+
+`color-mix(in oklab, var(--heat-color) calc(var(--heat) * 100%), transparent)` as the cell's own
+background works as well, without the extra layer.
+
+## Switching the scope
+
+The scope is the app's state. The example keeps it in a React context the cells read, so changing
+it renders the cells again with their new place:
+
+```tsx
+const ScopeContext = createContext<Scope>("all");
+
+function Value({ state }: { state: CellState }) {
+    const scope = useContext(ScopeContext);
+    return <HeatValue state={state} scope={scope} />;
+}
+```
+
+The colour alone says nothing to a screen reader or to a reader who cannot tell the shades apart:
+the number stays in the cell, and a legend ("fewer units" to "more units") says what the colour
+means. Each theme of the examples sets its own `--pt-heat` colour; yours can follow your palette
+and your dark mode.

@@ -1,0 +1,52 @@
+---
+title: PivotTable.Cols
+description: The head's rows - a children function called once per column header level with its grid row index. It renders no element of its own.
+---
+
+`PivotTable.Cols` lists the rows of the table's head: one per column header level. It renders no
+element: it calls your children function with each head row's grid row index, and you render a
+`PivotTable.Row` for it. Put it inside `PivotTable.Head`.
+
+## Behaviour
+
+- The head has one row per column field level, plus one for the values when two or more of them
+  are laid along the columns, and at least one (the corner's) with no column field.
+- The grid row indexes of the head come first (`0`, `1`, …): the body's rows continue after them.
+- A stable children function (a module function, `useCallback`) is called again only for the rows
+  that change; an inline one is called for every row on each render of the parent.
+
+## Usage
+
+```tsx title="head-rows.tsx"
+import { type GridCell, PivotTable } from "@fragiola/pivot-table-react";
+
+export function HeadRows() {
+    return (
+        <PivotTable.Head>
+            <PivotTable.Cols>{renderHeadRow}</PivotTable.Cols>
+        </PivotTable.Head>
+    );
+}
+
+function renderHeadRow(rowIndex: number) {
+    return (
+        <PivotTable.Row rowIndex={rowIndex} className="head-row">
+            {renderCell}
+        </PivotTable.Row>
+    );
+}
+
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") return <PivotTable.HeaderCell cell={cell} />;
+    return <PivotTable.Cell cell={cell} />;
+}
+```
+
+## Props
+
+`ColsProps`: it takes no element props (there is no element).
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `(rowIndex: number) => ReactNode` | required | called per row of the head (one per column header level), with its grid row index: render a `PivotTable.Row` |

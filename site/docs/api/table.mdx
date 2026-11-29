@@ -1,0 +1,99 @@
+---
+title: PivotTable.Table
+description: The table element - a treegrid in the compact row layout, a grid in the tabular one, with one tab stop and a roving focus over every header and cell.
+---
+
+`PivotTable.Table` renders the computed table as a `table`: its head (`PivotTable.Head`) and its
+body (`PivotTable.Body`) go inside. Its role and its keyboard come from the engine; its accessible
+name (`aria-label` or `aria-labelledby`), its caption and its styles are yours.
+
+## Behaviour
+
+- In the **compact** row layout (the default) it is a `treegrid`: one tree column of row headers,
+  each group a row with `aria-level` and `aria-expanded`. In the **tabular** layout it is a `grid`:
+  a row header column per row field, with row spans, each group collapsed from a toggle of yours
+  ([subtotals and layouts](/docs/guides/subtotals-and-layouts)).
+- The whole table is one tab stop: the focus roves over every header and data cell, and a spanned
+  header is one stop. After a command (a collapse, an order) the focus stays on its stop.
+- With `virtualization()`, it carries `aria-rowcount` and `aria-colcount` (the whole table's), and
+  each row and cell its index ([virtualization](/docs/guides/virtualization)).
+
+It renders a `table` with `data-pivot-table-part="table"` and `role="treegrid"` or `role="grid"`.
+
+## Keyboard
+
+On a header or a cell of the table ([keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)):
+
+| key | action |
+| --- | --- |
+| Arrow keys | move to the next stop that way; moving out of a spanned cell keeps the row or column the focus came from |
+| Home, End | the first, the last stop of the row |
+| Ctrl+Home, Ctrl+End | the first, the last stop of the table |
+| PageUp, PageDown | a page of rows up or down (the root's `pageSize`, or the rows in view with a virtual window) |
+| Enter, Space | on a group header, collapse or expand the group |
+| Right | in the compact tree column, expand a collapsed group, or go to its first child |
+| Left | in the compact tree column, collapse an expanded group, or go to its parent |
+
+In a right-to-left table, Left and Right swap: each arrow moves the way it points
+([right-to-left](/docs/guides/rtl)).
+
+## Usage
+
+```tsx title="sales-grid.tsx"
+import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
+
+export function SalesGrid() {
+    return (
+        <PivotTable.Table
+            aria-label="Revenue by region and year"
+            className={(state) => `table table-${state.rowLayout}`}
+        >
+            <PivotTable.Head>
+                <PivotTable.Cols>{renderHeadRow}</PivotTable.Cols>
+            </PivotTable.Head>
+            <PivotTable.Body>
+                <PivotTable.Rows>{renderBodyRow}</PivotTable.Rows>
+            </PivotTable.Body>
+        </PivotTable.Table>
+    );
+}
+
+function renderHeadRow(rowIndex: number) {
+    return <PivotTable.Row rowIndex={rowIndex}>{renderCell}</PivotTable.Row>;
+}
+
+function renderBodyRow(row: BodyRow) {
+    return <PivotTable.Row rowIndex={row.rowIndex}>{renderCell}</PivotTable.Row>;
+}
+
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") {
+        return (
+            <PivotTable.HeaderCell cell={cell}>
+                {(state) => (state.total ? "Total" : String(state.key.at(-1)))}
+            </PivotTable.HeaderCell>
+        );
+    }
+    return <PivotTable.Cell cell={cell}>{(state) => String(state.value ?? "")}</PivotTable.Cell>;
+}
+```
+
+<Example id="keyboard" />
+
+## Props
+
+The table's own props (`TableProps`). It also takes the [common props](/docs/api/root#common-props)
+and every `table` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | | its head and body (`PivotTable.Head`, `PivotTable.Body`) |
+
+## State
+
+What `className`, `style` and `render` receive (`TableState`):
+
+| field | type | description |
+| --- | --- | --- |
+| `rowLayout` | `RowLayout` | `compact` (a treegrid, one tree column) or `tabular` (a grid, a column per row field) |

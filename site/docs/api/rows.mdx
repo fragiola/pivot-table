@@ -1,0 +1,73 @@
+---
+title: PivotTable.Rows
+description: The body's rows - a children function called once per visible row line, the virtual window's lines with virtualization(). It renders no element.
+---
+
+`PivotTable.Rows` lists the rows of the table's body: one per visible row line (a group, a leaf, a
+subtotal, the grand total). It renders no element of its own: it calls your children function with
+each row as a `BodyRow` (`{ rowIndex, line }`), and you render a `PivotTable.Row` with its
+`rowIndex`. Put it inside `PivotTable.Body`.
+
+## Behaviour
+
+- A row's `rowIndex` is its grid row index (after the head's rows); its `line` is the
+  `VisibleLine` it shows: its `key`, `depth`, `kind` (`group`, `leaf`, `subtotal` or `total`),
+  `collapsed`, `path` and `valueId` ([the model](/docs/api/model)).
+- A stable children function is called again only for the rows that change: a collapse calls it
+  for the group's row and the rows it moved, never for the others; a focus move calls it for none.
+- With `virtualization()` it renders only the window's lines, between two spacer rows (`tr`
+  elements with `data-pivot-table-part="spacer"`, `data-axis="rows"`, `data-side` `before` or
+  `after`, `aria-hidden`, sized by structural style) standing for the lines left out. Installing
+  the feature is enough: `PivotTable.Rows` needs no other prop
+  ([virtualization](/docs/guides/virtualization)).
+
+## Usage
+
+```tsx title="body-rows.tsx"
+import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
+
+export function BodyRows() {
+    return (
+        <PivotTable.Body>
+            <PivotTable.Rows>{renderBodyRow}</PivotTable.Rows>
+        </PivotTable.Body>
+    );
+}
+
+// a module function: stable, called only for the rows that entered or moved
+function renderBodyRow(row: BodyRow) {
+    return (
+        <PivotTable.Row
+            rowIndex={row.rowIndex}
+            className={row.line.kind === "total" ? "row row-total" : "row"}
+        >
+            {renderCell}
+        </PivotTable.Row>
+    );
+}
+
+function renderCell(cell: GridCell) {
+    if (cell.part === "corner") return <PivotTable.Corner />;
+    if (cell.part === "header-cell") return <PivotTable.HeaderCell cell={cell} />;
+    return <PivotTable.Cell cell={cell} />;
+}
+```
+
+<Example id="large-data" />
+
+## Props
+
+`RowsProps`: it takes no element props (there is no element).
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `(row: BodyRow) => ReactNode` | required | called per visible row line (the window's, with `virtualization()`): render a `PivotTable.Row` with its `rowIndex` |
+
+## Row
+
+What the children function receives (`BodyRow`):
+
+| field | type | description |
+| --- | --- | --- |
+| `rowIndex` | `number` | the row's grid row index, after the head's rows |
+| `line` | `VisibleLine` | the row line it shows |

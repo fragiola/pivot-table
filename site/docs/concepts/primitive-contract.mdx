@@ -1,0 +1,135 @@
+---
+title: The primitive contract
+description: What every PivotTable part accepts and guarantees (its element, ref, handlers, class, style and data attributes), so each one composes the same way.
+---
+
+Every part of `PivotTable.*`, and `DropIndicator` from `/drag-and-drop`, follows one contract,
+the same in every Fragiola library. Learn it once and every part composes the same way with your
+components, your styling and your tests. A part renders **nothing of its own** but its element:
+no text, no class name, no accessible name, no style beyond the structural.
+
+## What a part accepts
+
+| prop | what it does |
+| --- | --- |
+| `render` | replaces the element: an element whose props are merged with the part's (`render={<section />}`), or `(props, state) => element`. Never `asChild` |
+| `ref` | a plain prop, merged with the part's own ref (the engine needs the element) |
+| `className` | a string, or a function of the part's state returning one |
+| `style` | an object, or a function of the part's state returning one; the part's structural keys win |
+| event handlers | composed: the part's runs first, then yours |
+| any other DOM prop | passed to the element (`aria-label`, `id`, `title`, `data-*`, …) |
+
+```tsx
+<PivotTable.Row
+    rowIndex={row.rowIndex}
+    className={(state) => (state.total ? "row row-total" : "row")}
+    onDoubleClick={() => openDetails(row.line.key)}
+>
+    {renderCell}
+</PivotTable.Row>
+
+<PivotTable.Cell
+    cell={cell}
+    style={(state) => ({ opacity: state.count === 0 ? 0.5 : 1 })}
+>
+    {renderValue}
+</PivotTable.Cell>
+```
+
+A `render` function receives the props to spread (attributes, handlers and a callback `ref`) and
+the part's state, so the element can follow it:
+
+```tsx
+<PivotTable.Field
+    field={name}
+    render={(props, state) => (
+        <button type="button" {...props} aria-pressed={state.filtered}>
+            {fieldLabel(state.field)}
+        </button>
+    )}
+/>
+```
+
+## Handlers are composed
+
+The table's keyboard lives on the root: a key on a header or a cell is the engine's first, then
+your `onKeyDown` hears it, with `event.defaultPrevented` true when the engine took it. A key whose
+target is your own control inside a header (a button, an input) is never the table's: your control
+keeps its keys.
+
+```tsx
+<PivotTable.Root
+    model={model}
+    onKeyDown={(event) => {
+        if (event.defaultPrevented) return; // an arrow, Home, End, Enter on a group…
+        if (event.key === "Delete") clearSelection();
+    }}
+>
+    {/* … */}
+</PivotTable.Root>
+```
+
+## Each part's state
+
+`className`, `style` and `render` functions receive the part's state:
+
+| part | state |
+| --- | --- |
+| `Root` | `dragging`, `rowLayout` |
+| `Area` | `area`, `dropTarget`, `empty` |
+| `Field` | `field`, `area`, `datatype`, `filtered`, `dragging` |
+| `Value` | `valueId`, `value` (its aggregator, fields, options), `kind` |
+| `Table` | `rowLayout` |
+| `Row` | `rowIndex`, `head`, `level`, `subtotal`, `total`, `collapsed`, `expanded` |
+| `HeaderCell` | `axis`, `key`, `kind`, `level`, `valueId`, `group`, `collapsed`, `subtotal`, `total`, `missing`, `continued`, `tabStop`, `focused` |
+| `Cell` | `value`, `kind`, `count`, `valueId`, `rowKey`, `colKey`, `subtotal`, `total`, `tabStop`, `focused` |
+| `DropIndicator` | `area`, `index` |
+| `Areas`, `Head`, `Body`, `Corner` | nothing of their own |
+
+The [API pages](/docs/api/root) describe each field.
+
+## Structural style only
+
+A part sets a style only where the behaviour needs one, and those keys win over yours:
+
+- with `virtualization()`: `PivotTable.Head`, `PivotTable.Corner` and the row headers are sticky
+  (`position: sticky` and their offsets), and the spacers standing for the lines out of the window
+  get their size;
+- with `dragAndDrop()`: a field gets `touch-action: none`, so a touch drags it instead of scrolling.
+
+Everything else (colours, borders, padding, the indentation of a compact row header, the toggle's
+rotation) is yours, from the state.
+
+```tsx
+// with dragAndDrop(): touch-action stays "none", the colour is yours
+<PivotTable.Field field={name} style={{ touchAction: "auto", color: "navy" }} />
+```
+
+## Part attributes
+
+Every element a part renders carries `data-pivot-table-part` (`root`, `areas`, `area`, `field`,
+`value`, `table`, `head`, `body`, `row`, `corner`, `header-cell`, `cell`, `toggle`,
+`drop-indicator`, `spacer`), its position (`data-axis`, `data-level`, `data-row-index`,
+`data-col-index`, …) and its state. Style with them, or select them in a test, and every adapter
+gives the same attributes ([Part and state attributes](/docs/concepts/state-attributes)).
+
+## Boolean state is present or absent
+
+A boolean `data-*` is present (`data-collapsed=""`) or absent, never `"false"`, so
+`[data-collapsed]` in CSS and `data-collapsed:` in Tailwind select exactly the collapsed groups.
+ARIA keeps its own values (`aria-expanded="false"`).
+
+## Roles and native elements
+
+The parts render native table elements with their roles: a `table` (`treegrid` in the compact
+layout, `grid` in the tabular one), `thead` and `tbody` (`rowgroup`), `tr` (`row`), `th`
+(`columnheader` or `rowheader`) and `td` (`gridcell`), with `colspan` and `rowspan` past one. A
+`render` that swaps a part for a CSS-grid `div` keeps the role and the attributes; the spans come in
+the part's `GridCell` (`rowSpan`, `colSpan`) for your grid placement.
+
+## Your own element for a part
+
+When `render` is not enough (you need your own handlers and content order), the part hook gives
+the same state and props for your element: `useHeaderCell(cell)`, `useCell(cell)`,
+`useField(name)`, `useValue(valueId)`. Spread its `props` and the element is the part, with its
+role, its position attributes and its tab stop ([Composition](/docs/concepts/composition)).

@@ -1,0 +1,85 @@
+---
+title: PivotTable.Cell
+description: A value cell - a td with its aggregated value, kind and record count in its state, a stop of the roving focus, whose formatting is yours.
+---
+
+`PivotTable.Cell` renders a value cell as a `td` (`role="gridcell"`). `PivotTable.Row`'s children
+function gives its `cell` (`cell.part === "cell"`). Its state holds the aggregated value as data (a
+number, a scalar, a list, or `null`), its aggregator's `kind` and how many records it holds: the
+formatting is yours (`Intl.NumberFormat`). Its part hook, [`useCell`](/docs/api/hooks#usecell),
+gives the same state and attributes for a `td` of your own, with your handlers (a drill-down).
+
+## Behaviour
+
+- It subscribes to its own value and attributes only: it renders again when they change, never for
+  another cell's change.
+- Its `children` are nodes, or a function of its state called again only when the state changes. A
+  collapse that only moves the cell (its row or column index) updates its element's position
+  attributes and keeps its state, so your formatting is not called again.
+- `rowKey` and `colKey` are what a drill-down reads: `model.get("cell-records-by", { rowKey,
+  colKey })` gives the records behind the cell ([drill-down](/docs/guides/drill-down)), and
+  `model.get("value-scale-by", …)` a heatmap's scale ([heatmaps](/docs/guides/heatmaps)).
+- It is a stop of the roving focus ([`PivotTable.Table`](/docs/api/table)).
+
+It renders a `td` with `data-pivot-table-part="cell"`, `role="gridcell"`, `tabindex` (`0` on the
+tab stop, else `-1`), `data-row-index`, `data-col-index`, `data-value-id` and, present or absent,
+`data-subtotal`, `data-total` and `data-focused`; with `virtualization()`, `aria-colindex`.
+
+## Usage
+
+```tsx title="value-cell.tsx"
+import { type CellState, PivotTable, type ValueGridCell } from "@fragiola/pivot-table-react";
+
+const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+// a module function of the state: called again only when the cell's value changes
+function renderValue(state: CellState) {
+    if (typeof state.value === "number") return money.format(state.value);
+    return state.value === null ? "" : String(state.value);
+}
+
+export function ValueCell({ cell }: { cell: ValueGridCell }) {
+    return (
+        <PivotTable.Cell
+            cell={cell}
+            className={(state) => (state.subtotal || state.total ? "cell cell-total" : "cell")}
+        >
+            {renderValue}
+        </PivotTable.Cell>
+    );
+}
+```
+
+<Example id="heatmap" />
+
+## Props
+
+The cell's own props (`CellProps`). It also takes the [common props](/docs/api/root#common-props)
+and every `td` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `cell` | `ValueGridCell` | required | the value cell part `PivotTable.Row`'s children function gives |
+| `children` | `ReactNode \| ((state: CellState) => ReactNode)` | | its content (the value formatted), or a function of its state, called again only when the state changes |
+
+## State
+
+What `className`, `style`, `render` and a children function receive (`CellState`, the same as
+[`useCell`](/docs/api/hooks#usecell)'s):
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `CellValue` | its aggregator's value: a number, a scalar, a list (`listUnique`), or `null` with no record or no value |
+| `kind` | `AggregatorKind \| undefined` | its aggregator's kind; undefined where the lines show no cell (a group without subtotals) |
+| `count` | `number` | how many records it holds |
+| `valueId` | `string \| null` | the value it shows |
+| `rowKey` | `KeyPath` | its row's key (drill down with `cell-records-by`) |
+| `colKey` | `KeyPath` | its column's key |
+| `subtotal` | `boolean` | a group's subtotal on either axis |
+| `total` | `boolean` | a grand total on either axis |
+| `tabStop` | `boolean` | it is the table's tab stop (`tabindex="0"`) |
+| `focused` | `boolean` | it has the focus |

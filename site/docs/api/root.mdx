@@ -1,0 +1,209 @@
+---
+title: PivotTable.Root
+description: The pivot table's root element. It owns the engine of its model, maps its controlled props onto commands and gives every part inside its subscriptions.
+---
+
+`PivotTable.Root` is the outermost part of a pivot table. It holds a model (the one you pass, or
+one it makes from its props), makes the engine of that model (the table's keyboard, the roving
+focus, the focus after commands, the installed features), attaches the engine to its element and
+renders only its children: you compose `PivotTable.Areas`, `PivotTable.Table` and anything of
+yours inside it. Every part and hook of the package works inside a root.
+
+## Behaviour
+
+- **Its own model, or yours.** Without `model`, the root makes one at mount from `config` (or
+  `defaultConfig`), `records`, `fields`, `aggregators`, `features` and `createId`, and reads these
+  options once. With `model`, it uses yours (`createPivotTableModel`, kept by `useState`): a new
+  model identity is a new pivot table, its engine made again and every part rendered again.
+- **Controlled props are commands.** A new `config` is applied with `document.set` (the parts of
+  the document it does not change keep their computation), and so is the last `config` when the
+  model's document moved away from it: a change the app did not take is put back at the next
+  render. `onConfigChange` hears every change of the document except the root's own. A new
+  `records` array (by identity) runs `records.set`
+  ([persistence and undo](/docs/guides/persistence-and-undo)).
+- **The engine.** It listens to the keys on the table (one tab stop, a roving focus over every
+  header and cell), keeps the focus on its stop after a command, and runs the `features`
+  (`[dragAndDrop()]`, `[virtualization()]`). PageUp and PageDown move by `pageSize` rows, or by
+  the rows in view with a virtual window. A new `pageSize` makes a new engine.
+- **Fine-grained renders.** Every part subscribes to its own slice of the model and the engine: a
+  change renders the parts whose value or attributes changed and nothing else
+  ([the computation and performance](/docs/concepts/computation)).
+- **Announcements as data.** `onAnnounce` receives what the engine announces, as an
+  `Announcement` (`{ kind, field?, axis?, key?, valueId?, collapsed?, to? }`): a command committed
+  (`group.toggle`, `filter.only`, `order.set`, …) or a drag's step (`grab`, `drag-over`, `drop`,
+  `cancel`). Put your words in a live region ([the engine](/docs/api/engine)).
+- **Access from outside.** `pivotTableRef` gives a toolbar or a test outside the root its model and
+  engine ([`usePivotTableRef`](/docs/api/hooks#usepivottableref)).
+- With `virtualization()`, the root is the element that scrolls by default: give it a height and
+  `overflow: auto` ([virtualization](/docs/guides/virtualization)).
+
+It renders a `div` with `data-pivot-table-part="root"`, `data-row-layout` (`compact` or `tabular`)
+and, with `dragAndDrop()`, `data-dragging` while a field is being dragged.
+
+## Usage
+
+An uncontrolled root: it makes its model from the configuration, the records and the fields.
+
+```tsx title="sales-table.tsx"
+import {
+    type Announcement,
+    type FieldConfig,
+    PivotTable,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-react";
+import { useState } from "react";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "region", datatype: "string" },
+    { name: "year", datatype: "number" },
+    { name: "revenue", datatype: "number" },
+];
+
+const RECORDS = [
+    { region: "East", year: 2024, revenue: 1200 },
+    { region: "East", year: 2025, revenue: 900 },
+    { region: "West", year: 2024, revenue: 640 },
+];
+
+export function SalesTable() {
+    const [message, setMessage] = useState("");
+    const announce = (announcement: Announcement) => {
+        if (announcement.kind === "group.toggle") {
+            setMessage(announcement.collapsed ? "Collapsed" : "Expanded");
+        }
+    };
+    return (
+        <PivotTable.Root
+            defaultConfig={CONFIG}
+            records={RECORDS}
+            fields={FIELDS}
+            onAnnounce={announce}
+            className={(state) => `pivot ${state.rowLayout}`}
+        >
+            <PivotTable.Table aria-label="Revenue by region and year">
+                {/* PivotTable.Head and PivotTable.Body */}
+            </PivotTable.Table>
+            <p role="status">{message}</p>
+        </PivotTable.Root>
+    );
+}
+```
+
+A controlled root: the app holds the configuration and hears every change the table makes to it.
+
+```tsx title="controlled-table.tsx"
+import {
+    PivotTable,
+    type PivotTableDocument,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-react";
+import { useState } from "react";
+
+type Config = PivotTableDocumentJson | PivotTableDocument;
+
+export function ControlledTable({ records }: { records: readonly object[] }) {
+    const [config, setConfig] = useState<Config>({
+        version: 1,
+        rows: ["region"],
+        cols: ["year"],
+        values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+    });
+    return (
+        <PivotTable.Root config={config} onConfigChange={setConfig} records={records}>
+            <button
+                type="button"
+                onClick={() => setConfig({ ...config, rowLayout: "tabular" })}
+            >
+                Tabular layout
+            </button>
+            <PivotTable.Table aria-label="Revenue">{/* … */}</PivotTable.Table>
+        </PivotTable.Root>
+    );
+}
+```
+
+<Example id="controlled-and-persistence" />
+
+## Props
+
+The root's own props (`RootProps<T, F>`). It also takes the [common props](#common-props) and every
+`div` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `model` | `PivotTableModel<T, F>` | | a model the app made (`createPivotTableModel`), kept by the app; a new identity is a new pivot table. Without it the root makes its own |
+| `defaultConfig` | `PivotTableDocumentJson<T> \| PivotTableDocument<T>` | `{ version: 1 }` | the document of the model the root makes (uncontrolled) |
+| `config` | `PivotTableDocumentJson<T> \| PivotTableDocument<T>` | | the document, controlled: a new one is applied with `document.set` |
+| `onConfigChange` | `(config: PivotTableDocument<T>) => void` | | called with the document after every command that changes it (not after `config`'s own) |
+| `records` | `RecordsInput<T>` | `[]` | the records: objects, or arrays whose first row is the header; a new array is applied with `records.set` |
+| `fields` | `readonly FieldConfig<T>[]` | | the fields of the model the root makes (read once, at mount) |
+| `aggregators` | `readonly Aggregator[]` | the built-ins | the aggregators of the model the root makes (read once, at mount) |
+| `features` | `F` (`readonly AnyFeature[]`) | `[]` | the features of the model the root makes (`[dragAndDrop()]`; read once, at mount) |
+| `createId` | `() => string` | | a new value's id, for the model the root makes (read once, at mount) |
+| `pageSize` | `number` | `10` | how many rows PageUp and PageDown move without a virtual window |
+| `onAnnounce` | `(announcement: Announcement) => void` | | what the engine announces (a command, a drag's step), for the app's live region |
+| `pivotTableRef` | `PivotTableRef<T, F>` | | access to the model and the engine from outside the root (`usePivotTableRef`, `createPivotTableRef`) |
+| `children` | `ReactNode` | | the field list, the table, your toolbar and live region |
+
+## State
+
+What `className`, `style` and `render` receive (`RootState`):
+
+| field | type | description |
+| --- | --- | --- |
+| `dragging` | `boolean` | a field is being dragged (with `dragAndDrop()`) |
+| `rowLayout` | `RowLayout` | `compact` (a treegrid, one tree column) or `tabular` (a grid, a column per row field) |
+
+## Common props
+
+Every part that renders an element takes these on top of its element's attributes
+(`PrimitiveProps<State>`). The part's props type joins them to its element's own attributes,
+without `className`, `style` and `children`, which the part resolves itself:
+`DivPrimitiveProps<State>` for a `div` (the root, the field list, an area, a field, a value, the
+drop indicator), `TablePrimitiveProps<State>` for the `table`, `SectionPrimitiveProps<State>` for
+the `thead` and the `tbody`, `RowPrimitiveProps<State>` for a `tr`, and
+`CellPrimitiveProps<State>` for a `th` or a `td` (the corner, a header cell, a cell).
+
+| prop | type | description |
+| --- | --- | --- |
+| `render` | `RenderProp<State>` | replaces the element: an element whose props are merged (`render={<section />}`), or a function `(props, state) => element` (never `asChild`) |
+| `className` | `string \| ((state: State) => string \| undefined)` | a class, or a function of the part's state |
+| `style` | `CSSProperties \| ((state: State) => CSSProperties \| undefined)` | a style, or a function of the state; the structural keys a part sets (sticky position, a spacer's size, a draggable's `touch-action`) win |
+| `ref` | `Ref<HTMLElement>` | a plain prop (no `forwardRef`), merged with the part's own |
+
+Handlers you pass are composed with the part's, the part's first. A `render` function receives
+`RenderedProps` (the element's attributes, the part's `data-*` and a callback `ref`): spread them
+on the element it returns, which may be any element.
+
+```tsx title="area-fieldset.tsx"
+import { PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
+
+function renderArea(props: RenderedProps) {
+    return <fieldset {...props} />;
+}
+
+export function RowsArea() {
+    return (
+        <PivotTable.Area area="rows" aria-label="Rows" render={renderArea}>
+            {(field) => <PivotTable.Field field={field}>{field}</PivotTable.Field>}
+        </PivotTable.Area>
+    );
+}
+```
+
+The parts render no text and no accessible name of their own: the table's `aria-label`, a field's
+label and a toggle's name are yours. Their state is in `data-*` attributes, present (empty) or
+absent, so `[data-collapsed]` is the selector
+([the primitive contract](/docs/concepts/primitive-contract),
+[part and state attributes](/docs/concepts/state-attributes)).
+
+A part hook gives the same attributes for your own element as a `PartProps` record (ARIA, `data-*`,
+`role`, `tabIndex`, `colSpan`, `rowSpan` and the structural `style`): spread it
+([hooks](/docs/api/hooks)).

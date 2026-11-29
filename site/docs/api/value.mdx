@@ -1,0 +1,84 @@
+---
+title: PivotTable.Value
+description: A value of the values area - an aggregator over its input fields, with its id in data attributes and your controls inside.
+---
+
+`PivotTable.Value` renders one value in the values area: a `div` with your content, usually its
+label and its controls (an aggregator select, the input fields' selects, a remove button) wired by
+[`useValueControls`](/docs/api/hooks#usevaluecontrols). `PivotTable.Area area="values"`'s children
+function gives its id. Its part hook, [`useValue`](/docs/api/hooks#usevalue), gives the same state
+and attributes for an element of your own.
+
+## Behaviour
+
+- A value is an aggregator over its input fields (`{ id, aggregator, fields, options? }` in the
+  document). Its state carries the value and its aggregator's `kind` (`count`, `number`, `ratio`,
+  `text`, `scalar`), which tells your formatting how to show its cells.
+- After a `value.remove`, a part still mounted for the value has `value` and `kind` undefined.
+- With two values or more, the values make a header level of their own, on the columns or on the
+  rows (`values.set-axis`) ([aggregators](/docs/concepts/aggregators)).
+
+It renders a `div` with `data-pivot-table-part="value"`, `data-area="values"` and `data-value-id`.
+
+## Usage
+
+```tsx title="value-item.tsx"
+import { PivotTable, useValueControls } from "@fragiola/pivot-table-react";
+
+export function ValueItem({ valueId }: { valueId: string }) {
+    return (
+        <PivotTable.Value
+            valueId={valueId}
+            className={(state) => `value value-${state.kind ?? "none"}`}
+        >
+            <AggregatorSelect valueId={valueId} />
+        </PivotTable.Value>
+    );
+}
+
+function AggregatorSelect({ valueId }: { valueId: string }) {
+    const { state, setAggregator, remove } = useValueControls(valueId);
+    if (!state.value) return null;
+    return (
+        <>
+            <select
+                aria-label="Aggregator"
+                value={state.value.aggregator}
+                onChange={(event) => setAggregator(event.target.value)}
+            >
+                {state.aggregators.map((each) => (
+                    <option key={each.id} value={each.id}>
+                        {each.id}
+                    </option>
+                ))}
+            </select>
+            <button type="button" aria-label="Remove value" onClick={remove}>
+                ×
+            </button>
+        </>
+    );
+}
+```
+
+<Example id="multiple-values" />
+
+## Props
+
+The value's own props (`ValueProps<T>`). It also takes the
+[common props](/docs/api/root#common-props) and every `div` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `valueId` | `string` | required | the value's id, as the values area's children function gives it |
+| `children` | `ReactNode` | | its content: its label, its aggregator picker (yours, wired by `useValueControls`) |
+
+## State
+
+What `className`, `style` and `render` receive (`ValueState<T>`, the same as
+[`useValue`](/docs/api/hooks#usevalue)'s):
+
+| field | type | description |
+| --- | --- | --- |
+| `valueId` | `string` | the value's id |
+| `value` | `Value<T> \| undefined` | the value: its aggregator, its input fields, its options; undefined once removed |
+| `kind` | `AggregatorKind \| undefined` | its aggregator's kind: `count`, `number`, `ratio`, `text` or `scalar` |

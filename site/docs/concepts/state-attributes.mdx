@@ -1,0 +1,153 @@
+---
+title: Part and state attributes
+description: Every element carries its part, its position and its state as data attributes, present or absent, so CSS, Tailwind and your tests read the same thing.
+---
+
+The package ships no class name and no CSS. Instead, every element a part renders says what it is
+and what state it is in, as `data-*` attributes and ARIA: `data-pivot-table-part` names the part,
+the position attributes say where it sits, and the boolean state is present or absent. Select them
+in a stylesheet, in Tailwind variants, in a test or in an end-to-end spec: the core computes them
+from the state, so a server render and every adapter carry the same ones.
+
+## The part attribute
+
+`data-pivot-table-part` is on every element:
+
+| value | element | what it is |
+| --- | --- | --- |
+| `root` | `div` | `PivotTable.Root` |
+| `areas` | `div` | the field list |
+| `area` | `div` | an area: `data-area` is `unused`, `rows`, `cols` or `values` |
+| `field` | `div` | a field in an area |
+| `value` | `div` | a value in the values area |
+| `table` | `table` | the table (`treegrid` or `grid`) |
+| `head`, `body` | `thead`, `tbody` | its row groups |
+| `row` | `tr` | a head row or a row line |
+| `corner` | `td` | above the row headers, before the column headers |
+| `header-cell` | `th` | a column or a row header |
+| `cell` | `td` | a value cell |
+| `toggle` | your button | a group's collapse toggle (`useGroupToggle`) |
+| `drop-indicator` | `div` | where a drag would drop (`DropIndicator`) |
+| `spacer` | `tr`, `td` | the lines a virtual window leaves out |
+
+## Position attributes
+
+| attribute | on | what it holds |
+| --- | --- | --- |
+| `data-pivot-table-path` | rows, header cells | the index path in the visible tree (`/0/2`): the first group's third child |
+| `data-axis` | rows, header cells, toggles, spacers | `rows` or `cols` |
+| `data-level` | rows, header cells | a row line's depth (0 for the grand total), a header's level |
+| `data-row-index`, `data-col-index` | rows, header cells, cells | the position in the table's grid, 0-based from its top start |
+| `data-area` | areas, fields, values, drop indicators | an area; on a field, where it is (`rows`, `cols`, `unused`) |
+| `data-field` | fields | the field's name |
+| `data-value-id` | values, rows, header cells, cells | the value a line, a header or a cell shows (with several values) |
+| `data-row-layout` | the root | `compact` or `tabular` |
+| `data-index` | the drop indicator | the index a drag would drop at |
+| `data-side` | spacers | `before` or `after` the window |
+
+## State attributes
+
+Boolean state is present (`""`) or absent, never `"false"`:
+
+| attribute | on | when |
+| --- | --- | --- |
+| `data-subtotal` | rows, header cells, cells | a group's own line or a subtotal line; a cell on either |
+| `data-total` | rows, header cells, cells | the grand total; a cell on either grand total line |
+| `data-collapsed`, `data-expanded` | group rows, group headers, toggles | the group's state |
+| `data-missing` | header cells | a header of the missing bucket (its label is yours) |
+| `data-continued` | header cells | a header cut by a virtual window's start, repeated in its first line |
+| `data-filtered` | fields | a filter applies to the field |
+| `data-focused` | header cells, cells | the stop has the focus |
+| `data-dragging` | the root, a field | a field is being dragged (`dragAndDrop()`) |
+| `data-drop-target` | an area | a drag would drop in it |
+
+And ARIA, with its own values: `role`, `aria-level` and `aria-expanded` on a compact group row,
+`aria-expanded` on a toggle, `tabindex` on the stops (`0` on the tab stop, `-1` elsewhere),
+`aria-hidden` on the drop indicator and the spacers, and with `virtualization()` the
+`aria-rowcount`, `aria-colcount`, `aria-rowindex` and `aria-colindex` of the lines in the window
+([Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)).
+
+## Style with CSS
+
+```css title="pivot-table.css"
+[data-pivot-table-part="header-cell"],
+[data-pivot-table-part="cell"] {
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    white-space: nowrap;
+}
+[data-pivot-table-part="cell"] {
+    text-align: end;
+}
+[data-subtotal] {
+    font-weight: 500;
+}
+[data-total] {
+    background: var(--total-bg);
+    font-weight: 600;
+}
+[data-pivot-table-part="header-cell"][data-missing] {
+    font-style: italic;
+}
+[data-pivot-table-part="toggle"] svg {
+    transition: rotate 150ms;
+}
+[data-pivot-table-part="toggle"][data-expanded] svg {
+    rotate: 90deg;
+}
+[data-pivot-table-part="area"][data-drop-target] {
+    outline: 2px dashed var(--accent);
+}
+[data-pivot-table-part="field"][data-dragging] {
+    opacity: 0.5;
+}
+:focus-visible[data-focused] {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+```
+
+Indent a compact row header by its depth with a custom property from its state (`key.length`), as
+the examples do: the indentation is presentation, so it is yours.
+
+## Style with Tailwind
+
+Tailwind's `data-*` and `aria-*` variants read the same attributes. The examples keep one class
+string per part in their `styles.ts`:
+
+```ts title="styles.ts"
+export const header =
+    "whitespace-nowrap border px-2 py-1 text-start font-medium data-total:bg-gray-100";
+
+export const cell =
+    "whitespace-nowrap border px-2 py-1 text-end data-subtotal:font-medium data-total:bg-gray-100 data-total:font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2";
+
+export const toggle =
+    "inline-grid size-5 place-items-center [&_svg]:transition-transform aria-expanded:[&_svg]:rotate-90 rtl:[&_svg]:-scale-x-100";
+
+export const area = "min-h-10 rounded border p-2 data-drop-target:border-blue-500";
+```
+
+```tsx
+<PivotTable.Cell cell={cell} className={styles.cell}>
+    {renderValue}
+</PivotTable.Cell>
+```
+
+A `className` function of the state does the same when you prefer it in code
+([The primitive contract](/docs/concepts/primitive-contract)).
+
+## Select them in a test
+
+The attributes are the table's public surface, so a test reaches a cell by its position and reads
+its state, with no class name to keep in sync:
+
+```ts
+const cell = container.querySelector(
+    '[data-pivot-table-part="cell"][data-row-index="2"][data-col-index="1"]',
+);
+const europe = container.querySelector(
+    '[data-pivot-table-part="row"][data-pivot-table-path="/0"]',
+);
+europe?.hasAttribute("data-collapsed"); // false
+```

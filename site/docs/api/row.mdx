@@ -1,0 +1,95 @@
+---
+title: PivotTable.Row
+description: A row of the grid - a tr for a head row or a row line, with its level and collapse state, calling a children function per corner, header and cell.
+---
+
+`PivotTable.Row` renders one row of the grid as a `tr`: a head row (from `PivotTable.Cols`) or a
+body row (from `PivotTable.Rows`), by its `rowIndex`. It calls your children function once per part
+of the row, in order, with a `GridCell`: render `PivotTable.Corner` for the corner,
+`PivotTable.HeaderCell` for a header cell and `PivotTable.Cell` for a value cell (or your own
+elements, through [`useHeaderCell`](/docs/api/hooks#useheadercell) and
+[`useCell`](/docs/api/hooks#usecell)).
+
+## Behaviour
+
+- A `GridCell` is the part's place (`rowIndex`, `colIndex`, `rowSpan`, `colSpan`) and its `part`:
+  `corner`, `header-cell` (with its `axis`, `index`, `header` and `continued`) or `cell` (with its
+  `row` and `col` line indexes). Switch on `cell.part`: TypeScript narrows it to
+  `HeaderGridCell` or `ValueGridCell`.
+- The corner is the first part of the first head row. A spanned header is given once, in the row
+  where it starts: the rows it spans below give no part for it (a row header cut by a virtual
+  window's start is given again in the window's first line, with `continued`).
+- In the compact layout a body row is a treegrid row: `aria-level` (its depth, at least 1) and, on
+  a group, `aria-expanded`. In the tabular layout, it has neither.
+- A stable children function is called again only for the parts that change.
+- With `virtualization()`, it renders only the window's columns, with a spacer cell (`td`,
+  `data-pivot-table-part="spacer"`, `data-axis="cols"`) before and after them, and carries
+  `aria-rowindex` ([virtualization](/docs/guides/virtualization)).
+
+It renders a `tr` with `data-pivot-table-part="row"`, `role="row"` and `data-row-index`. A body row
+adds `data-pivot-table-path` (its place in the visible tree, `/0/2`), `data-axis="rows"`,
+`data-level`, `data-value-id` (when the values are along the rows) and, present or absent,
+`data-subtotal`, `data-total`, `data-collapsed` and `data-expanded`.
+
+## Usage
+
+```tsx title="rows.tsx"
+import { type BodyRow, type GridCell, PivotTable } from "@fragiola/pivot-table-react";
+
+export function renderBodyRow(row: BodyRow) {
+    return (
+        <PivotTable.Row
+            rowIndex={row.rowIndex}
+            className={(state) =>
+                [
+                    "row",
+                    state.subtotal && "row-subtotal",
+                    state.total && "row-total",
+                    state.level !== undefined && `row-level-${state.level}`,
+                ]
+                    .filter(Boolean)
+                    .join(" ")
+            }
+        >
+            {renderCell}
+        </PivotTable.Row>
+    );
+}
+
+function renderCell(cell: GridCell) {
+    switch (cell.part) {
+        case "corner":
+            return <PivotTable.Corner />;
+        case "header-cell":
+            return <PivotTable.HeaderCell cell={cell} />;
+        case "cell":
+            return <PivotTable.Cell cell={cell} />;
+    }
+}
+```
+
+<Example id="subtotals-and-collapse" />
+
+## Props
+
+The row's own props (`RowProps`). It also takes the [common props](/docs/api/root#common-props)
+and every `tr` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `rowIndex` | `number` | required | its grid row index, as `PivotTable.Cols` and `PivotTable.Rows` give it |
+| `children` | `(cell: GridCell) => ReactNode` | required | called per part of the row, in order: render `PivotTable.Corner`, `PivotTable.HeaderCell` or `PivotTable.Cell` |
+
+## State
+
+What `className`, `style` and `render` receive (`RowState`):
+
+| field | type | description |
+| --- | --- | --- |
+| `rowIndex` | `number` | its grid row index |
+| `head` | `boolean` | a row of the head (a column header level), not of a row line |
+| `level` | `number \| undefined` | the row line's depth (0 for the grand total; undefined in the head) |
+| `subtotal` | `boolean` | a group's own line (its subtotal) or a subtotal line |
+| `total` | `boolean` | the grand total's line |
+| `collapsed` | `boolean` | a collapsed group |
+| `expanded` | `boolean` | an expanded group |
