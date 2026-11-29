@@ -88,7 +88,7 @@ export function e2eSuites(
 
 /**
  * The frameworks with an examples app: every examples/<framework> with a playwright.config.ts
- * (none until the React Epic; examples/shared will have none: every app runs its specs).
+ * (examples/react from the React Epic; examples/shared has none: every app runs its specs).
  */
 export function examplesFrameworks(dir = join(root, "examples")): string[] {
     if (!existsSync(dir)) {
@@ -129,7 +129,7 @@ function main(args: readonly string[]): void {
         suites = e2eSuites(paths, examples);
     }
     const outputs = {
-        // the playground's suite runs once the playground exists (the React Epic)
+        // the playground's suite runs where the playground exists (apps/playground)
         playground: String(
             suites.playground &&
                 existsSync(join(root, "apps", "playground", "package.json")),
