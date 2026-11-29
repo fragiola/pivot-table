@@ -1,0 +1,200 @@
+// The model's reads (D8): drill-down, scales, field values, fields, questions, the catalogue and
+// the table as JSON.
+import { describe, expect, it } from "vitest";
+import { modelOf, type Picking } from "../fixture";
+
+const sumCrates = [{ id: "s", aggregator: "sum", fields: ["crates"] }];
+
+describe("reads", () => {
+    it("drills down: a cell's records and the criteria that select them", () => {
+        const model = modelOf({
+            rows: ["orchard"],
+            cols: ["fruit"],
+            values: sumCrates,
+            filters: { season: { exclude: [2024] } },
+        });
+        expect(
+            model
+                .get("cell-records-by", { rowKey: ["South"], colKey: ["pear"] })
+                .map((r) => (r as Picking).crates),
+        ).toEqual([9, 3]);
+        expect(
+            model.get("cell-records-by", { rowKey: [], colKey: [] }),
+        ).toHaveLength(7);
+        expect(
+            model.get("cell-records-by", { rowKey: ["East"], colKey: [] }),
+        ).toEqual([]);
+        expect(
+            model.get("cell-filter-by", {
+                rowKey: ["South"],
+                colKey: ["pear"],
+            }),
+        ).toEqual({
+            orchard: "South",
+            fruit: "pear",
+        });
+        expect(
+            model.get("cell-filter-by", { rowKey: ["a", "b"], colKey: [] }),
+        ).toBe(undefined);
+    });
+
+    it("gives a value's scale over the leaf cells, a row's or a column's", () => {
+        const model = modelOf({
+            rows: ["orchard"],
+            cols: ["fruit"],
+            values: sumCrates,
+        });
+        expect(
+            model.get("value-scale-by", { valueId: "s", scope: "all" }),
+        ).toEqual({ min: 8, max: 34 });
+        expect(
+            model.get("value-scale-by", {
+                valueId: "s",
+                scope: "row",
+                key: ["North"],
+            }),
+        ).toEqual({
+            min: 8,
+            max: 24,
+        });
+        expect(
+            model.get("value-scale-by", {
+                valueId: "s",
+                scope: "col",
+                key: ["plum"],
+            }),
+        ).toEqual({
+            min: 8,
+            max: 12,
+        });
+        expect(
+            model.get("value-scale-by", { valueId: "x", scope: "all" }),
+        ).toEqual({ min: null, max: null });
+        expect(
+            model.get("value-scale-by", { valueId: "s", scope: "all" }),
+        ).toBe(model.get("value-scale-by", { valueId: "s", scope: "all" }));
+    });
+
+    it("lists a field's values in order, with counts, the filter's say and a search", () => {
+        const model = modelOf({ filters: { grade: { exclude: ["B", null] } } });
+        expect(model.get("field-values-by", { field: "grade" })).toEqual([
+            { value: "A", count: 4, included: true },
+            { value: "B", count: 4, included: false },
+            { value: "C", count: 1, included: true },
+            { value: "null", count: 1, included: true },
+            { value: null, count: 2, included: false },
+        ]);
+        expect(
+            model
+                .get("field-values-by", { field: "fruit", search: "P" })
+                .map((v) => v.value),
+        ).toEqual(["apple", "pear", "plum"]);
+        expect(
+            model
+                .get("field-values-by", { field: "fruit", search: "ea" })
+                .map((v) => v.value),
+        ).toEqual(["pear"]);
+    });
+
+    it("lists the fields, the hidden ones left out", () => {
+        const model = modelOf(
+            {
+                rows: ["fruit"],
+                cols: ["season"],
+                filters: { orchard: { include: ["North"] } },
+            },
+            {
+                fields: [
+                    { name: "pickers", hidden: true },
+                    { name: "crates", areas: ["values"] },
+                    {
+                        name: "size",
+                        derive: (record) =>
+                            (record as { crates: number }).crates > 9
+                                ? "big"
+                                : "small",
+                    },
+                ],
+            },
+        );
+        expect(
+            model
+                .get("fields")
+                .map((f) => [f.name, f.place, f.areas, f.derived, f.filtered]),
+        ).toEqual([
+            ["crates", "unused", ["values"], false, false],
+            ["size", "unused", ["rows", "cols", "values"], true, false],
+            ["orchard", "unused", ["rows", "cols", "values"], false, true],
+            ["fruit", "rows", ["rows", "cols", "values"], false, false],
+            ["season", "cols", ["rows", "cols", "values"], false, false],
+            ["grade", "unused", ["rows", "cols", "values"], false, false],
+        ]);
+    });
+
+    it("answers the questions", () => {
+        const model = modelOf({
+            rows: ["orchard", "fruit"],
+            collapsed: { rows: [["North"]] },
+            filters: {
+                fruit: { include: ["pear"] },
+                grade: { exclude: ["C"] },
+            },
+        });
+        expect(
+            model.is("group-collapsed", { axis: "rows", key: ["North"] }),
+        ).toBe(true);
+        expect(
+            model.is("group-collapsed", { axis: "rows", key: ["South"] }),
+        ).toBe(false);
+        expect(
+            model.is("value-filtered", { field: "fruit", value: "apple" }),
+        ).toBe(true);
+        expect(
+            model.is("value-filtered", { field: "fruit", value: "pear" }),
+        ).toBe(false);
+        expect(model.is("value-filtered", { field: "grade", value: "C" })).toBe(
+            true,
+        );
+        expect(
+            model.is("value-filtered", { field: "season", value: 2024 }),
+        ).toBe(false);
+        expect(model.is("field-filtered", { field: "grade" })).toBe(true);
+        expect(model.is("field-filtered", { field: "season" })).toBe(false);
+    });
+
+    it("lists the aggregators and the commands with their schemas", () => {
+        const model = modelOf();
+        expect(model.get("aggregators")[0]).toEqual({
+            id: "count",
+            inputs: 0,
+            kind: "count",
+        });
+        const commands = model.get("commands");
+        expect(commands.map((c) => c.name)).toContain("field.move");
+        for (const command of commands) {
+            expect(command.description.length).toBeGreaterThan(10);
+            expect(command.payloadSchema).toBeTypeOf("object");
+            expect(command.resultSchema).toBeTypeOf("object");
+        }
+    });
+
+    it("gives the computed table as JSON", () => {
+        const model = modelOf({
+            rows: ["orchard"],
+            cols: ["season"],
+            values: sumCrates,
+        });
+        const table = model.get("table");
+        expect(table.values).toEqual([
+            { id: "s", aggregator: "sum", fields: ["crates"], kind: "number" },
+        ]);
+        expect(
+            table.cells.map((row) => row.map((cell) => cell?.value)),
+        ).toEqual([
+            [16, 26, 42],
+            [27, 31, 58],
+            [43, 57, 100],
+        ]);
+        expect(JSON.parse(JSON.stringify(table))).toEqual(table);
+    });
+});
