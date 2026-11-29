@@ -1,0 +1,219 @@
+// From Query Builder (fragiola/query-builder, examples/shared/tests/themes.test.ts), itself from
+// Calendar (fragiola/calendar, examples/shared/tests/themes.test.ts), same author and licence.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { THEMES } from "../src/themes/themes";
+import { blend, contrast, oklchToSrgb, parseOklch, type RGB } from "./color";
+
+// The theme contract (guidelines docs/site.md#examples): every palette of every theme declares the six
+// roles, every theme declares the same palettes and shape tokens, text
+// meets WCAG AA on the surfaces it is drawn on, and a theme only sets values:
+// it styles no markup, so everything an example looks like is in its own code.
+
+const DIR = join(import.meta.dirname, "../src/themes");
+const ROLES = ["base", "soft", "line", "contrast", "accent", "ring"] as const;
+const TOKENS = [
+    "font",
+    "size",
+    "radius",
+    "field-radius",
+    "gap",
+    "cell-px",
+    "cell-py",
+    "indent",
+    "grid-width",
+    "grid-style",
+    "header-weight",
+    "header-case",
+    "toggle-size",
+    "drop-width",
+    "shadow",
+    "motion",
+    "focus-width",
+    // per palette: they read the palette the element sits in
+    "line",
+    "header-bg",
+    "cell-bg",
+    "total-bg",
+    "hover-bg",
+    "drop",
+    "heat",
+];
+const NEUTRAL = ["surface", "raised"];
+
+type Palettes = Map<string, Map<string, string>>;
+
+function parse(name: string): { palettes: Palettes; tokens: Set<string> } {
+    const css = readFileSync(join(DIR, `${name}.css`), "utf-8");
+    const palettes: Palettes = new Map();
+    const block = new RegExp(
+        String.raw`:root \[data-example-theme="${name}"\] \.palette-([a-z-]+),[^{]*\{([^}]*)\}`,
+        "g",
+    );
+    for (const [, palette, body] of css.matchAll(block)) {
+        const roles = new Map<string, string>();
+        for (const [, role, value] of (body ?? "").matchAll(
+            /--palette-([a-z]+):\s*([^;]+);/g,
+        )) {
+            roles.set(role ?? "", value ?? "");
+        }
+        palettes.set(palette ?? "", roles);
+    }
+    const tokens = new Set(
+        [...css.matchAll(/--pt-([a-z-]+):/g)].map(([, token]) => token ?? ""),
+    );
+    return { palettes, tokens };
+}
+
+/** Every rule of a theme file: its selectors and the properties it declares. */
+function rules(name: string): { selectors: string[]; properties: string[] }[] {
+    const css = readFileSync(join(DIR, `${name}.css`), "utf-8").replace(
+        /\/\*[\s\S]*?\*\//g,
+        "",
+    );
+    return [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, head, body]) => ({
+        selectors: (head ?? "")
+            .split(",")
+            .map((s) => s.trim().replace(/\s+/g, " ")),
+        properties: (body ?? "")
+            .split(";")
+            .map((declaration) => declaration.split(":")[0]?.trim() ?? "")
+            .filter(Boolean),
+    }));
+}
+
+function color(roles: Map<string, string>, role: string): RGB {
+    return oklchToSrgb(parseOklch(roles.get(role) ?? ""));
+}
+
+const parsed = THEMES.map((theme) => ({ theme, ...parse(theme.name) }));
+const reference = parsed[0];
+
+describe.each(parsed)("theme $theme.name", ({ theme, palettes, tokens }) => {
+    it("only sets values: custom properties on the theme and on its palettes", () => {
+        const scope = `[data-example-theme="${theme.name}"]`;
+        const allowed = [
+            scope,
+            new RegExp(
+                String.raw`^:root \[data-example-theme="${theme.name}"\] ?(\.palette-[a-z-]+|\[class\*="palette-"\])$`,
+            ),
+        ];
+        for (const rule of rules(theme.name)) {
+            for (const selector of rule.selectors) {
+                expect(
+                    allowed.some((pattern) =>
+                        typeof pattern === "string"
+                            ? pattern === selector
+                            : pattern.test(selector),
+                    ),
+                    selector,
+                ).toBe(true);
+            }
+            for (const property of rule.properties) {
+                expect(
+                    property.startsWith("--") || property === "color-scheme",
+                    `${rule.selectors[0]}: ${property}`,
+                ).toBe(true);
+            }
+        }
+    });
+
+    it("declares the same palettes as the others", () => {
+        expect([...palettes.keys()].sort()).toEqual(
+            [...(reference?.palettes.keys() ?? [])].sort(),
+        );
+        expect(palettes.size).toBeGreaterThanOrEqual(7);
+    });
+
+    it("declares all six roles in every palette", () => {
+        for (const [palette, roles] of palettes) {
+            expect([...roles.keys()].sort(), palette).toEqual(
+                [...ROLES].sort(),
+            );
+        }
+    });
+
+    it("declares every shape token", () => {
+        expect([...tokens].sort()).toEqual([...TOKENS].sort());
+    });
+
+    it("draws contrast text on base at AA (4.5:1) in every palette", () => {
+        for (const [palette, roles] of palettes) {
+            const ratio = contrast(
+                color(roles, "contrast"),
+                color(roles, "base"),
+            );
+            expect(
+                ratio,
+                `${palette}: contrast on base`,
+            ).toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
+    it("draws secondary text (accent/85) at AA on the neutral surfaces", () => {
+        for (const palette of NEUTRAL) {
+            const roles = palettes.get(palette);
+            expect(roles, palette).toBeDefined();
+            if (!roles) continue;
+            for (const background of ["base", "soft"]) {
+                const bg = color(roles, background);
+                const text = blend(color(roles, "accent"), bg, 0.85);
+                expect(
+                    contrast(text, bg),
+                    `${palette}: accent/85 on ${background}`,
+                ).toBeGreaterThanOrEqual(4.5);
+            }
+        }
+    });
+});
+
+/** The values a theme sets on its own selector (not on its palettes). */
+function values(name: string): Map<string, string> {
+    const css = readFileSync(join(DIR, `${name}.css`), "utf-8");
+    const body =
+        css.match(
+            new RegExp(
+                String.raw`\n\[data-example-theme="${name}"\] \{([^}]*)\}`,
+            ),
+        )?.[1] ?? "";
+    return new Map(
+        [...body.matchAll(/--pt-([a-z-]+):\s*([^;]+);/g)].map(
+            ([, token, value]) => [token ?? "", (value ?? "").trim()],
+        ),
+    );
+}
+
+describe("the five themes", () => {
+    it("are light, dark, ide, paper and terminal, in Dockable's order", () => {
+        expect(THEMES.map((theme) => theme.name)).toEqual([
+            "light",
+            "dark",
+            "ide",
+            "paper",
+            "terminal",
+        ]);
+    });
+
+    it("keep light's shapes in dark: only the colours change", () => {
+        expect(values("dark")).toEqual(values("light"));
+    });
+
+    // The examples show that the package is headless: a theme changes the pivot table's shape,
+    // not only its colours.
+    it.each(["ide", "paper", "terminal"])(
+        "%s differs from light in shape, and in one of the pivot table's own shapes",
+        (name) => {
+            const light = values("light");
+            const theme = values(name);
+            for (const token of ["cell-py", "indent", "radius", "font"]) {
+                expect(theme.get(token), token).not.toBe(light.get(token));
+            }
+            expect(
+                ["grid-style", "header-case", "toggle-size"].some(
+                    (token) => theme.get(token) !== light.get(token),
+                ),
+            ).toBe(true);
+        },
+    );
+});

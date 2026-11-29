@@ -1,0 +1,129 @@
+/* Theme "light" — Neutral and quiet: the reference look.
+   Its palette values are Query Builder's (fragiola/query-builder, examples/shared/src/themes), same
+   author and licence; its tokens are the pivot table's.
+
+   One file per theme, selected by data-example-theme="light" on any element (the embed puts it on
+   <body>, as an app would). A theme only sets values; it styles no markup. It declares:
+     1. shape tokens (--pt-*) that the examples' class names read: the font and its size
+        (--pt-font, --pt-size), the radius of the table's frame and of a field chip (--pt-radius,
+        --pt-field-radius), the space between the field list's chips and areas (--pt-gap), a cell's
+        padding (--pt-cell-px, --pt-cell-py: the density), the compact layout's indentation per
+        level (--pt-indent), the grid lines between cells (--pt-grid-width, --pt-grid-style), the
+        headers' text (--pt-header-weight, --pt-header-case), a collapse toggle's size
+        (--pt-toggle-size), the drop indicator's thickness (--pt-drop-width), the frame's shadow
+        (--pt-shadow), motion (--pt-motion) and the focus ring's width (--pt-focus-width);
+     2. the Fragiola palettes the examples use, each with all SIX roles (base, soft, line,
+        contrast, accent, ring). A palette that omitted one would inherit it from the page and
+        leak across the theme boundary;
+     3. on every palette, the colours that depend on it: the grid lines (--pt-line), a header's,
+        a cell's and a total's background (--pt-header-bg, --pt-cell-bg, --pt-total-bg), a hovered
+        row (--pt-hover-bg), the drop indicator (--pt-drop) and a heatmap's strongest cell
+        (--pt-heat). They are declared per palette so that var(--palette-…) resolves against the
+        palette the element sits in.
+
+   Specificity: the palette rules are ":root [data-example-theme="light"] .palette-x", which ties with
+   Fragiola's own ":root[data-theme] .palette-x" and wins by coming later in the cascade, so a theme
+   overrides the page's light/dark. */
+
+[data-example-theme="light"] {
+    color-scheme: light;
+    --palette-state-shift: -0.1;
+    --pt-font: var(--font-sans);
+    --pt-size: 0.875rem;
+    --pt-radius: 10px;
+    --pt-field-radius: 999px;
+    --pt-gap: 0.5rem;
+    --pt-cell-px: 0.75rem;
+    --pt-cell-py: 0.375rem;
+    --pt-indent: 1.25rem;
+    --pt-grid-width: 1px;
+    --pt-grid-style: solid;
+    --pt-header-weight: 600;
+    --pt-header-case: none;
+    --pt-toggle-size: 1.25rem;
+    --pt-drop-width: 2px;
+    --pt-shadow: 0 1px 2px oklch(0 0 0 / 0.06);
+    --pt-motion: 150ms;
+    --pt-focus-width: 2px;
+}
+
+:root [data-example-theme="light"] .palette-surface,
+:root [data-example-theme="light"].palette-surface {
+    --palette-base: oklch(0.96 0.003 250);
+    --palette-soft: oklch(0.93 0.004 250);
+    --palette-line: oklch(0.86 0.004 250);
+    --palette-contrast: oklch(0.15 0.01 250);
+    --palette-accent: oklch(0.3 0.01 250);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="light"] .palette-raised,
+:root [data-example-theme="light"].palette-raised {
+    --palette-base: oklch(1 0 0);
+    --palette-soft: oklch(0.955 0.004 250);
+    --palette-line: oklch(0.87 0.005 250);
+    --palette-contrast: oklch(0.15 0.01 250);
+    --palette-accent: oklch(0.28 0.01 250);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="light"] .palette-blue,
+:root [data-example-theme="light"].palette-blue {
+    --palette-base: oklch(0.55 0.2 250);
+    --palette-soft: oklch(0.94 0.06 250);
+    --palette-line: oklch(0.85 0.08 250);
+    --palette-contrast: oklch(1 0 0);
+    --palette-accent: oklch(0.45 0.18 250);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="light"] .palette-orange,
+:root [data-example-theme="light"].palette-orange {
+    --palette-base: oklch(0.68 0.17 55);
+    --palette-soft: oklch(0.94 0.08 70);
+    --palette-line: oklch(0.85 0.12 70);
+    --palette-contrast: oklch(0.2 0.05 55);
+    --palette-accent: oklch(0.45 0.15 55);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="light"] .palette-green,
+:root [data-example-theme="light"].palette-green {
+    --palette-base: oklch(0.52 0.16 150);
+    --palette-soft: oklch(0.94 0.07 150);
+    --palette-line: oklch(0.85 0.1 150);
+    --palette-contrast: oklch(1 0 0);
+    --palette-accent: oklch(0.42 0.14 150);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="light"] .palette-danger,
+:root [data-example-theme="light"].palette-danger {
+    --palette-base: oklch(0.55 0.2 25);
+    --palette-soft: oklch(0.94 0.07 25);
+    --palette-line: oklch(0.85 0.1 25);
+    --palette-contrast: oklch(1 0 0);
+    --palette-accent: oklch(0.45 0.18 25);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="light"] .palette-purple,
+:root [data-example-theme="light"].palette-purple {
+    --palette-base: oklch(0.55 0.2 300);
+    --palette-soft: oklch(0.94 0.06 300);
+    --palette-line: oklch(0.85 0.08 300);
+    --palette-contrast: oklch(1 0 0);
+    --palette-accent: oklch(0.45 0.18 300);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="light"] [class*="palette-"],
+:root [data-example-theme="light"][class*="palette-"] {
+    --pt-line: oklch(from var(--palette-line) l c h / 0.9);
+    --pt-header-bg: oklch(from var(--palette-soft) l c h / 0.6);
+    --pt-cell-bg: var(--palette-base);
+    --pt-total-bg: oklch(from var(--palette-soft) l c h / 0.9);
+    --pt-hover-bg: oklch(from var(--palette-soft) l c h / 0.7);
+    --pt-drop: var(--palette-accent);
+    --pt-heat: oklch(from var(--palette-line) l c h / 0.9);
+}
