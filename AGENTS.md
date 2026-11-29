@@ -27,8 +27,10 @@ rendering; each framework has a thin adapter.
 Today `packages/core` (the document, the records and fields, the aggregators with
 `/aggregators/stats`, the staged computation, the model with its commands and reads, the part
 attributes and the table grid, the engine, the feature registry with `/drag-and-drop` and
-`/virtualization`, the pure `/derive` and `/export` subpaths) and `site` (its script tests and the
-generated `docs/api/commands.mdx`) exist: the core is complete, ready for the adapters.
+`/virtualization`, the pure `/derive` and `/export` subpaths), `packages/react` (the `PivotTable`
+primitives and part hooks, [The React adapter](#the-react-adapter)) and `site` (its script tests
+and the generated `docs/api/commands.mdx`) exist; the playground, the examples and the site export
+come with the rest of the React Epic (#9).
 
 ## Non-negotiable rules
 
@@ -347,6 +349,80 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
 - **The engine tests render with a minimal adapter** (`tests/engine/render.ts`: the parts from the
   attribute keys and `row-cells-by`, the window with `virtualization()`), so the jsdom suites run
   the keyboard, drags and windows as an adapter would.
+- **What the adapters needed of the core** (Issue #6, Epic #9: the adapter renders and wires, a
+  decision is a core key). `document.set { document }` replaces the whole configuration, loaded and
+  checked as `createPivotTableModel` loads one (issues at `/document/...`), each top-level part equal
+  to the current one (JSON) keeping the current one, so the same document again is no change and a
+  new filter regroups only: what a controlled root runs. `cell-value-by { row, col }` is the cell a
+  row line and a column line show (`null` where a line shows none, the `table` read's rule, one
+  helper), the same object while the aggregation is. `area-items-by { area }` is what an area lists
+  (an axis' fields, the unused fields, the values' ids), the same array while it is. A virtual
+  window's spacers are a part (`spacer`, `part-attributes-by { part, axis, side }`: `aria-hidden`,
+  `data-axis`, `data-side`), and the drop indicator's record carries `aria-hidden` (the live region
+  announces the drag).
+
+## The React adapter
+
+`@fragiola/pivot-table-react` (Epic #9, Issue #6): the `PivotTable` namespace and the part hooks over
+the core, which it re-exports whole (`export *`; `tests/index.test.ts` fails on a local name that
+shadows a core one and on an undocumented export), with the core's subpaths mirrored: `/drag-and-drop`
+adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/export` and
+`/aggregators/stats` re-export.
+
+- **Primitives** (`src/components/`): `Root` (a `div`; a `model`, or its own made once from
+  `config` / `defaultConfig`, `records`, `fields`, `aggregators`, `features`, `createId`; the engine,
+  `pageSize`, `onAnnounce`, `pivotTableRef`), `Areas`, `Area` (a children function per item: a
+  field's name, a value's id in the values area), `Field`, `Value`, `Table` (`table`, `treegrid` or
+  `grid`), `Head` (`thead`, sticky by structural style with a window), `Body` (`tbody`), `Cols` (a
+  children function per head row: its grid row index), `Rows` (a children function per visible row
+  line, `{ rowIndex, line }`, the window's with `virtualization()`), `Row` (`tr`, a children function
+  per part of `row-cells-by`), `Corner` (`td`), `HeaderCell` (`th`) and `Cell` (`td`), whose children
+  are nodes or a function of the state. The parts render the D6 roles and spread the D7 records of
+  the engine's attribute keys (`tabindex`, `colspan`, `rowspan` as React names), structural style only
+  from `style-by`. Every primitive keeps the contract (`tests/contract.test.tsx`).
+- **Part hooks** (`src/hooks/`): `usePivotTable` (the model and the engine), `useField`, `useValue`,
+  `useHeaderCell`, `useCell` (`{ state, props }`, the primitives' own), `useGroupToggle`
+  (`{ state, props, toggle }` on the app's button: `aria-expanded`, `tabIndex` -1, the click runs
+  `group.toggle`), `useFieldFilter` (the field's values with counts and `included`, `filtered`, a
+  search kept by the hook; `toggle`, `only`, `clear`, `setSearch`), `useValueControls` (the value,
+  its aggregator, every aggregator, the fields a value may read; `setAggregator`, `setFields`,
+  `move`, `remove`), `useOrderControl(axis, { valueId? })` (`active`, `direction`; `toggle`, `set`);
+  `createPivotTableRef` / `usePivotTableRef` (Tree's ref shape).
+- **Per-cell subscriptions** (`src/utils/view-store.ts`, `src/hooks/internal.ts`): one store per
+  root, told on every model commit and engine view change; each part reads its own slice (`useView`)
+  and keeps its snapshot while it holds the same data (`share`: structural equality, equal parts
+  keep their identity), so React renders only the parts whose value or attributes changed. Lists
+  (`Rows`' rows, `Row`'s parts) keep each item's object by key (`shareBy`), so a scroll or a collapse
+  calls the children functions only for what entered or moved. A `Flush` part renders with every
+  change, after the parts, and calls `engine.adapter.flush()`. Gates: `tests/render-counts.test.tsx`
+  (a collapse renders no cell outside the group again, one filter value only the cells whose value
+  changed, a drag frame only the indicator, a focus move the two stops) and the scroll test of
+  `tests/virtualization.test.tsx`.
+
+### Decisions taken in Epic #9
+
+- **A cell a collapse moves renders for its position, never its content** (Issue #6). D7 puts
+  `data-row-index` / `data-col-index` on every cell, so a collapse that moves the rows below the group
+  must update their elements; their state (`CellState` has the keys, not the indexes) keeps its
+  identity, so a children function of the state (the app's formatting) is not called again. With
+  nothing outside the group moving (no total below it), no cell renders at all. Both are gated.
+- **The window is read by key in the root** (Issue #6). `Rows` and `Row` render the engine's
+  `virtual-window` when it has one, with the spacers (a `tr`, a `td` per row before and after the
+  column window, sized by `style-by`), without importing the feature's code: installing
+  `virtualization()` is enough. `/virtualization` adds `useVirtualWindow` for an app that renders
+  the lines its own way.
+- **`DropIndicator` places nothing** (Issue #6). The core gives the place (`data-index` on the
+  indicator of the drag's area), not a geometry: the indicator renders only while the drag points at
+  its area (`area` prop, or the enclosing `Area`), with `{ area, index }`, and the app positions it.
+- **Controlled props are commands** (Issue #6). `config` is applied with `document.set` when it
+  changes or when the model's document moved away from it (a change the app did not take is put back
+  at the next render); `onConfigChange` hears every change of the document but the root's own;
+  `records` (a new array) runs `records.set`. A root without `model` reads its model options once.
+- **A field keeps the focus across a move** (Issue #6). A keyboard drop to another area remounts the
+  field's element; `useField`'s ref gives the focus back to its new element in the same commit
+  (Query Builder's `lost` handle).
+- **Part hooks give `{ state, props }` plus their commands**: the props carry no value or handler of
+  a control (a select, a checkbox, a search box are the app's), except the toggle's click.
 
 ## Model rules
 
@@ -387,11 +463,11 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
 | `pnpm check:commands` | builds the core and fails when `site/docs/api/commands.mdx` differs from what `packages/core/scripts/generate-command-docs.ts` writes from the catalogue (every example run on a sample); `pnpm --filter @fragiola/pivot-table generate:commands` rewrites it |
 | `pnpm check:fix` | Biome check with auto-fix |
 | `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit) |
-| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock) and `site` (the repository's script tests) |
+| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock), `react` (jsdom, the core from its sources; the server test in node) and `site` (the repository's script tests) |
 | `pnpm bench` | the benches (`**/*.bench.ts`), a report: no median fails it |
-| `pnpm build` | `pnpm -r build` (tsdown), then `scripts/check-dts.ts` (no `any` in the built declarations) and `scripts/check-bundle.ts` (the bundle guard: the root carries no subpath's code, a subpath no other's, by source maps) |
+| `pnpm build` | `pnpm -r build` (tsdown), then `scripts/check-dts.ts` (no `any` in the built declarations) and `scripts/check-bundle.ts` (the bundle guard, the core's and the React adapter's entries: the root carries no subpath's code, a subpath no other's, by source maps) |
 | `pnpm size` | the min + gzip size of every public entry and built file, a report: after `pnpm build`; no size fails it |
-| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, and fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`) |
+| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`), checks an adapter pins the core at its exact version, and runs its smoke app (React: a Vite + React app outside the workspace that installs the adapter's tarball only, typechecks, builds and loads its dev server) |
 | `pnpm changeset` | adds a changeset: every PR that changes what a package ships (`changedFilePatterns` in `.changeset/config.json`) carries one; every package is in one `fixed` group (`@fragiola/*`) |
 | `pnpm release:version` | `changeset version`: only a release workflow runs it (none yet: releasing comes after the user validates the library on fragiola.com) |
 | `pnpm e2e` | the Playwright suites of the apps and examples (none until the React Epic) |
@@ -438,6 +514,10 @@ packages/core/      @fragiola/pivot-table   src/<domain>/: schema, document, fie
                                             mirroring src/ (tests/engine/render.ts: the tests' adapter),
                                             tests/guard.test.ts, tests/types/ (compiled only), *.bench.ts;
                                             scripts/generate-command-docs.ts
+packages/react/     @fragiola/pivot-table-react  src/: components/, hooks/, utils/, parts.ts, context.ts, and the
+                                            subpaths drag-and-drop/, virtualization/, derive/, export/,
+                                            aggregators/stats/; tests/ by behaviour (pivot-table.tsx: the
+                                            tests' app; render-counter.ts)
 site/docs/api/      commands.mdx            generated from the catalogue (check:commands)
 site/               site                    tests/ (the script tests: layout, e2e selection, CI workflow, size
                                             report, bundle guard, package check)
