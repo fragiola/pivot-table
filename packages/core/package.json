@@ -40,6 +40,18 @@
             "import": "./dist/aggregators-stats.js",
             "default": "./dist/aggregators-stats.js"
         },
+        "./derive": {
+            "@fragiola/source": "./src/derive/index.ts",
+            "types": "./dist/derive.d.ts",
+            "import": "./dist/derive.js",
+            "default": "./dist/derive.js"
+        },
+        "./export": {
+            "@fragiola/source": "./src/export/index.ts",
+            "types": "./dist/export.d.ts",
+            "import": "./dist/export.js",
+            "default": "./dist/export.js"
+        },
         "./drag-and-drop": {
             "@fragiola/source": "./src/features/drag-and-drop/index.ts",
             "types": "./dist/drag-and-drop.d.ts",
@@ -71,6 +83,16 @@
                 "types": "./dist/aggregators-stats.d.ts",
                 "import": "./dist/aggregators-stats.js",
                 "default": "./dist/aggregators-stats.js"
+            },
+            "./derive": {
+                "types": "./dist/derive.d.ts",
+                "import": "./dist/derive.js",
+                "default": "./dist/derive.js"
+            },
+            "./export": {
+                "types": "./dist/export.d.ts",
+                "import": "./dist/export.js",
+                "default": "./dist/export.js"
             },
             "./drag-and-drop": {
                 "types": "./dist/drag-and-drop.d.ts",
