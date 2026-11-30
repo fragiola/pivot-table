@@ -75,6 +75,37 @@ describe("reads", () => {
         ).toBe(model.get("value-scale-by", { valueId: "s", scope: "all" }));
     });
 
+    it("keeps a value's scale over every leaf when a group collapses", () => {
+        const model = modelOf({
+            rows: ["orchard", "fruit"],
+            cols: ["season"],
+            values: sumCrates,
+        });
+        const all = { valueId: "s", scope: "all" } as const;
+        const col = { valueId: "s", scope: "col", key: [2024] } as const;
+        expect(model.get("value-scale-by", all)).toEqual({ min: 4, max: 22 });
+        expect(model.get("value-scale-by", col)).toEqual({ min: 5, max: 22 });
+        const expanded = model.get("value-scale-by", all);
+        // South holds the 22: collapsed, it hides that leaf, the scale stays
+        model.run("group.set-collapsed", {
+            axis: "rows",
+            key: ["South"],
+            collapsed: true,
+        });
+        expect(model.get("value-scale-by", all)).toBe(expanded);
+        expect(model.get("value-scale-by", col)).toEqual({ min: 5, max: 22 });
+        model.run("groups.collapse-all", { axis: "rows" });
+        expect(model.get("value-scale-by", all)).toEqual({ min: 4, max: 22 });
+        // a group key is no leaf: its row has no scale of its own
+        expect(
+            model.get("value-scale-by", {
+                valueId: "s",
+                scope: "row",
+                key: ["South"],
+            }),
+        ).toEqual({ min: null, max: null });
+    });
+
     it("lists a field's values in order, with counts, the filter's say and a search", () => {
         const model = modelOf({ filters: { grade: { exclude: ["B", null] } } });
         expect(model.get("field-values-by", { field: "grade" })).toEqual([

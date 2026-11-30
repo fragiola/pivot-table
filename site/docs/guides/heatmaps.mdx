@@ -15,8 +15,8 @@ place on that scale. The colours, the gradient, the legend and whether totals ta
 `get("value-scale-by", { valueId, scope, key? })` returns `{ min, max }` for one value:
 
 - `scope: "all"`: every leaf cell of the table;
-- `scope: "row"` with the row's `key`: the cells of that row line;
-- `scope: "col"` with the column's `key`: the cells of that column line.
+- `scope: "row"` with a leaf row's `key`: the cells of that row;
+- `scope: "col"` with a leaf column's `key`: the cells of that column.
 
 ```ts
 const all = model.get("value-scale-by", { valueId: "units", scope: "all" });
@@ -27,8 +27,13 @@ const march = model.get("value-scale-by", { valueId: "units", scope: "col", key:
 
 The scale spans the leaf cells only, never the subtotals or grand totals, which would flatten it
 (an axis with no field counts its total line, the only one it has). Cells with no number are left
-out; with none at all, `min` and `max` are `null`. A scale is cached per payload until the
-computation changes.
+out; with none at all, `min` and `max` are `null`. A key that is a group, not a leaf, has no
+scale of its own (`null`, `null`).
+
+A collapse does not change the scale: it spans every leaf of the grouping, whether a collapsed
+group hides it or not, so the colours of the cells still shown stay put when a group collapses or
+expands. A filter, a record set or a new grouping does change it. A scale is cached per payload
+until the grouping or the values change.
 
 ## A cell's place on it
 

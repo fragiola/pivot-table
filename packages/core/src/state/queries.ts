@@ -170,8 +170,18 @@ const nodeOf = (computation: Computation, axis: Axis, key: KeyPath) =>
     findNode(computation.trie(axis), key);
 
 /** Whether a line is a leaf cell's: a leaf, or the only line of an axis with no field. */
-const leafLine = (line: VisibleLine, trie: Trie) =>
-    line.kind === "leaf" || (trie.fields.length === 0 && line.kind === "total");
+/** A trie's leaf: a node of its last level (the root when the axis has no field). */
+const isLeaf = (trie: Trie, node: number) =>
+    trie.depth[node] === trie.fields.length;
+
+/** A trie's leaves. */
+const leavesOf = (trie: Trie) => {
+    const leaves: number[] = [];
+    for (let node = 0; node < trie.depth.length; node++) {
+        if (isLeaf(trie, node)) leaves.push(node);
+    }
+    return leaves;
+};
 
 /** The `get` keys' readers. */
 export function getters(context: ReadContext): {
@@ -290,9 +300,9 @@ export function getters(context: ReadContext): {
             });
         },
     );
-    // the scales asked, kept while the visible lines and the values are the same
+    // the scales asked, kept while the groupings and the values are the same
     const scales = memo(
-        (_rows: AxisView, _cols: AxisView, _values: readonly Value[]) =>
+        (_rows: Trie, _cols: Trie, _values: readonly Value[]) =>
             new Map<string, ValueScale>(),
     );
     const grid = memo(buildGrid);
@@ -411,9 +421,9 @@ export function getters(context: ReadContext): {
             return freeze(criteria);
         },
         "value-scale-by": ({ valueId, scope, key }) => {
-            const rowView = view("rows");
-            const colView = view("cols");
-            const byPayload = scales(rowView, colView, doc().values);
+            const rows = computation.trie("rows");
+            const cols = computation.trie("cols");
+            const byPayload = scales(rows, cols, doc().values);
             const id = `${valueId}\u0000${scope}\u0000${key ? keyOf(key) : ""}`;
             const cached = byPayload.get(id);
             if (cached) return cached;
@@ -421,20 +431,16 @@ export function getters(context: ReadContext): {
             let min: number | null = null;
             let max: number | null = null;
             if (cells) {
-                const rows = computation.trie("rows");
-                const cols = computation.trie("cols");
-                const along = (line: VisibleLine) =>
-                    line.valueId === null || line.valueId === valueId;
-                const wanted = key && keyOf(key);
-                for (const row of rowView.lines) {
-                    if (!leafLine(row, rows) || !along(row)) continue;
-                    if (scope === "row" && keyOf(row.key) !== wanted) continue;
-                    for (const col of colView.lines) {
-                        if (!leafLine(col, cols) || !along(col)) continue;
-                        if (scope === "col" && keyOf(col.key) !== wanted) {
-                            continue;
-                        }
-                        const { value } = cellOf(cells, row.key, col.key);
+                // every leaf, collapsed or not (a collapse keeps the colours)
+                const only = (trie: Trie, on: boolean) => {
+                    if (!on) return leavesOf(trie);
+                    const node = key ? findNode(trie, key) : -1;
+                    return node >= 0 && isLeaf(trie, node) ? [node] : [];
+                };
+                const colLeaves = only(cols, scope === "col");
+                for (const row of only(rows, scope === "row")) {
+                    for (const col of colLeaves) {
+                        const { value } = cells.cellAt(row, col);
                         if (typeof value === "number") {
                             min = min === null || value < min ? value : min;
                             max = max === null || value > max ? value : max;
