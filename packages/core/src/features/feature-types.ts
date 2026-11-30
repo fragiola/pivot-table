@@ -15,6 +15,7 @@ import type {
     Announcement,
     GridPosition,
     StyleRequest,
+    ViewKey,
 } from "../engine/engine-types";
 import type { StructuralStyle } from "../engine/structural-style";
 import type { PivotTableModel } from "../model/pivot-table-model";
@@ -30,8 +31,11 @@ export interface EngineKit {
     focus(position: GridPosition): void;
     /** focuses a field of the field list (now, or after the adapter's next render) */
     focusField(field: string): void;
-    /** tells the adapters the view changed (they read their parts again) */
-    changed(): void;
+    /**
+     * tells the adapters the view changed (they read their parts again); with a key, only the
+     * parts subscribed to it read again (the drag preview's point)
+     */
+    changed(key?: ViewKey): void;
     announce(announcement: Announcement): void;
 }
 

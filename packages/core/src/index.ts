@@ -88,6 +88,7 @@ export type {
     EngineRunMap,
     GridPosition,
     StyleRequest,
+    ViewKey,
 } from "./engine/engine-types";
 export {
     createPivotTableEngine,

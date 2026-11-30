@@ -37,6 +37,7 @@ export type PartName =
     | "cell"
     | "toggle"
     | "drop-indicator"
+    | "drag-preview"
     | "spacer";
 
 /** The areas of the field list: the axes, the values, and the fields on neither axis. */
@@ -82,6 +83,8 @@ export interface TextAttributes {
     "data-value-id"?: string | undefined;
     "data-side"?: "before" | "after" | undefined;
     "data-row-layout"?: "compact" | "tabular" | undefined;
+    /** a drop indicator's line: across items side by side, or along items stacked */
+    "data-orientation"?: "horizontal" | "vertical" | undefined;
     role?: string | undefined;
     "aria-hidden"?: "true" | undefined;
     "aria-expanded"?: "true" | "false" | undefined;
@@ -109,6 +112,7 @@ export type StructuralPart =
     | "body"
     | "corner"
     | "drop-indicator"
+    | "drag-preview"
     | "spacer";
 
 /** The attribute keys of the model (and of an engine, which adds the view's state). */
@@ -305,9 +309,12 @@ export function attributeGetters(context: AttributesContext): {
                 }
                 return record({
                     [PART]: part,
-                    // the drop indicator shows where a drag would drop: the live region says it
+                    // the drop indicator shows where a drag would drop, the drag preview what is
+                    // dragged: the live region says both
                     "aria-hidden":
-                        part === "drop-indicator" ? "true" : undefined,
+                        part === "drop-indicator" || part === "drag-preview"
+                            ? "true"
+                            : undefined,
                     "data-area": area,
                 });
             });
