@@ -23,13 +23,11 @@ test("scales the leaf cells over the whole table, the totals plain", async ({
 
 test("scales each row, then each column, on its own", async ({ page }) => {
     const stage = await openExample(page, "heatmap");
+    const hottest = () => stage.locator('[data-heat="1.00"]').count();
     await stage.getByRole("radio", { name: "Each row" }).click();
-    // every product's row has its own hottest month
-    expect(
-        await stage.locator('[data-heat="1.00"]').count(),
-    ).toBeGreaterThanOrEqual(9);
+    // every product's row has its own hottest month (polled: a framework may render the new scope
+    // after the click returns, as Angular's zoneless scheduler does)
+    await expect.poll(hottest).toBeGreaterThanOrEqual(9);
     await stage.getByRole("radio", { name: "Each column" }).click();
-    expect(
-        await stage.locator('[data-heat="1.00"]').count(),
-    ).toBeGreaterThanOrEqual(12);
+    await expect.poll(hottest).toBeGreaterThanOrEqual(12);
 });
