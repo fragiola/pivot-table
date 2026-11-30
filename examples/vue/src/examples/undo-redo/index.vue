@@ -3,6 +3,7 @@ import {
     createPivotTableModel,
     PivotTable,
     type PivotTableDocumentJson,
+    usePivotTableState,
 } from "@fragiola/pivot-table-vue";
 import { Redo2, Undo2 } from "@lucide/vue";
 import { onScopeDispose, shallowRef } from "vue";
@@ -47,12 +48,9 @@ onScopeDispose(
         steps.value = history.getSnapshot();
     }),
 );
-const config = shallowRef(model.get("pivot-table-json"));
-onScopeDispose(
-    model.subscribe(() => {
-        config.value = model.get("pivot-table-json");
-    }),
-);
+const config = usePivotTableState((each) => each.get("pivot-table-json"), {
+    model,
+});
 
 function setLayout(value: unknown) {
     if (value === "compact" || value === "tabular") {

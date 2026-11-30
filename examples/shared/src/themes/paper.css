@@ -11,15 +11,17 @@
         level (--pt-indent), the grid lines between cells (--pt-grid-width, --pt-grid-style), the
         headers' text (--pt-header-weight, --pt-header-case), a collapse toggle's size
         (--pt-toggle-size), the drop indicator's thickness (--pt-drop-width), the frame's shadow
-        (--pt-shadow), motion (--pt-motion) and the focus ring's width (--pt-focus-width);
+        (--pt-shadow), motion (--pt-motion) and the focus ring's width (--pt-focus-width); and
+        the drag's accent, the same on every palette: the drop indicator and the zones a drag
+        may drop in (--pt-drop), a drop target's tint (--pt-drop-bg) and the lifted chip's shadow
+        (--pt-lift);
      2. the Fragiola palettes the examples use, each with all SIX roles (base, soft, line,
         contrast, accent, ring). A palette that omitted one would inherit it from the page and
         leak across the theme boundary;
      3. on every palette, the colours that depend on it: the grid lines (--pt-line), a header's,
         a cell's and a total's background (--pt-header-bg, --pt-cell-bg, --pt-total-bg), a hovered
-        row (--pt-hover-bg), the drop indicator (--pt-drop) and a heatmap's strongest cell
-        (--pt-heat). They are declared per palette so that var(--palette-…) resolves against the
-        palette the element sits in.
+        row (--pt-hover-bg) and a heatmap's strongest cell (--pt-heat). They are declared per
+        palette so that var(--palette-…) resolves against the palette the element sits in.
 
    Specificity: the palette rules are ":root [data-example-theme="paper"] .palette-x", which ties with
    Fragiola's own ":root[data-theme] .palette-x" and wins by coming later in the cascade, so a theme
@@ -45,6 +47,11 @@
     --pt-shadow: 0 2px 8px oklch(0.4 0.05 70 / 0.12);
     --pt-motion: 200ms;
     --pt-focus-width: 2px;
+    --pt-drop: oklch(0.5 0.1 220);
+    --pt-drop-bg: oklch(from var(--pt-drop) l c h / 0.1);
+    --pt-lift:
+        0 12px 28px -8px oklch(0.4 0.05 70 / 0.4),
+        0 2px 6px oklch(0.4 0.05 70 / 0.15);
 }
 
 :root [data-example-theme="paper"] .palette-surface,
@@ -124,6 +131,5 @@
     --pt-cell-bg: var(--palette-base);
     --pt-total-bg: oklch(from var(--palette-soft) l c h / 0.6);
     --pt-hover-bg: oklch(from var(--palette-soft) l c h / 0.7);
-    --pt-drop: var(--palette-accent);
     --pt-heat: oklch(from var(--palette-line) l c h / 0.8);
 }

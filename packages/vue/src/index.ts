@@ -70,6 +70,10 @@ export {
 } from "./composables/use-pivot-table";
 export { usePivotTableRef } from "./composables/use-pivot-table-ref";
 export {
+    type UsePivotTableStateOptions,
+    usePivotTableState,
+} from "./composables/use-pivot-table-state";
+export {
     type UseValueResult,
     useValue,
     type ValueState,

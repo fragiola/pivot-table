@@ -6,14 +6,24 @@
 // the place is worked out once an animation frame of the root's `defaultView`. A place is offered
 // only when `model.can` accepts its command (a middleware's veto hides the indicator). By keyboard
 // on a field: Space grabs, the arrows go through every place the field may take across the areas
-// in order (refused places skipped), Enter or Space drops, Escape cancels, Tab cancels and leaves.
-// Every step is announced as data.
+// in order (refused places skipped; in RTL ArrowLeft goes on and ArrowRight back, the direction
+// read once at the grab), Enter or Space drops, Escape cancels, Tab cancels and leaves. Every step
+// is announced as data. The presentation (D14) is structural style from the same rects: the drop
+// indicator's line in its area (`style-by` `drop-indicator`, worked out again only when the place
+// changes) and, during a pointer drag, the drag preview's transform (`style-by` `drag-preview`),
+// moved once a frame through the `"drag-preview"` view key, which only the preview subscribes to.
 import type { AreaName } from "../../attributes/part-attributes";
 import type { CommandResult } from "../../commands/command-types";
 import type { DropPlace } from "../../engine/engine-types";
-import { DRAGGABLE_STYLE } from "../../engine/structural-style";
+import {
+    DRAGGABLE_STYLE,
+    dragPreviewStyle,
+    dropLineStyle,
+    type StructuralStyle,
+} from "../../engine/structural-style";
 import { defineFeature } from "../define-feature";
 import type { Feature, NoKeys } from "../feature-types";
+import { type DropLine, dropLine, type Rect } from "./drop-line";
 
 // results built here, not imported from the root's modules: the entry shares little with the root
 const ok = (field: string): CommandResult => ({ ok: true, value: { field } });
@@ -61,17 +71,6 @@ export interface DragAndDropGet {
     drag: { payload: undefined; result: DragState | null };
 }
 
-/** A measured rect, with what it stands for. */
-interface Rect {
-    readonly area: AreaName;
-    /** an item's field or value id; none for an area */
-    readonly item?: string;
-    readonly top: number;
-    readonly bottom: number;
-    readonly left: number;
-    readonly right: number;
-}
-
 /** The drag and drop of the fields between the areas, by pointer and keyboard. */
 export function dragAndDrop(
     options: DragAndDropOptions = {},
@@ -86,6 +85,18 @@ export function dragAndDrop(
             let rtl = false;
             let frame = 0;
             let point = { x: 0, y: 0 };
+            /** where the preview's corner is from the pointer (the press in the field's rect) */
+            let offset = { x: 0, y: 0 };
+            /** the point the preview shows, taken once a frame */
+            let shown = point;
+            /** the indicator's line for the place it was worked out for */
+            let line:
+                | {
+                      readonly to: DropPlace;
+                      readonly line: DropLine;
+                      readonly record: StructuralStyle;
+                  }
+                | undefined;
             let stop: (() => void) | undefined;
             const view = () => kit.root()?.ownerDocument.defaultView;
 
@@ -187,6 +198,7 @@ export function dragAndDrop(
             };
             const end = (commit: boolean): CommandResult => {
                 if (!drag) return refused("no drag");
+                line = undefined;
                 const { field, to, keyboard } = drag;
                 if (frame) view()?.cancelAnimationFrame(frame);
                 frame = 0;
@@ -214,6 +226,9 @@ export function dragAndDrop(
                     return refused(`"${field}" cannot be grabbed`);
                 }
                 if (!dry) {
+                    // the rects (the indicator's line) and the direction, read once at the grab
+                    const root = kit.root();
+                    if (root) measure(root);
                     start(field, true);
                     update(startPlace());
                 }
@@ -259,6 +274,28 @@ export function dragAndDrop(
                         ? to
                         : null,
                 );
+                if (shown !== point) {
+                    shown = point;
+                    kit.changed("drag-preview");
+                }
+            };
+            /** The indicator's line in `area`, while the drag points there (kept per place). */
+            const lineIn = (area: AreaName) => {
+                const to = drag?.to;
+                if (!drag || !to || to.area !== area) return undefined;
+                if (line?.to !== to) {
+                    const rect = areas.find((r) => r.area === area);
+                    if (!rect) return undefined;
+                    const found = dropLine(
+                        rect,
+                        items.filter((r) => r.area === area),
+                        drag.field,
+                        to.index,
+                        rtl,
+                    );
+                    line = { to, line: found, record: dropLineStyle(found) };
+                }
+                return line;
             };
             const measure = (root: HTMLElement) => {
                 const rectOf = (
@@ -291,6 +328,15 @@ export function dragAndDrop(
                     root.ownerDocument.defaultView?.getComputedStyle(root)
                         .direction === "rtl";
             };
+            /** The press in the dragged field's rect: the preview keeps it under the pointer. */
+            const grabbedAt = (field: string, x: number, y: number) => {
+                const rect = items.find(
+                    (r) => r.item === field && r.area !== "values",
+                );
+                offset = rect
+                    ? { x: x - rect.left, y: y - rect.top }
+                    : { x: 0, y: 0 };
+            };
             const press = (event: PointerEvent, field: string) => {
                 if (drag || event.button !== 0 || !event.isPrimary) return;
                 // a press that never ended (released outside the root) ends now
@@ -315,6 +361,8 @@ export function dragAndDrop(
                         }
                         // the start: every area's and item's rect, measured once
                         measure(root);
+                        grabbedAt(field, clientX, clientY);
+                        shown = point;
                         root.setPointerCapture?.(pointerId);
                         start(field, false);
                     }
@@ -352,11 +400,9 @@ export function dragAndDrop(
 
             return {
                 run: {
-                    grab: ({ field }: { field: string }, dry: boolean) =>
-                        grab(field, dry),
-                    drop: (_: undefined, dry: boolean) => finish(true, dry),
-                    "cancel-drag": (_: undefined, dry: boolean) =>
-                        finish(false, dry),
+                    grab: ({ field }, dry) => grab(field, dry),
+                    drop: (_, dry) => finish(true, dry),
+                    "cancel-drag": (_, dry) => finish(false, dry),
                 },
                 get: { drag: () => drag },
                 keydown(event, target) {
@@ -373,15 +419,13 @@ export function dragAndDrop(
                     }
                     switch (event.key) {
                         case "ArrowUp":
-                        case "ArrowLeft":
                         case "ArrowDown":
+                            step(event.key === "ArrowUp" ? -1 : 1);
+                            return true;
+                        case "ArrowLeft":
                         case "ArrowRight":
-                            step(
-                                event.key === "ArrowUp" ||
-                                    event.key === "ArrowLeft"
-                                    ? -1
-                                    : 1,
-                            );
+                            // the inline direction: mirrored in RTL (read at the grab)
+                            step((event.key === "ArrowLeft") === rtl ? 1 : -1);
                             return true;
                         case "Enter":
                         case " ":
@@ -396,8 +440,23 @@ export function dragAndDrop(
                             return false;
                     }
                 },
-                styleOf: (request) =>
-                    request.part === "field" ? DRAGGABLE_STYLE : undefined,
+                styleOf(request) {
+                    if (request.part === "field") return DRAGGABLE_STYLE;
+                    if (request.part === "drop-indicator") {
+                        return lineIn(request.area)?.record;
+                    }
+                    if (
+                        request.part === "drag-preview" &&
+                        drag &&
+                        !drag.keyboard
+                    ) {
+                        return dragPreviewStyle(
+                            shown.x - offset.x,
+                            shown.y - offset.y,
+                        );
+                    }
+                    return undefined;
+                },
                 attach(element) {
                     const onPress = (event: PointerEvent) => {
                         const field = (event.target as Element | null)
@@ -435,6 +494,12 @@ export function dragAndDrop(
                     }
                     if (part === "drop-indicator" && to && to.area === area) {
                         attributes["data-index"] = to.index;
+                        attributes["data-orientation"] =
+                            lineIn(area)?.line.orientation;
+                    }
+                    if (part === "drag-preview") {
+                        attributes["data-field"] = field;
+                        attributes["data-area"] = drag.from;
                     }
                 },
             };

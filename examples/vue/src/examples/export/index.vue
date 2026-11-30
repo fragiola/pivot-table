@@ -4,6 +4,7 @@ import {
     PivotTable,
     type PivotTableDocumentJson,
     type PivotTableModel,
+    usePivotTableState,
 } from "@fragiola/pivot-table-vue";
 import {
     type ExportItem,
@@ -12,7 +13,7 @@ import {
     toTsv,
 } from "@fragiola/pivot-table-vue/export";
 import { ClipboardCopy, Download } from "@lucide/vue";
-import { onScopeDispose, ref, shallowRef } from "vue";
+import { ref } from "vue";
 import { Clickable } from "#/components/atoms/clickable";
 import { headerLabel, SALES_FIELDS, valueLabel } from "../_kit/fields";
 import { SALES } from "../_kit/sales";
@@ -65,13 +66,8 @@ const tsv = () =>
         guardFormulas: true,
     });
 
-// the CSV, written again after every change of the table
-const csv = shallowRef(csvOf());
-onScopeDispose(
-    model.subscribe(() => {
-        csv.value = csvOf();
-    }),
-);
+// the CSV, a selection of the model: written again after every change of the table
+const csv = usePivotTableState(csvOf, { model });
 const status = ref("");
 
 function copy() {

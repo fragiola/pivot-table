@@ -109,26 +109,51 @@ export function bindStyle(
     element: HTMLElement,
     style: () => StyleRecord | undefined,
 ): void {
-    let applied: Readonly<Record<string, string | undefined>> = {};
+    let applied: StyleRecord = {};
     effect(() => {
-        const next = (style() ?? {}) as Readonly<
-            Record<string, string | undefined>
-        >;
+        const next = style() ?? {};
         untracked(() => {
-            for (const name in applied) {
-                if (next[name] === undefined) {
-                    element.style.removeProperty(kebab(name));
-                }
-            }
-            for (const name in next) {
-                const value = next[name];
-                if (value !== undefined && value !== applied[name]) {
-                    element.style.setProperty(kebab(name), value);
-                }
-            }
-            applied = next;
+            applied = writeStyle(element, applied, next);
         });
     });
+}
+
+/**
+ * writes on `element` the structural style that changed from `applied` to `next` (but the
+ * properties in `skip`: the app's own), and returns `next`
+ */
+export function writeStyle(
+    element: HTMLElement,
+    applied: StyleRecord,
+    next: StyleRecord,
+    skip?: ReadonlySet<string>,
+): StyleRecord {
+    const before = applied as Readonly<Record<string, string | undefined>>;
+    const after = next as Readonly<Record<string, string | undefined>>;
+    for (const name in before) {
+        if (after[name] === undefined && !skip?.has(name)) {
+            element.style.removeProperty(kebab(name));
+        }
+    }
+    for (const name in after) {
+        const value = after[name];
+        if (value !== undefined && value !== before[name] && !skip?.has(name)) {
+            element.style.setProperty(kebab(name), value);
+        }
+    }
+    return next;
+}
+
+/** which of `names` (camelCase) `element` already has inline: the app's own */
+export function inlineOf(
+    element: HTMLElement,
+    names: readonly string[],
+): Set<string> {
+    return new Set(
+        names.filter(
+            (name) => element.style.getPropertyValue(kebab(name)) !== "",
+        ),
+    );
 }
 
 /** a part's attributes and structural style kept on its host */

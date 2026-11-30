@@ -1,12 +1,7 @@
-import {
-    ChangeDetectionStrategy,
-    Component,
-    input,
-    linkedSignal,
-} from "@angular/core";
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import {
     injectPivotTable,
-    type RowLayout as Layout,
+    injectPivotTableState,
 } from "@fragiola/pivot-table-angular";
 import { SEGMENTED_CONTROL } from "#/components/ui/segmented-control";
 
@@ -31,15 +26,14 @@ const LAYOUTS = [
     `,
 })
 export class RowLayout {
-    readonly initial = input.required<Layout>();
     protected readonly layouts = LAYOUTS;
-    protected readonly layout = linkedSignal(() => this.initial());
     private readonly table = injectPivotTable();
+    protected readonly layout = injectPivotTableState(
+        (model) => model.get("pivot-table-json").rowLayout,
+    );
 
     protected setLayout(value: string | null) {
         if (value !== "tabular" && value !== "compact") return;
-        if (this.table.model().run("layout.set", { rowLayout: value }).ok) {
-            this.layout.set(value);
-        }
+        this.table.model().run("layout.set", { rowLayout: value });
     }
 }

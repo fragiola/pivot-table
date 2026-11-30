@@ -1,19 +1,20 @@
 ---
 title: Drag and drop
-description: Drag fields between the areas of the field list by pointer or keyboard - install dragAndDrop(), place the drop indicator, announce each step.
+description: Drag fields between the areas of the field list by pointer or keyboard - install dragAndDrop(), show the drop line and the drag preview, announce each step.
 ---
 
 Moving fields by dragging them is an opt-in feature, `dragAndDrop()`, on its own subpath: a pivot
 table that does not install it does not ship it. With it, every `PivotTable.Field` is draggable
-by the pointer and grabbed by Space, a `DropIndicator` renders in the area a drag points at, and
-the drop is one command through the bus. The grip icon, where the indicator is drawn, its look and
-the words of the announcements stay **yours**.
+by the pointer and grabbed by Space, a `DropIndicator` renders in the area a drag points at,
+placed by the core in the gap where the field would land, a `DragPreview` follows the pointer, and
+the drop is one command through the bus. The grip icon, the look of the line and of the preview,
+and the words of the announcements stay **yours**.
 
 <Example id="full-ui" />
 
 ## Installing the feature
 
-Import `dragAndDrop` and `DropIndicator` from your package's `/drag-and-drop` entry and
+Import `dragAndDrop`, `DropIndicator` and `DragPreview` from your package's `/drag-and-drop` entry and
 give the feature to the model: the root's `features` prop when the root makes its model, or the
 `features` option of `createPivotTableModel` when the app makes it. Declare the list once, outside
 the component: the features are read once, when the model is made.
@@ -221,58 +222,32 @@ area by its `areas`). The hover commits nothing: one command, at the drop.
 ## Placing the drop indicator
 
 `DropIndicator` renders only while the drag points at a place in its area, with that place's
-index (`data-index`, and `state.index` for a render function or the `render` slot). It sets no geometry: where the line
-goes among the area's items is yours. Put one in each area, inside `PivotTable.Area` (it reads
-its area from there) or anywhere with its `area` prop.
+index (`data-index`, and `state.index` for a render function or the `render` slot). Put one in each
+area, inside `PivotTable.Area` (it reads its area from there) or anywhere with its `area` prop.
 
-Here the area is a row of fields (`position: relative`), and the indicator is an absolute line
-drawn at the leading edge of the item at its index, or after the last item:
+The core places it, as structural style from the rects it measured when the drag started: a line,
+`position: absolute` in its area, in the gap before the item the field would come before, after
+the last item, or at the start of an empty area. Its offsets are logical (`inset-inline-start`,
+`inset-block-start`), so a right-to-left area needs nothing more. Items side by side get a vertical
+line across their row; a list that stacks them one per line gets a horizontal line along it
+(`data-orientation` says which). The unused area has no order: its indicator covers it.
 
-```ts title="drop-line.ts"
-const ITEM = ':scope > [data-pivot-table-part="field"], :scope > [data-pivot-table-part="value"]';
-
-/** Places `line` before the item at `index` of its area, or after the last one. */
-export function placeDropLine(line: HTMLElement | null, index: number) {
-    const area = line?.parentElement;
-    if (!line || !area) return;
-    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
-    const before = items[index];
-    const last = items.at(-1);
-    const target = before ?? last;
-    if (!target) {
-        line.style.left = "4px";
-        return;
-    }
-    line.style.left = `${before ? target.offsetLeft - 3 : target.offsetLeft + target.offsetWidth + 1}px`;
-    line.style.top = `${target.offsetTop}px`;
-    line.style.height = `${target.offsetHeight}px`;
-}
-```
+What stays yours: the area is the line's containing block (`position: relative`), and the line's
+thickness, colour and centring are CSS. Your `style` merges over the core's geometry, so a property
+you set wins.
 
 <Framework name="react">
 
 ```tsx title="field-list.tsx"
 import { PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
 import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
-import { placeDropLine } from "./drop-line";
 
 /** An area's element, its items, and the line where a drag would drop. */
 function renderArea(props: RenderedProps) {
     return (
         <fieldset {...props}>
             {props.children}
-            <DropIndicator
-                className="drop-line"
-                render={(line, state) => (
-                    <div
-                        {...line}
-                        ref={(element) => {
-                            line.ref(element);
-                            placeDropLine(element, state.index);
-                        }}
-                    />
-                )}
-            />
+            <DropIndicator className="drop-line" />
         </fieldset>
     );
 }
@@ -294,9 +269,6 @@ function renderField(field: string) {
 }
 ```
 
-The ref runs when the indicator mounts or its index changes, so the layout is read once per
-index, never on a pointer move.
-
 </Framework>
 
 <Framework name="vue">
@@ -305,7 +277,6 @@ index, never on a pointer move.
 <script setup lang="ts">
 import { PivotTable } from "@fragiola/pivot-table-vue";
 import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
-import { placeDropLine } from "./drop-line";
 
 // an area's element, its items, and the line where a drag would drop
 defineProps<{ area: "rows" | "cols"; label: string }>();
@@ -316,11 +287,7 @@ defineProps<{ area: "rows" | "cols"; label: string }>();
         <template #render="{ props, children }">
             <fieldset v-bind="props">
                 <component :is="children" />
-                <DropIndicator class="drop-line">
-                    <template #render="{ props: line, state }">
-                        <div v-bind="line" :ref="(element) => placeDropLine(element as HTMLElement | null, state.index)" />
-                    </template>
-                </DropIndicator>
+                <DropIndicator class="drop-line" />
             </fieldset>
         </template>
         <template #default="{ item }">
@@ -330,47 +297,24 @@ defineProps<{ area: "rows" | "cols"; label: string }>();
 </template>
 ```
 
-Vue calls the function ref on every render of the indicator, which renders again only when its
-index changes, so the layout is read once per index, never on a pointer move.
-
 </Framework>
 
 <Framework name="angular">
 
 ```ts title="axis-area.ts"
-import {
-    afterRenderEffect,
-    ChangeDetectionStrategy,
-    Component,
-    Directive,
-    ElementRef,
-    inject,
-    input,
-} from "@angular/core";
+import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
 import { DropIndicator } from "@fragiola/pivot-table-angular/drag-and-drop";
-import { placeDropLine } from "./drop-line";
-
-/** `[dropLine]="drop.index"`: places its element after the render that changed the index. */
-@Directive({ selector: "[dropLine]" })
-export class DropLine {
-    readonly dropLine = input.required<number>();
-
-    constructor() {
-        const line = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-        afterRenderEffect(() => placeDropLine(line, this.dropLine()));
-    }
-}
 
 // an area's element, its items, and the line where a drag would drop
 @Component({
     selector: "axis-area",
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [PIVOT_TABLE, DropIndicator, DropLine],
+    imports: [PIVOT_TABLE, DropIndicator],
     template: `
         <fieldset [pivotTableArea]="area()" [attr.aria-label]="label()" class="area">
             <div *pivotTableAreaItem="let item" [pivotTableField]="item" class="field">{{ item }}</div>
-            <div *pivotTableDropIndicator="let drop" class="drop-line" [dropLine]="drop.index"></div>
+            <div *pivotTableDropIndicator class="drop-line"></div>
         </fieldset>
     `,
 })
@@ -380,13 +324,74 @@ export class AxisArea {
 }
 ```
 
-The indicator's view exists only while a drag points at a place of its area, and a drag's frame
-refreshes it alone: the effect reads the layout once per index, never on a pointer move.
+The indicator's view exists only while a drag points at a place of its area; an effect writes its
+geometry on its element when the place changes. A line property your element sets inline itself
+(`style`, `[style.*]`) stays yours.
 
 </Framework>
 
-The [full UI example](/examples/full-ui)'s `drop-line.ts` is the
-same, centred in the gap and aware of right-to-left areas.
+```css title="drop-line.css"
+.area {
+    position: relative;
+}
+
+.drop-line[data-orientation="vertical"] {
+    inline-size: 2px;
+    margin-inline-start: -1px;
+    background: var(--drop);
+}
+
+.drop-line[data-orientation="horizontal"] {
+    block-size: 2px;
+    margin-block-start: -1px;
+    background: var(--drop);
+}
+```
+
+The geometry comes from the rects measured at the drag's start: scrolling the page during a drag
+keeps the line right (it is relative to its area), but an area that scrolls inside itself during a
+drag is not followed.
+
+## The drag preview
+
+`DragPreview` is what follows the pointer during a pointer drag: render your field's chip in it,
+once, inside the root. It renders only while a field is dragged by pointer, with the field as its
+state; a keyboard drag has none (the field stays in place, `data-dragging`). The core places it:
+`position: fixed` at the top left of the viewport, a `transform` that keeps the point where the
+field was pressed under the pointer, and `pointer-events: none`.
+
+<Framework name="react">
+
+```tsx title="field-preview.tsx"
+import { DragPreview } from "@fragiola/pivot-table-react/drag-and-drop";
+
+<DragPreview className="preview" render={(props, state) => <div {...props}>{state.field}</div>} />;
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="field-preview.vue"
+<DragPreview v-slot="{ field }" class="preview">{{ field }}</DragPreview>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html title="field-preview.html"
+<div *pivotTableDragPreview="let drag" class="preview">{{ drag.field }}</div>
+```
+
+</Framework>
+
+The preview moves once per animation frame, in the frame the place is worked out in, and only it
+moves: the engine tells the pointer through a view key of its own (`"drag-preview"`), which only
+the preview subscribes to, so a pointer move renders nothing else (in Angular, an effect writes the
+transform and no view refreshes). `position: fixed` follows the nearest ancestor with a
+`transform`, `filter` or `contain`: keep the preview out of such a container. See
+[DragPreview](/docs/api/drag-preview).
 
 ## The drag's attributes
 
@@ -395,6 +400,8 @@ same, centred in the gap and aware of right-to-left areas.
 | `data-dragging` | the root and the dragged field | a drag is under way |
 | `data-drop-target` | the area the drag points at | it points at a place there |
 | `data-index` | that area's `DropIndicator` | the index the field would take |
+| `data-orientation` | that area's `DropIndicator` | the line's orientation (`vertical`, `horizontal`) |
+| `data-field`, `data-area` | the `DragPreview` | the field dragged, and the area it comes from |
 
 ```css title="drag.css"
 .area[data-drop-target] {
@@ -410,12 +417,6 @@ same, centred in the gap and aware of right-to-left areas.
     display: flex;
     gap: 6px;
 }
-
-.drop-line {
-    position: absolute;
-    inline-size: 2px;
-    background: var(--drop);
-}
 ```
 
 With the feature a field is a tab stop of its own, and its structural style sets
@@ -429,14 +430,16 @@ The drag is the keyboard's as well. On a focused field:
 | key | does |
 | --- | --- |
 | Space | grabs the field |
-| Down, Right | move it to the next place it may take |
-| Up, Left | move it to the previous place |
+| Down, Right (Left in right-to-left) | move it to the next place it may take |
+| Up, Left (Right in right-to-left) | move it to the previous place |
 | Enter or Space | drops it there |
 | Escape | cancels: nothing is committed |
 | Tab | cancels, and the focus moves on |
 
 The places run through the areas in order (unused, rows, columns, values) and through every gap
-of each, the refused ones skipped. After a keyboard drop the focus stays on the field, in its new
+of each, the refused ones skipped. In a right-to-left root the horizontal arrows follow the
+reading direction: Left goes to the next place and Right to the previous one; Up and Down do not
+change. The direction is read once, at the grab, as a pointer drag reads it at its start. After a keyboard drop the focus stays on the field, in its new
 area. Escape also cancels a pointer drag, wherever the focus is in the root. Tell keyboard users
 the keys, with a help text named by each field's `aria-describedby`:
 
@@ -684,8 +687,8 @@ protected announce(announcement: Announcement) {
 
 </Framework>
 
-The drop indicator is hidden from assistive technology (`aria-hidden`): the live region is what a
-screen reader hears.
+The drop indicator and the drag preview are hidden from assistive technology (`aria-hidden`): the
+live region is what a screen reader hears.
 
 ## Refusing a place
 

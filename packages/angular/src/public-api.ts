@@ -102,6 +102,10 @@ export {
 } from "./lib/inject/inject-pivot-table";
 export { injectPivotTableRef } from "./lib/inject/inject-pivot-table-ref";
 export {
+    type InjectPivotTableStateOptions,
+    injectPivotTableState,
+} from "./lib/inject/inject-pivot-table-state";
+export {
     type InjectValueResult,
     injectValue,
     type ValueState,

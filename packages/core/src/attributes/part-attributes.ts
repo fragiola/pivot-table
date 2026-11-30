@@ -37,15 +37,72 @@ export type PartName =
     | "cell"
     | "toggle"
     | "drop-indicator"
+    | "drag-preview"
     | "spacer";
-
-/** An element's attributes: a value, or `undefined` for one left out. */
-export type PartAttributes = Readonly<
-    Record<string, string | number | undefined>
->;
 
 /** The areas of the field list: the axes, the values, and the fields on neither axis. */
 export type AreaName = "unused" | "rows" | "cols" | "values";
+
+/** The attributes whose value is a number: positions, levels, spans, counts, the tab index. */
+export interface NumberAttributes {
+    "data-row-index"?: number | undefined;
+    "data-col-index"?: number | undefined;
+    "data-level"?: number | undefined;
+    "data-index"?: number | undefined;
+    "aria-level"?: number | undefined;
+    "aria-rowindex"?: number | undefined;
+    "aria-colindex"?: number | undefined;
+    "aria-rowcount"?: number | undefined;
+    "aria-colcount"?: number | undefined;
+    colspan?: number | undefined;
+    rowspan?: number | undefined;
+    tabindex?: number | undefined;
+}
+
+/** The boolean state attributes: present (`""`) or absent (D7). */
+export interface FlagAttributes {
+    "data-subtotal"?: "" | undefined;
+    "data-total"?: "" | undefined;
+    "data-collapsed"?: "" | undefined;
+    "data-expanded"?: "" | undefined;
+    "data-missing"?: "" | undefined;
+    "data-continued"?: "" | undefined;
+    "data-filtered"?: "" | undefined;
+    "data-focused"?: "" | undefined;
+    "data-dragging"?: "" | undefined;
+    "data-drop-target"?: "" | undefined;
+}
+
+/** The attributes whose value is text. */
+export interface TextAttributes {
+    "data-pivot-table-part"?: PartName | undefined;
+    "data-pivot-table-path"?: string | undefined;
+    "data-axis"?: Axis | undefined;
+    "data-area"?: AreaName | undefined;
+    "data-field"?: string | undefined;
+    "data-value-id"?: string | undefined;
+    "data-side"?: "before" | "after" | undefined;
+    "data-row-layout"?: "compact" | "tabular" | undefined;
+    /** a drop indicator's line: across items side by side, or along items stacked */
+    "data-orientation"?: "horizontal" | "vertical" | undefined;
+    role?: string | undefined;
+    "aria-hidden"?: "true" | undefined;
+    "aria-expanded"?: "true" | "false" | undefined;
+}
+
+/**
+ * An element's attributes, as a feature writes them: the library's typed by kind (numbers, flags,
+ * text), any other a string or a number; `undefined` for one left out.
+ */
+export interface MutableAttributes
+    extends NumberAttributes,
+        FlagAttributes,
+        TextAttributes {
+    [attribute: string]: string | number | undefined;
+}
+
+/** An element's attributes, as a part reads them. */
+export type PartAttributes = Readonly<MutableAttributes>;
 
 /** The parts that stand for no entity, as `part-attributes-by` takes them. */
 export type StructuralPart =
@@ -55,6 +112,7 @@ export type StructuralPart =
     | "body"
     | "corner"
     | "drop-indicator"
+    | "drag-preview"
     | "spacer";
 
 /** The attribute keys of the model (and of an engine, which adds the view's state). */
@@ -136,9 +194,7 @@ const subtotalLine = (line: VisibleLine) =>
     line.kind === "subtotal" || line.kind === "group";
 
 /** A record without its `undefined` entries, frozen. */
-function record(
-    entries: Record<string, string | number | undefined>,
-): PartAttributes {
+function record(entries: PartAttributes): PartAttributes {
     const out: Record<string, string | number> = {};
     for (const key in entries) {
         const value = entries[key];
@@ -253,9 +309,12 @@ export function attributeGetters(context: AttributesContext): {
                 }
                 return record({
                     [PART]: part,
-                    // the drop indicator shows where a drag would drop: the live region says it
+                    // the drop indicator shows where a drag would drop, the drag preview what is
+                    // dragged: the live region says both
                     "aria-hidden":
-                        part === "drop-indicator" ? "true" : undefined,
+                        part === "drop-indicator" || part === "drag-preview"
+                            ? "true"
+                            : undefined,
                     "data-area": area,
                 });
             });
@@ -278,7 +337,7 @@ export function attributeGetters(context: AttributesContext): {
                     role: "row",
                     "aria-level": compact ? Math.max(line.depth, 1) : undefined,
                     "aria-expanded":
-                        compact && group ? String(!line.collapsed) : undefined,
+                        compact && group ? `${!line.collapsed}` : undefined,
                     [PATH]: line.path || undefined,
                     "data-axis": "rows",
                     "data-level": line.depth,
@@ -333,7 +392,7 @@ export function attributeGetters(context: AttributesContext): {
                     record({
                         [PART]: "toggle",
                         "data-axis": axis,
-                        "aria-expanded": String(!collapsed),
+                        "aria-expanded": `${!collapsed}`,
                         "data-collapsed": flag(collapsed),
                         "data-expanded": flag(!collapsed),
                         // one tab stop: the toggle is reached through its header cell

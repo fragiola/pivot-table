@@ -50,6 +50,7 @@ const OWN = [
     "injectOrderControl",
     "injectPivotTable",
     "injectPivotTableRef",
+    "injectPivotTableState",
     "injectValue",
     "injectValueControls",
 ];
@@ -94,7 +95,7 @@ describe("@fragiola/pivot-table-angular", () => {
         mirrors(virtual, coreVirtual);
         expect(
             Object.keys(dragAndDrop).filter((name) => !(name in coreDrag)),
-        ).toEqual(["DropIndicator"]);
+        ).toEqual(["DragPreview", "DropIndicator"]);
         expect(
             Object.keys(virtual).filter((name) => !(name in coreVirtual)),
         ).toEqual(["injectVirtualWindow"]);

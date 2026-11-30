@@ -37,7 +37,7 @@ export const headerStyle = (state: HeaderCellState): CSSProperties =>
 export const headerContent = "flex items-center gap-1";
 
 export const toggle =
-    "inline-grid size-(--pt-toggle-size) shrink-0 place-items-center rounded-(--pt-field-radius) text-palette-accent hover:bg-(--pt-hover-bg) [&_svg]:size-[0.875em] [&_svg]:transition-transform [&_svg]:duration-(--pt-motion) aria-expanded:[&_svg]:rotate-90 rtl:[&_svg]:-scale-x-100";
+    "inline-grid size-(--pt-toggle-size) shrink-0 place-items-center rounded-(--pt-field-radius) text-palette-accent hover:bg-(--pt-hover-bg) [&_svg]:size-[0.875em] [&_svg]:transition-transform [&_svg]:duration-(--pt-motion) aria-expanded:[&_svg]:rotate-90 rtl:[&_svg]:-scale-x-100 rtl:aria-expanded:[&_svg]:-rotate-90";
 
 /** Lines up a leaf's label with its siblings' labels, past their toggles. */
 export const toggleSpace = "inline-block size-(--pt-toggle-size) shrink-0";

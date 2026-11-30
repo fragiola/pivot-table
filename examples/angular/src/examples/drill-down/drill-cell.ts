@@ -5,7 +5,7 @@ import {
     inject,
 } from "@angular/core";
 import {
-    injectPivotTable,
+    injectPivotTableState,
     PivotTableCell,
 } from "@fragiola/pivot-table-angular";
 import { formatValue, styleOf } from "../_kit/format";
@@ -24,18 +24,18 @@ import { DRILL } from "./drill";
     template: `{{ text() }}`,
 })
 export class DrillCell {
-    private readonly table = injectPivotTable();
     protected readonly state = inject(PivotTableCell).state;
+    /** the values, a selection of the model: a new aggregator or field shows at once */
+    private readonly values = injectPivotTableState(
+        (model) => model.get("pivot-table-json").values,
+    );
     protected readonly drill = inject(DRILL);
     protected readonly haspopup = computed(() =>
         this.state().count > 0 ? "dialog" : null,
     );
     protected readonly text = computed(() => {
         const state = this.state();
-        const value = this.table
-            .model()
-            .get("pivot-table-json")
-            .values.find((each) => each.id === state.valueId);
+        const value = this.values().find((each) => each.id === state.valueId);
         return formatValue(
             state.value,
             styleOf(state.kind, value?.fields ?? []),

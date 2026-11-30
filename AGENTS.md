@@ -78,9 +78,10 @@ no release workflow, every package `0.0.0`).
 7. **Every rule a reviewer would otherwise remember is a test**: the guard test, schema/type
    equality, the layout check, the CI workflow guard, the bundle guard, the work-count tests.
 
-## Decisions (D1–D13)
+## Decisions (D1–D14)
 
-The decisions of Epic #5. A change that breaks one is a decision for the maintainer.
+The decisions of Epic #5 (D14: Epic #24). A change that breaks one is a decision for the
+maintainer.
 
 - **D1 Document.** The document is the **pivot configuration**, not the data: `{ version: 1,
   rows: FieldName[], cols: FieldName[], values: Value[], valuesAxis: "cols" | "rows", filters:
@@ -177,8 +178,9 @@ The decisions of Epic #5. A change that breaks one is a decision for the maintai
   aggregator: `sum` for a number field, else `count`), Pointer Events with pointer capture, rects
   measured once at drag start, pointer work on the root's `defaultView` frames, drop targets asked
   with `model.can`; keyboard move: Space grabs, arrows go through every place the field may take
-  across the areas in order (refused places skipped), Enter or Space drops, Escape cancels, Tab
-  cancels and leaves; announcements as data (`{ kind, field, to? }`). `virtualization()`
+  across the areas in order (refused places skipped; in RTL ArrowLeft goes on and ArrowRight back,
+  the direction read once at the grab), Enter or Space drops, Escape cancels, Tab cancels and
+  leaves; announcements as data (`{ kind, field, to? }`). `virtualization()`
   (`/virtualization`): row and column windows with overscan, sizes estimated then measured once
   and cached, a tabular row span cut by the window's start repeated in its first row with
   `data-continued`, sticky headers by structural style only. A bare fixture (no feature) and a
@@ -195,6 +197,18 @@ The decisions of Epic #5. A change that breaks one is a decision for the maintai
   `release.yml`, npm publishing, `npm trust`, `0.0.0` stubs.
 - **D13 Repository visibility.** `fragiola/pivot-table` is public (it already existed so; www
   clones it to build fragiola.com).
+- **D14 The drag's presentation is the core's structural style** (Epic #24, Assumptions 1 and 2;
+  `guidelines/components/primitives.md`: position, inset/size, transforms for previews). The
+  `DropIndicator` gets its geometry from the rects measured at the drag's start (`style-by` `{
+  part: "drop-indicator", area }`): `position: absolute` in its area, a line in the gap before the
+  target item, after the last item or at the start of an empty area, logical offsets (RTL aware),
+  worked out again only when the place changes; the app's `style` merges over it. `DragPreview` is
+  a part (`drag-preview`) rendered only during a pointer drag, with the field as state,
+  `aria-hidden`: `position: fixed`, `top`/`left` 0, a `transform` keeping the press's offset in the
+  field under the pointer, `pointer-events: none`, moved once an animation frame through the view
+  key `"drag-preview"` (`engine.adapter.subscribe(listener, key)`), which only the preview
+  subscribes to: a pointer move renders nothing else (work-count tests in each adapter). Replaces
+  Issue #6's "`DropIndicator` places nothing".
 
 ### Decisions taken during implementation
 
@@ -372,14 +386,120 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
   window's spacers are a part (`spacer`, `part-attributes-by { part, axis, side }`: `aria-hidden`,
   `data-axis`, `data-side`), and the drop indicator's record carries `aria-hidden` (the live region
   announces the drag).
+- **v1 follow-ups** (Issue #21, Epic #24).
+  - **A batch's inner failure sits under `/commands/<i>`**: the model prefixes the error `path` (and
+    its `issues`' paths) of an inner command's reducer with the inner path, as it already did for an
+    invalid payload, an unknown command and a middleware error; a refusal with no path of its own is
+    `/commands/<i>`. A nested batch nests the prefix (`/commands/0/commands/1/key`).
+  - **`value-scale-by` spans every leaf of the grouping, collapsed or not** (Epic Assumption 4): it
+    walks the tries' leaves, not the visible lines, so a collapse never moves a heatmap's colours;
+    nothing documented "visible leaves" as a choice. `scope: "row" | "col"` reads the other axis'
+    every leaf too, and a `key` that is a group, not a leaf, has no scale (`null`, `null`). The cache
+    is per grouping and values, so a collapse keeps it.
+  - **`bin()` rounds a bound to the decimals of `width`** (Epic Assumption 5): the decimals are read
+    once from the width as written (`0.25` → 2, `1e-7` → 7), the bound is `Number(toFixed(d))`.
+  - **`PartAttributes` types its keys by kind**: `NumberAttributes`, `FlagAttributes` (`""` or
+    absent), `TextAttributes`, merged with a string-or-number index signature for the rest;
+    `MutableAttributes` (a feature's writable copy) moved beside it in `attributes/`. Type fixtures in
+    `tests/types/attributes.ts`.
+  - **`FeatureEngine<Run, EngineGet>`**: `defineFeature`'s `engine` returns one typed by the
+    feature's `run` and `engineGet`, so a handler takes its payload (and a read returns its result)
+    with no annotation, and a declared action without a handler does not compile; the defaults keep
+    the engine's loose view. Fixtures in `tests/types/features.ts`.
+  - **A new `pageSize` is set on the same engine**: `engine.adapter.setOptions(options)` (Data
+    Grid's precedent) replaces the options, read at each PageUp/PageDown. Each root makes its engine
+    per model only and applies `pageSize` in a layout effect (React), a `watch` (Vue, the first one
+    read with `toRaw`, untracked) or an `effect` (Angular, read `untracked` in the instance); the
+    work-count tests prove no part renders again.
+  - **The read hook is `usePivotTableState(selector, { isEqual, model })`** (Epic Assumption 3,
+    Dockable's `useModelState`), `injectPivotTableState` in Angular. The selector takes the model
+    (the model exposes no state object): React's snapshot is keyed by the document's and records'
+    identities (`useSyncExternalStore` over `model.subscribe`); Vue's is a `computed` over the root
+    store's version (or its own `model.subscribe` with `model`), keeping the last value when
+    `isEqual`; Angular's a `computed` with `equal: isEqual` over the instance's store version (or a
+    `signal` bumped by `model.subscribe`, released on `DestroyRef`). Every example component that
+    showed `model.get(...)` read in render (headers' labels, cells' value styles, heat scales, the
+    totals, layout and values-axis controls, the undo history's and export's outputs) selects it
+    with the hook; the controls no longer mirror the model in local state. A header selects its
+    label (a string), a cell the value list, so a collapse renders neither. The drill-down dialog
+    keeps reading in render: it is modal, nothing changes under it.
+  - **The drag's presentation** (Issue #22, D14).
+    - **The line's rules**: the gap before the target item is its middle when the item before it
+      (the dragged field included: it keeps its room) is on the same line, else the target's
+      inline-start edge; after the last item, the last's inline-end edge; an empty area, offset 0
+      across the area's block size. A list whose items each sit on their own line (two or more, no
+      two sharing a line) gets a horizontal line along the item (`inlineSize`); `data-orientation`
+      (`vertical` / `horizontal`, the line's own) says which, so CSS gives it its thickness. The
+      unused area has no order: its indicator covers it, with no orientation.
+    - **The area is the app's containing block**: the core does not style the area (a `position:
+      relative` from the core would override an app's sticky or absolute area); the docs say to
+      position it. Offsets are from the area's border box (the rects); an area that scrolls inside
+      itself during a drag is not followed (rects measured at the start, Epic risk).
+    - **The app's `style` wins on the indicator** (the Issue's "merges over it"), unlike the other
+      structural styles: React wraps the app's `style` over the line, Vue passes `[line, style]` as
+      the attribute, and Angular writes the line except the properties the template's element has
+      inline after its first `detectChanges` (a static `style` or a `[style.*]` binding).
+    - **A keyboard drag measures too**, at the grab (rects and direction, once), so its indicator
+      has the same line; the RTL arrows use that direction.
+    - **The preview's point is taken once a frame** (`shown`), in the same frame as the place; the
+      grab offset is the press within the field's rect measured at the start (0 when the field is
+      outside every area). The `"drag-preview"` key is emitted only when the point moved.
+    - **The view key is a second channel in each adapter's store** (`store.preview`): React's
+      `DragPreviewElement` subscribes to both (`useSyncExternalStore`, the style kept with `share`),
+      Vue's `DragPreview` reads both versions in a `computed`, Angular's root bumps
+      `store.preview` and calls `renderSoon` (no zone.js), and the directive's effect writes the
+      transform on the element, so no view refreshes on a move (its count test expects none).
+    - **The Full UI examples switch to the core's line now**: their `drop-line.ts` wrote
+      `left`/`top`/`height` over the core's `inset-inline-start`, so the three files go and the line's
+      class sets its thickness by `data-orientation`, centred with a logical margin. The redesign
+      (the preview chip, the zones) stays Issue #23's.
+  - **The Full UI builder** (Issue #23, Epic Assumptions 7 and 8).
+    - **One frame, a CSS grid**: the root is a container (`@container`); the builder is a grid whose
+      1px gaps over a `--pt-line` background are the lines between its cells. `PivotTable.Areas` is
+      `display: contents`, so each `PivotTable.Area` is a cell of the grid beside the table's cell.
+      Narrow, everything stacks; from `@xl` the fields go on top and the rows sit beside the table
+      under the values; from `@3xl` the fields are a sidebar. The zones come in reading order
+      (fields, values, columns, rows), which is also their tab order. The table's outer top and
+      inline-start lines are dropped: the frame's lines take their place.
+    - **The area's element is the whole zone** (a `fieldset` named by its heading): title, axis
+      order, items, the empty hint and the drop indicator are all inside it, so the drop target is
+      the zone. The drag's look is the zone's `::before`, an inset frame under its content
+      (`isolate`, `-z-10`): dashed in every zone while the root is `data-dragging`, solid and tinted
+      in the `data-drop-target` one. The empty zone shows a hint and no indicator (the core's line
+      for an empty area is its inline-start edge, which the zone's frame already shows); the unused
+      zone has none either (its indicator covers it).
+    - **A zone of one item keeps a vertical line** beside it: the core's rule (two or more items on
+      their own lines make a list) is kept, since this Issue changes no package code.
+    - **The source chip stays legible**: dashed accent border and tint, its icons faded, its label
+      in the accent role (a faded label failed axe's contrast check mid-drag).
+    - **Theme tokens**: `--pt-drop` moved from per palette (`--palette-accent`, near black in
+      `light`) to a vivid accent per theme, with `--pt-drop-bg` (a target's tint) and `--pt-lift`
+      (the preview's shadow), in the five themes.
+    - **A field's kind** (`_kit/fields.ts` `fieldKind`): from the datatype of the fields
+      configuration, the calendar's fields (`year`, `quarter`, `month`, `date`) as dates; `date`
+      stays a `string` datatype (a `date` one would turn its values into times in other examples).
+    - **A value's chip opens its menu** (Popover: aggregator and field selects, remove); its
+      selects keep their names (`Aggregator`, `Field`, `Field 1`…). Reka UI keeps a just-closed
+      select's layer for a moment, so the spec waits for the listbox to go before Escape.
+    - **The RTL chevron**: mirrored (`-scale-x-100`), the expanded chevron's `rotate-90` pointed it
+      up; in RTL it turns `-90deg` (every example's toggle, the three frameworks, and the
+      state-attributes page's snippet).
+    - **The RTL e2e of the drag** sets `dir="rtl"` on the embed's `<html>`: the Full UI example has
+      no direction of its own, and the engine reads the root's computed direction at the grab.
+  - **The site contract test adds a page of its own** (`tests/fixture`, listed in a config section
+    only the test adds) instead of replacing `api/table`, so every real page and its anchors stay.
+  - **Every MDX page is compiled** with `@mdx-js/mdx` (a `site` devDependency, www's exact 3.1.1;
+    Epic Assumption 6), its frontmatter blanked line for line as www does, and its fenced code blocks
+    checked closed in the parsed tree (CommonMark runs an unclosed fence to the end of the page, which
+    compiles when no component encloses it).
 
 ## The React adapter
 
 `@fragiola/pivot-table-react` (Epic #9, Issue #6): the `PivotTable` namespace and the part hooks over
 the core, which it re-exports whole (`export *`; `tests/index.test.ts` fails on a local name that
 shadows a core one and on an undocumented export), with the core's subpaths mirrored: `/drag-and-drop`
-adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/export` and
-`/aggregators/stats` re-export.
+adds `DropIndicator` and `DragPreview`, `/virtualization` adds `useVirtualWindow`, `/derive`,
+`/export` and `/aggregators/stats` re-export.
 
 - **Primitives** (`src/components/`): `Root` (a `div`; a `model`, or its own made once from
   `config` / `defaultConfig`, `records`, `fields`, `aggregators`, `features`, `createId`; the engine,
@@ -392,7 +512,7 @@ adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/ex
   are nodes or a function of the state. The parts render the D6 roles and spread the D7 records of
   the engine's attribute keys (`tabindex`, `colspan`, `rowspan` as React names), structural style only
   from `style-by`. Every primitive keeps the contract (`tests/contract.test.tsx`).
-- **Part hooks** (`src/hooks/`): `usePivotTable` (the model and the engine), `useField`, `useValue`,
+- **Part hooks** (`src/hooks/`): `usePivotTable` (the model and the engine), `usePivotTableState` (a selection), `useField`, `useValue`,
   `useHeaderCell`, `useCell` (`{ state, props }`, the primitives' own), `useGroupToggle`
   (`{ state, props, toggle }` on the app's button: `aria-expanded`, `tabIndex` -1, the click runs
   `group.toggle`), `useFieldFilter` (the field's values with counts and `included`, `filtered`, a
@@ -423,9 +543,11 @@ adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/ex
   column window, sized by `style-by`), without importing the feature's code: installing
   `virtualization()` is enough. `/virtualization` adds `useVirtualWindow` for an app that renders
   the lines its own way.
-- **`DropIndicator` places nothing** (Issue #6). The core gives the place (`data-index` on the
-  indicator of the drag's area), not a geometry: the indicator renders only while the drag points at
-  its area (`area` prop, or the enclosing `Area`), with `{ area, index }`, and the app positions it.
+- **`DropIndicator` takes the core's line** (Issue #6, replaced by D14 in Issue #22). The indicator
+  renders only while the drag points at its area (`area` prop, or the enclosing `Area`), with `{
+  area, index, orientation }` and the core's geometry (`style-by` `drop-indicator`) under the app's
+  `style`. Issue #6 had it place nothing (the place as data, the app positioning it); that left
+  every app reading the layout to draw a line, so D14 moved the geometry into the core.
 - **Controlled props are commands** (Issue #6). `config` is applied with `document.set` when it
   changes or when the model's document moved away from it (a change the app did not take is put back
   at the next render); `onConfigChange` hears every change of the document but the root's own;
@@ -442,8 +564,8 @@ adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/ex
   shipped its app (Epic #12 adds Vue; Query Builder lists all three). Categories `basics`, `interaction`,
   `data` ("Data and state"), default heights 460 / 520 / 560. A header's accessible name holds its
   toggle's (`Collapse East East`): the toggle stays exposed (it is `useGroupToggle`'s button), and
-  the specs find a header by its text (`:text-is`). The drop indicator is placed by the app
-  (`full-ui/drop-line.ts`: before the item at its index, a layout read per index change). Undo
+  the specs find a header by its text (`:text-is`). The drop indicator was placed by the app
+  (`full-ui/drop-line.ts`), until D14 (Issue #22) gave it the core's line and the file went. Undo
   stores `PivotTableDocument`s and casts them back to `document.set`'s JSON payload type (the
   read-only document is the JSON the model loaded). The docs links of the metadata name the pages
   #8 writes (`/docs/getting-started`, `/docs/concepts/…`, `/docs/guides/…`).
@@ -464,7 +586,7 @@ adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/ex
 (`../guidelines/components/primitives.md#in-vue-and-angular`, Query Builder's `packages/vue` as
 the model): the same `PivotTable` namespace and part names, the same attributes and roles, the
 core re-exported whole (`export *`; `tests/index.test.ts` fails on a shadowing or undocumented
-export), the same subpaths (`/drag-and-drop` adds `DropIndicator`, `/virtualization`
+export), the same subpaths (`/drag-and-drop` adds `DropIndicator` and `DragPreview`, `/virtualization`
 `useVirtualWindow`, `/derive`, `/export` and `/aggregators/stats` re-export), and the same file
 names under `components/`, `composables/` and `utils/`.
 
@@ -567,7 +689,7 @@ Angular 22 (`../guidelines/components/primitives.md#in-vue-and-angular`,
 `../guidelines/architecture/core-and-adapters.md#an-angular-adapter-without-zonejs`, Query Builder's
 `packages/angular` as the model): the same parts, attributes and roles, the core re-exported whole
 (`export *`; `tests/index.test.ts` fails on a shadowing or undocumented export), the same subpaths
-as ng-packagr secondary entry points (`/drag-and-drop` adds `DropIndicator`, `/virtualization`
+as ng-packagr secondary entry points (`/drag-and-drop` adds `DropIndicator` and `DragPreview`, `/virtualization`
 `injectVirtualWindow`, `/derive`, `/export` and `/aggregators/stats` re-export) plus the `internal`
 entry the others share, and the same file names (`.directive.ts`) under `src/lib/directives/`,
 `src/lib/inject/` and `src/lib/utils/`.
@@ -583,7 +705,8 @@ entry the others share, and the same file names (`.directive.ts`) under `src/lib
   cannot spread props). React's children functions are structural templates: `*pivotTableAreaItem`
   (`let item`) inside an area, `*pivotTableCols` (`let rowIndex`) and `*pivotTableRows` (`let row`),
   whose template is the row's `tr`, `*pivotTableRowCell` (`let cell`) inside a row, and
-  `*pivotTableDropIndicator` (`let drop`) on `/drag-and-drop`. Every part's `state()` is a signal
+  `*pivotTableDropIndicator` (`let drop`) and `*pivotTableDragPreview` (`let drag`) on
+  `/drag-and-drop`. Every part's `state()` is a signal
   read through `exportAs` (`#c="pivotTableCell"`); the app's own attributes, classes, styles and
   listeners stay on its element. The parts write their attributes and structural style with
   effects (`internal/utils/part.ts`), never host bindings, so a change refreshes no app view.
@@ -748,8 +871,8 @@ renders the React examples in place. All from Query Builder's (itself Calendar's
   `--pt-cell-px`, `--pt-cell-py`, `--pt-indent`, `--pt-grid-width`, `--pt-grid-style`,
   `--pt-header-weight`, `--pt-header-case`, `--pt-toggle-size`, `--pt-drop-width`, `--pt-shadow`,
   `--pt-motion`, `--pt-focus-width`; per palette `--pt-line`, `--pt-header-bg`, `--pt-cell-bg`,
-  `--pt-total-bg`, `--pt-hover-bg`, `--pt-drop`, `--pt-heat` (the palette values are Query
-  Builder's). `tests/themes.test.ts` (each app) and `e2e/themes.spec.ts` hold the contract.
+  `--pt-total-bg`, `--pt-hover-bg`, `--pt-heat` (the palette values are Query Builder's); the
+  drag's accent per theme `--pt-drop`, `--pt-drop-bg`, `--pt-lift` (Issue #23). `tests/themes.test.ts` (each app) and `e2e/themes.spec.ts` hold the contract.
 - **Fragiola UI is vendored** (`examples/react/scripts/vendor-fragiola.ts`, `pnpm --filter
   examples-react vendor`, committed copies, `#/` imports): badge, checkbox, clickable, dialog, field,
   input, kbd, popover, segmented-control, select, separator, switch, text and their dependencies.
@@ -804,13 +927,15 @@ renders the React examples in place. All from Query Builder's (itself Calendar's
 
 - **The engine changes the model only through commands**, reaches the DOM only through the
   attached root (`ownerDocument`, `defaultView`), and its surface is the five verbs, `subscribe`
-  (announcements) and `adapter` (`attach`, `flush`, `subscribe`, `model`).
+  (announcements) and `adapter` (`attach`, `flush`, `subscribe`, `setOptions`, `model`);
+  `adapter.subscribe(listener, key)` hears a view key alone (`"drag-preview"`).
 - **Every view state is an attribute or a key**: the tab stop (`tabindex`), `data-focused`, a
   drag's state, a window; a new read is a key on the engine, never a method.
 - **Feature code lives only in its folder** (`src/features/<feature>/`, its subpath); the root never
   imports it (`scripts/check-bundle.ts`), the core reaches a feature only through the hook points,
   and the names a feature owns are in `FEATURE_KEYS`.
 - **No layout read per frame**: a drag measures at its start, a window when a new line is rendered.
+  The drop indicator's line and the drag preview's transform come from those rects (D14).
 
 ## Commands
 

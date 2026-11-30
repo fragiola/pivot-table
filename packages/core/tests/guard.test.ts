@@ -38,17 +38,22 @@ const keep = (source: string) => source;
 
 /**
  * The one file that names a style: the structural records the engine and its features give the
- * adapters (sticky headers, spacers, `touch-action` on a draggable field, D10).
+ * adapters (sticky headers, spacers, `touch-action` on a draggable field, D10; the drop indicator's
+ * line and the drag preview's transform, D14).
  */
 const STRUCTURAL_STYLE = "src/engine/structural-style.ts";
 
 /** The style properties `structural-style.ts` may write or name (structural only). */
 const STRUCTURAL_PROPERTIES: ReadonlySet<string> = new Set([
     "position",
+    "top",
+    "left",
     "insetBlockStart",
     "insetInlineStart",
     "blockSize",
     "inlineSize",
+    "transform",
+    "pointerEvents",
     "touchAction",
     "setProperty",
     "removeProperty",

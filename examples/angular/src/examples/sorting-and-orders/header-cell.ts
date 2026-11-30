@@ -5,7 +5,7 @@ import {
     inject,
 } from "@angular/core";
 import {
-    injectPivotTable,
+    injectPivotTableState,
     PIVOT_TABLE,
     PivotTableHeaderCell,
 } from "@fragiola/pivot-table-angular";
@@ -36,16 +36,16 @@ import * as styles from "./styles";
 })
 export class HeaderCell {
     protected readonly styles = styles;
-    private readonly table = injectPivotTable();
     protected readonly state = inject(PivotTableHeaderCell).state;
     /** the same style while the depth is the same: a focus move renders no row again */
     protected readonly style = computed(
         () => styles.headerStyle(this.state()),
         { equal: (a, b) => a["--depth"] === b["--depth"] },
     );
-    protected readonly label = computed(() => {
+    /** the label, a selection of the model: it changes only when the words do */
+    protected readonly label = injectPivotTableState((model) => {
         const state = this.state();
-        const config = this.table.model().get("pivot-table-json");
+        const config = model.get("pivot-table-json");
         const value = config.values.find((each) => each.id === state.valueId);
         return state.kind === "value" && value
             ? valueLabel(value)

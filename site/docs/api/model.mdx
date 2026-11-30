@@ -154,7 +154,7 @@ selector re-renders only what changed.
 | `value-scale-by` | `{ valueId, scope, key? }` | `ValueScale`: the smallest and largest number of a value's leaf cells: every one (`scope: "all"`), one row's or one column's (`"row"`, `"col"`, with its `key`) |
 | `table` | none | `PivotTableData<T>`: the computed table as JSON, for [`/export`](/docs/api/export) and charts |
 | `root-attributes` | none | `PartAttributes`: the root element's (`data-row-layout`) |
-| `part-attributes-by` | `{ part: StructuralPart, area?, axis?, side? }` | `PartAttributes`: a part that stands for no entity: `areas`, `table` (its role, `treegrid` or `grid`), `head`, `body`, `corner` (its spans), `drop-indicator` (its `area`), `spacer` (its `axis` and `side`) |
+| `part-attributes-by` | `{ part: StructuralPart, area?, axis?, side? }` | `PartAttributes`: a part that stands for no entity: `areas`, `table` (its role, `treegrid` or `grid`), `head`, `body`, `corner` (its spans), `drop-indicator` (its `area`), `drag-preview`, `spacer` (its `axis` and `side`) |
 | `row-attributes-by` | `{ rowIndex }` | `PartAttributes`: a row of the grid, a head row or a row line's (`aria-level`, `aria-expanded` in a compact table) |
 | `header-attributes-by` | `{ axis, index, from? }` | `PartAttributes`: a header cell by its index in `row-headers` or `col-headers`; `from`, a window's first line, makes a header it cuts `data-continued` |
 | `cell-attributes-by` | `{ row, col }` | `PartAttributes`: a value cell by its row line's and column line's indexes |
@@ -164,6 +164,15 @@ selector re-renders only what changed.
 | `value-attributes-by` | `{ valueId }` | `PartAttributes \| undefined`: a value of the values area |
 | `grid` | none | `TableGrid`: the table as a grid: its `rowCount` and `colCount`, its `headRowCount` and `headerColCount`, its lines and headers |
 | `row-cells-by` | `{ rowIndex, range?: GridWindow }` | `readonly GridCell[]`: the parts a row of the grid renders, in order (the corner, the header cells starting there, the cells); `range` keeps a window's lines |
+
+A `PartAttributes` (read-only) and a feature's `MutableAttributes` type the library's attributes by
+kind: `NumberAttributes` are numbers (`data-row-index`, `data-col-index`, `data-level`,
+`data-index`, `aria-level`, the ARIA indexes and counts, `colspan`, `rowspan`, `tabindex`),
+`FlagAttributes` are `""` when present and absent otherwise (`data-subtotal`, `data-total`,
+`data-collapsed`, `data-expanded`, `data-missing`, `data-continued`, `data-filtered`,
+`data-focused`, `data-dragging`, `data-drop-target`), and `TextAttributes` are text
+(`data-pivot-table-part`, `data-axis`, `data-area`, `role`, ...). An attribute the library does
+not name is a string or a number.
 
 ```ts
 const north = model.get("cell-records-by", { rowKey: ["North"], colKey: [] });
@@ -176,7 +185,7 @@ model.get("value-scale-by", { valueId: "revenue", scope: "all" });
 The attribute keys are the parts' `data-*` and ARIA records ([part and state attributes](/docs/concepts/state-attributes)):
 a record keeps its identity while the grid it is read from does. A `PartName` is one of `root`,
 `areas`, `area`, `field`, `value`, `table`, `head`, `body`, `row`, `corner`, `header-cell`,
-`cell`, `toggle`, `drop-indicator` and `spacer`. The adapters spread the engine's version of these
+`cell`, `toggle`, `drop-indicator`, `drag-preview` and `spacer`. The adapters spread the engine's version of these
 keys, which adds the view's state: the tab stop and the features' ([engine](/docs/api/engine)).
 
 A `GridCell` is a `corner`, a `header-cell` (its `axis`, its `index`, its `header` and whether a
@@ -404,7 +413,8 @@ this way, in the app.
 `{ ok: false, error }`. Each command's `value` is on [its reference](/docs/api/commands)
 (`value.add` gives `{ valueId }`, `batch` gives `{ results }`). A `CommandError` is `code`,
 `message`, and the optional `path` (a JSON path into the payload) and `issues` (the payload's
-`ValidationIssue`s).
+`ValidationIssue`s). In a batch, the failing command's `path` and `issues` sit under its place
+in the list, `/commands/<i>` (`/commands/1/valueId`).
 
 | `CommandErrorCode` | when |
 | --- | --- |

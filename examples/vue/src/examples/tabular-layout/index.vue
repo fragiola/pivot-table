@@ -24,7 +24,7 @@ const CONFIG: PivotTableDocumentJson = {
 
 <template>
     <PivotTable.Root :default-config="CONFIG" :records="SALES" :fields="SALES_FIELDS" :class="styles.root">
-        <RowLayout :initial="CONFIG.rowLayout ?? 'compact'" />
+        <RowLayout />
         <div :class="styles.frame">
             <PivotTable.Table aria-label="Revenue by region, country, channel and year" :class="styles.table">
                 <PivotTable.Head>

@@ -111,11 +111,10 @@ export type RootEmits<T extends PivotTableTypes = DefaultTypes> = {
 /** The `meta` of the commands the root runs to apply its controlled props. */
 const SYNC = Object.freeze({ source: "pivot-table-vue/controlled" });
 
-/** The root's context and the key its element remounts on: one per model and page size. */
+/** The root's context and the key its element remounts on: one per model. */
 interface Instance {
     readonly key: number;
     readonly context: PivotTableContextValue;
-    readonly pageSize: number | undefined;
 }
 
 /**
@@ -145,6 +144,7 @@ const RootElement = defineComponent(
                     store.emit();
                 }),
                 engine.adapter.subscribe(store.emit),
+                engine.adapter.subscribe(store.preview.emit, "drag-preview"),
                 engine.subscribe((announcement) =>
                     props.heard("announce", announcement),
                 ),
@@ -250,25 +250,27 @@ export const Root: PivotTableComponent<RootProps, RootSlots, RootEmits> =
             let key = 0;
             const instance = computed((last?: Instance): Instance => {
                 const model = modelOf();
-                const { pageSize } = props;
-                if (
-                    last?.context.model === model &&
-                    last.pageSize === pageSize
-                ) {
-                    return last;
-                }
+                if (last?.context.model === model) return last;
                 return {
                     key: ++key,
-                    pageSize,
                     context: {
                         model,
                         engine: createPivotTableEngine(model, {
-                            pageSize,
+                            // read untracked: a new page size is no new engine
+                            pageSize: toRaw(props).pageSize,
                         }) as unknown as PivotTableEngine,
                         store: createViewStore(),
                     },
                 };
             });
+            // a new page size is set on the same engine: nothing remounts or renders again
+            watch(
+                () => props.pageSize,
+                (pageSize) =>
+                    instance.value.context.engine.adapter.setOptions({
+                        pageSize,
+                    }),
+            );
 
             // the controlled document: applied when the prop changes, or when the model's document
             // moved away from it (a change the app did not take)

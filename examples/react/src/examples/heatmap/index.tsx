@@ -8,7 +8,7 @@ import {
     PivotTable,
     type PivotTableDocumentJson,
     useGroupToggle,
-    usePivotTable,
+    usePivotTableState,
 } from "@fragiola/pivot-table-react";
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, createContext, useContext, useState } from "react";
@@ -133,13 +133,14 @@ const renderValue = (state: CellState) => <Value state={state} />;
 
 /** A header's label, after its collapse toggle when it is a group. */
 function Header({ state }: { state: HeaderCellState }) {
-    const { model } = usePivotTable();
-    const config = model.get("pivot-table-json");
-    const value = config.values.find((each) => each.id === state.valueId);
-    const label =
-        state.kind === "value" && value
+    // the label is a selection of the model: the header renders again only when it changes
+    const label = usePivotTableState((model) => {
+        const config = model.get("pivot-table-json");
+        const value = config.values.find((each) => each.id === state.valueId);
+        return state.kind === "value" && value
             ? valueLabel(value)
             : headerLabel(state, config[state.axis]);
+    });
     return (
         <span className={styles.headerContent}>
             {state.group ? (
@@ -179,22 +180,21 @@ function GroupToggle({
  */
 function Value({ state }: { state: CellState }) {
     const scope = useContext(ScopeContext);
-    const { model } = usePivotTable();
+    // the scale is a selection of the model: a change of it renders the cell again; a total's none
+    const plain = state.subtotal || state.total;
+    const scale = usePivotTableState((model) =>
+        plain || state.valueId === null
+            ? null
+            : model.get("value-scale-by", {
+                  valueId: state.valueId,
+                  scope,
+                  ...(scope === "row" && { key: [...state.rowKey] }),
+                  ...(scope === "col" && { key: [...state.colKey] }),
+              }),
+    );
     const text = formatValue(state.value, "integer");
-    if (
-        state.subtotal ||
-        state.total ||
-        state.valueId === null ||
-        typeof state.value !== "number"
-    ) {
-        return text;
-    }
-    const { min, max } = model.get("value-scale-by", {
-        valueId: state.valueId,
-        scope,
-        ...(scope === "row" && { key: [...state.rowKey] }),
-        ...(scope === "col" && { key: [...state.colKey] }),
-    });
+    if (!scale || typeof state.value !== "number") return text;
+    const { min, max } = scale;
     const heat =
         min === null || max === null || max === min
             ? 1

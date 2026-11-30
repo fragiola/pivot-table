@@ -42,11 +42,22 @@ export type StyleRequest =
           readonly index: number;
       }
     | { readonly part: "field"; readonly field: string }
+    /** the line of a drag's place in an area (with `dragAndDrop()`, while it points there) */
+    | { readonly part: "drop-indicator"; readonly area: AreaName }
+    /** where the drag preview is (with `dragAndDrop()`, during a pointer drag) */
+    | { readonly part: "drag-preview" }
     | {
           readonly part: "spacer";
           readonly axis: Axis;
           readonly side: "before" | "after";
       };
+
+/**
+ * A view key: a change only the parts that subscribe to it hear (`engine.adapter.subscribe(listener,
+ * key)`), beside the view changes every part hears. `"drag-preview"`: the pointer moved during a
+ * pointer drag (once an animation frame), which only the drag preview follows.
+ */
+export type ViewKey = "drag-preview";
 
 /** The engine's own actions: each one's payload. */
 export interface EngineRunMap {
@@ -62,7 +73,10 @@ export type EngineGetMap = {
 } & {
     /** the stop that is the table's tab stop (the roving focus): its first row and column */
     active: { payload: undefined; result: GridPosition | null };
-    /** a part's structural style (the features': sticky headers, spacers, a draggable field) */
+    /**
+     * a part's structural style (the features': sticky headers, spacers, a draggable field, a drop
+     * indicator's line, the drag preview's position)
+     */
     "style-by": {
         payload: StyleRequest;
         result: StructuralStyle | undefined;

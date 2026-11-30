@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type CellState, usePivotTable } from "@fragiola/pivot-table-vue";
+import { type CellState, usePivotTableState } from "@fragiola/pivot-table-vue";
 import { computed, inject, ref } from "vue";
 import { formatValue } from "../_kit/format";
 import { SCOPE } from "./scope";
@@ -9,28 +9,26 @@ import * as styles from "./styles";
 // ref) renders the cells again; a total reads none.
 const props = defineProps<{ state: CellState }>();
 const scope = inject(SCOPE, ref("all" as const));
-const { model } = usePivotTable();
 
-const text = computed(() => formatValue(props.state.value, "integer"));
-const heat = computed(() => {
+// the scale is a selection of the model: a change of it renders the cell again; a total's none
+const scale = usePivotTableState((model) => {
     const { state } = props;
-    if (
-        state.subtotal ||
-        state.total ||
-        state.valueId === null ||
-        typeof state.value !== "number"
-    ) {
-        return null;
-    }
-    const { min, max } = model.get("value-scale-by", {
+    if (state.subtotal || state.total || state.valueId === null) return null;
+    return model.get("value-scale-by", {
         valueId: state.valueId,
         scope: scope.value,
         ...(scope.value === "row" && { key: [...state.rowKey] }),
         ...(scope.value === "col" && { key: [...state.colKey] }),
     });
+});
+const text = computed(() => formatValue(props.state.value, "integer"));
+const heat = computed(() => {
+    const { value } = props.state;
+    if (!scale.value || typeof value !== "number") return null;
+    const { min, max } = scale.value;
     return min === null || max === null || max === min
         ? 1
-        : (state.value - min) / (max - min);
+        : (value - min) / (max - min);
 });
 </script>
 

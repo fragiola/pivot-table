@@ -5,7 +5,7 @@ import {
     inject,
 } from "@angular/core";
 import {
-    injectPivotTable,
+    injectPivotTableState,
     PivotTableCell,
 } from "@fragiola/pivot-table-angular";
 import { formatValue } from "../_kit/format";
@@ -29,31 +29,32 @@ import * as styles from "./styles";
 })
 export class TableCell {
     protected readonly styles = styles;
-    private readonly table = injectPivotTable();
     private readonly scope = inject(SCOPE);
     private readonly state = inject(PivotTableCell).state;
-    protected readonly text = computed(() =>
-        formatValue(this.state().value, "integer"),
-    );
-    protected readonly heat = computed(() => {
+    /** the scale, a selection of the model: a change of it renders the cell again; a total's none */
+    private readonly scale = injectPivotTableState((model) => {
         const state = this.state();
-        if (
-            state.subtotal ||
-            state.total ||
-            state.valueId === null ||
-            typeof state.value !== "number"
-        ) {
+        if (state.subtotal || state.total || state.valueId === null) {
             return null;
         }
         const scope = this.scope();
-        const { min, max } = this.table.model().get("value-scale-by", {
+        return model.get("value-scale-by", {
             valueId: state.valueId,
             scope,
             ...(scope === "row" && { key: [...state.rowKey] }),
             ...(scope === "col" && { key: [...state.colKey] }),
         });
+    });
+    protected readonly text = computed(() =>
+        formatValue(this.state().value, "integer"),
+    );
+    protected readonly heat = computed(() => {
+        const { value } = this.state();
+        const scale = this.scale();
+        if (!scale || typeof value !== "number") return null;
+        const { min, max } = scale;
         return min === null || max === null || max === min
             ? 1
-            : (state.value - min) / (max - min);
+            : (value - min) / (max - min);
     });
 }

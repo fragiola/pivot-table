@@ -28,6 +28,7 @@ from the state, so a server render and every adapter carry the same ones.
 | `cell` | `td` | a value cell |
 | `toggle` | your button | a group's collapse toggle (`useGroupToggle`) |
 | `drop-indicator` | `div` | where a drag would drop (`DropIndicator`) |
+| `drag-preview` | `div` | what follows the pointer during a pointer drag (`DragPreview`) |
 | `spacer` | `tr`, `td` | the lines a virtual window leaves out |
 
 ## Position attributes
@@ -38,11 +39,12 @@ from the state, so a server render and every adapter carry the same ones.
 | `data-axis` | rows, header cells, toggles, spacers | `rows` or `cols` |
 | `data-level` | rows, header cells | a row line's depth (0 for the grand total), a header's level |
 | `data-row-index`, `data-col-index` | rows, header cells, cells | the position in the table's grid, 0-based from its top start |
-| `data-area` | areas, fields, values, drop indicators | an area; on a field, where it is (`rows`, `cols`, `unused`) |
-| `data-field` | fields | the field's name |
+| `data-area` | areas, fields, values, drop indicators, the drag preview | an area; on a field, where it is (`rows`, `cols`, `unused`); on the drag preview, where the field comes from |
+| `data-field` | fields, the drag preview | the field's name |
 | `data-value-id` | values, rows, header cells, cells | the value a line, a header or a cell shows (with several values) |
 | `data-row-layout` | the root | `compact` or `tabular` |
 | `data-index` | the drop indicator | the index a drag would drop at |
+| `data-orientation` | the drop indicator | its line: `vertical` across items side by side, `horizontal` along items stacked |
 | `data-side` | spacers | `before` or `after` the window |
 
 ## State attributes
@@ -63,7 +65,7 @@ Boolean state is present (`""`) or absent, never `"false"`:
 
 And ARIA, with its own values: `role`, `aria-level` and `aria-expanded` on a compact group row,
 `aria-expanded` on a toggle, `tabindex` on the stops (`0` on the tab stop, `-1` elsewhere),
-`aria-hidden` on the drop indicator and the spacers, and with `virtualization()` the
+`aria-hidden` on the drop indicator, the drag preview and the spacers, and with `virtualization()` the
 `aria-rowcount`, `aria-colcount`, `aria-rowindex` and `aria-colindex` of the lines in the window
 ([Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)).
 
@@ -123,7 +125,7 @@ export const cell =
     "whitespace-nowrap border px-2 py-1 text-end data-subtotal:font-medium data-total:bg-gray-100 data-total:font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 export const toggle =
-    "inline-grid size-5 place-items-center [&_svg]:transition-transform aria-expanded:[&_svg]:rotate-90 rtl:[&_svg]:-scale-x-100";
+    "inline-grid size-5 place-items-center [&_svg]:transition-transform aria-expanded:[&_svg]:rotate-90 rtl:[&_svg]:-scale-x-100 rtl:aria-expanded:[&_svg]:-rotate-90";
 
 export const area = "min-h-10 rounded border p-2 data-drop-target:border-blue-500";
 ```

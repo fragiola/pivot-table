@@ -1,17 +1,22 @@
 // The one place the core says how an element is styled (the primitive contract: structural inline
 // style only): a sticky head and sticky row headers over a virtual window, the spacers that stand
-// for the lines a window leaves out, and `touch-action: none` on a draggable field (without it a
-// browser takes a touch for its own scroll and cancels the drag). The engine and its features
-// return these records for the adapters to put on their elements; nothing else in the core names
-// a style, and `tests/guard.test.ts` pins this file's properties.
+// for the lines a window leaves out, `touch-action: none` on a draggable field (without it a
+// browser takes a touch for its own scroll and cancels the drag), and a drag's presentation (D14):
+// the drop indicator's line in its area, and the drag preview's transform following the pointer.
+// The engine and its features return these records for the adapters to put on their elements;
+// nothing else in the core names a style, and `tests/guard.test.ts` pins this file's properties.
 
 /** A structural inline style: the only properties the core ever sets. */
 export interface StructuralStyle {
-    readonly position?: "sticky";
+    readonly position?: "sticky" | "absolute" | "fixed";
+    readonly top?: string;
+    readonly left?: string;
     readonly insetBlockStart?: string;
     readonly insetInlineStart?: string;
     readonly blockSize?: string;
     readonly inlineSize?: string;
+    readonly transform?: string;
+    readonly pointerEvents?: "none";
     readonly touchAction?: "none";
 }
 
@@ -39,3 +44,40 @@ export function spacerStyle(
 export const DRAGGABLE_STYLE: StructuralStyle = Object.freeze({
     touchAction: "none",
 });
+
+/**
+ * A drop indicator's line, inside its area (`position: absolute`, offsets from the area's inline
+ * start and block start): across the inline flow of the items (`blockSize`) or along a list that
+ * stacks them (`inlineSize`); both for an area with no order (it covers it).
+ */
+export function dropLineStyle(line: {
+    readonly inlineStart: number;
+    readonly blockStart: number;
+    readonly blockSize?: number | undefined;
+    readonly inlineSize?: number | undefined;
+}): StructuralStyle {
+    const style: {
+        -readonly [K in keyof StructuralStyle]: StructuralStyle[K];
+    } = {
+        position: "absolute",
+        insetInlineStart: px(line.inlineStart),
+        insetBlockStart: px(line.blockStart),
+    };
+    if (line.blockSize !== undefined) style.blockSize = px(line.blockSize);
+    if (line.inlineSize !== undefined) style.inlineSize = px(line.inlineSize);
+    return style;
+}
+
+/**
+ * A drag preview at a point of the viewport (its top left corner there): fixed, moved by a
+ * transform (no layout), and never a hit-test target (the pointer finds what is under it).
+ */
+export function dragPreviewStyle(x: number, y: number): StructuralStyle {
+    return {
+        position: "fixed",
+        top: "0px",
+        left: "0px",
+        transform: `translate(${px(x)}, ${px(y)})`,
+        pointerEvents: "none",
+    };
+}

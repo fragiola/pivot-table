@@ -14,17 +14,34 @@ import type { DragState } from "@fragiola/pivot-table/drag-and-drop";
 import {
     type Attributes,
     injectContext,
+    inlineOf,
     PIVOT_TABLE_AREA,
     present,
+    type StyleRecord,
     view,
     writeAttributes,
+    writeStyle,
 } from "@fragiola/pivot-table-angular/internal";
+
+/** The properties of the core's line: the ones an app sets itself on the element stay its own. */
+const LINE = [
+    "position",
+    "insetInlineStart",
+    "insetBlockStart",
+    "blockSize",
+    "inlineSize",
+];
 
 /** Where the drag under way would drop in the indicator's area. */
 export interface DropIndicatorState {
     readonly area: AreaName;
     /** the index the field would take among the area's items */
     readonly index: number;
+    /**
+     * the line's own orientation: `"vertical"` across items side by side, `"horizontal"` along a
+     * list that stacks them (none in the unused area, which it covers)
+     */
+    readonly orientation: "horizontal" | "vertical" | undefined;
 }
 
 /** The context of a `*pivotTableDropIndicator` template: `let drop`. */
@@ -37,9 +54,13 @@ export interface DropIndicatorContext {
  * `<div *pivotTableDropIndicator="let drop"></div>` inside a `[pivotTableArea]`, or with its area
  * anywhere in the root (`*pivotTableDropIndicator="'rows'; let drop"`). Its element exists only
  * while the drag points at a place of its area, with that place's index (`data-index`, and
- * `drop.index`). It sets no geometry: place it among the area's items yourself (its index, a CSS
- * `order`). Hidden from assistive technology (the live region announces the drag). A drag's frame
- * refreshes its view alone.
+ * `drop.index`) and the line's orientation (`data-orientation`). The core places it (D14):
+ * `position: absolute` in the gap before the item the field would come before, after the last
+ * item, or at the start of an empty area, from the rects measured when the drag started. Render it
+ * inside its `[pivotTableArea]`, which you position (`position: relative`), and give the line its
+ * thickness; a property of the line your element sets inline itself (`style`, `[style.*]`) stays
+ * yours. Hidden from assistive technology (the live region announces the drag). A drag's frame
+ * refreshes its view alone, and only when the place changes.
  */
 @Directive({ selector: "ng-template[pivotTableDropIndicator]" })
 export class DropIndicator {
@@ -75,9 +96,14 @@ export class DropIndicator {
                 });
                 return {
                     attributes: present(attributes),
+                    line: engine.get("style-by", {
+                        part: "drop-indicator",
+                        area,
+                    }),
                     state: {
                         area,
                         index: Number(attributes["data-index"] ?? 0),
+                        orientation: attributes["data-orientation"],
                     } satisfies DropIndicatorState,
                 };
             },
@@ -88,8 +114,11 @@ export class DropIndicator {
         let current:
             | {
                   readonly view: EmbeddedViewRef<DropIndicatorContext>;
-                  readonly element: Element | undefined;
+                  readonly element: HTMLElement | undefined;
+                  /** the line's properties the app sets itself */
+                  readonly own: ReadonlySet<string>;
                   applied: Attributes;
+                  styled: StyleRecord;
               }
             | undefined;
         effect(() => {
@@ -106,13 +135,17 @@ export class DropIndicator {
                             return state() ?? next.state;
                         },
                     });
+                    // its element: the template's first, its bindings applied
+                    const element = (created.rootNodes as Node[]).find(
+                        (node) => node.nodeType === 1,
+                    ) as HTMLElement | undefined;
+                    created.detectChanges();
                     current = {
                         view: created,
-                        // its element: the template's first
-                        element: (created.rootNodes as Node[]).find(
-                            (node) => node.nodeType === 1,
-                        ) as Element | undefined,
+                        element,
+                        own: element ? inlineOf(element, LINE) : new Set(),
                         applied: {},
+                        styled: {},
                     };
                 }
                 if (current.element) {
@@ -120,6 +153,12 @@ export class DropIndicator {
                         current.element,
                         current.applied,
                         next.attributes,
+                    );
+                    current.styled = writeStyle(
+                        current.element,
+                        current.styled,
+                        next.line ?? {},
+                        current.own,
                     );
                 }
             });

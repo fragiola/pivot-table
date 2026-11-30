@@ -3,16 +3,24 @@
 // reads its own slice and keeps its snapshot when nothing in it differs (`useView`), so only the
 // parts whose attributes or values changed render: a cell re-renders only when its own value or
 // attributes do. The work per change is one comparison per rendered part, which a virtual window
-// bounds.
+// bounds. The engine's `"drag-preview"` view key (the pointer of a pointer drag, once a frame) has a
+// channel of its own, `preview`, which only the drag preview subscribes to: a pointer move reads
+// no other part.
 
-/** The subscriptions of one root's parts. */
-export interface ViewStore {
+/** A set of subscribers and the version of their changes. */
+export interface ViewChannel {
     /** calls `listener` on every change; returns its removal */
     subscribe(listener: () => void): () => void;
     /** a number that changes on every change */
     version(): number;
-    /** a change: every part reads its slice again */
+    /** a change: every subscriber reads its slice again */
     emit(): void;
+}
+
+/** The subscriptions of one root's parts. */
+export interface ViewStore extends ViewChannel {
+    /** the drag preview's point (the engine's `"drag-preview"` view key) */
+    readonly preview: ViewChannel;
     /**
      * the field whose element had the focus when it unmounted (a move to another area remounts
      * it): its new element takes the focus back when it mounts in the same commit
@@ -22,6 +30,10 @@ export interface ViewStore {
 
 /** Makes the store of one root. */
 export function createViewStore(): ViewStore {
+    return { ...createChannel(), preview: createChannel() };
+}
+
+function createChannel(): ViewChannel {
     const listeners = new Set<() => void>();
     let version = 0;
     return {

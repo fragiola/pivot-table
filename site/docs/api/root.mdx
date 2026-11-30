@@ -24,7 +24,8 @@ yours inside it. Every part and hook of the package works inside a root.
 - **The engine.** It listens to the keys on the table (one tab stop, a roving focus over every
   header and cell), keeps the focus on its stop after a command, and runs the `features`
   (`[dragAndDrop()]`, `[virtualization()]`). PageUp and PageDown move by `pageSize` rows, or by
-  the rows in view with a virtual window. A new `pageSize` makes a new engine.
+  the rows in view with a virtual window. A new `pageSize` is set on the same engine: nothing
+  renders again, the next PageUp or PageDown moves by it.
 - **Fine-grained renders.** Every part subscribes to its own slice of the model and the engine: a
   change renders the parts whose value or attributes changed and nothing else
   ([the computation and performance](/docs/concepts/computation)).

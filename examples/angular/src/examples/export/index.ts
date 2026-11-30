@@ -1,12 +1,7 @@
-import {
-    ChangeDetectionStrategy,
-    Component,
-    DestroyRef,
-    inject,
-    signal,
-} from "@angular/core";
+import { ChangeDetectionStrategy, Component, signal } from "@angular/core";
 import {
     createPivotTableModel,
+    injectPivotTableState,
     PIVOT_TABLE,
     type PivotTableDocumentJson,
     type PivotTableModel,
@@ -106,15 +101,11 @@ export default class Export {
         records: SALES,
         fields: SALES_FIELDS,
     });
-    /** the CSV, written again after every change of the table */
-    protected readonly csv = signal(this.csvOf());
+    /** the CSV, a selection of the model: written again after every change of the table */
+    protected readonly csv = injectPivotTableState(() => this.csvOf(), {
+        model: this.model,
+    });
     protected readonly status = signal("");
-
-    constructor() {
-        inject(DestroyRef).onDestroy(
-            this.model.subscribe(() => this.csv.set(this.csvOf())),
-        );
-    }
 
     private csvOf() {
         return toCsv(this.model.get("table"), {

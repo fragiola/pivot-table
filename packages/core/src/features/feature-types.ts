@@ -4,13 +4,18 @@
 // points: engine actions and reads, a key before the table's own, its attributes and structural
 // styles on the parts, where the focus may go and how far a page key moves, and the root's events.
 // The verbs are typed with the keys the features add (types only, no bytes).
-import type { PartAttributes, PartName } from "../attributes/part-attributes";
+import type {
+    MutableAttributes,
+    PartAttributes,
+    PartName,
+} from "../attributes/part-attributes";
 import type { TableGrid } from "../attributes/table-grid";
 import type { CommandResult } from "../commands/command-types";
 import type {
     Announcement,
     GridPosition,
     StyleRequest,
+    ViewKey,
 } from "../engine/engine-types";
 import type { StructuralStyle } from "../engine/structural-style";
 import type { PivotTableModel } from "../model/pivot-table-model";
@@ -26,8 +31,11 @@ export interface EngineKit {
     focus(position: GridPosition): void;
     /** focuses a field of the field list (now, or after the adapter's next render) */
     focusField(field: string): void;
-    /** tells the adapters the view changed (they read their parts again) */
-    changed(): void;
+    /**
+     * tells the adapters the view changed (they read their parts again); with a key, only the
+     * parts subscribed to it read again (the drag preview's point)
+     */
+    changed(key?: ViewKey): void;
     announce(announcement: Announcement): void;
 }
 
@@ -41,16 +49,35 @@ export type KeyTarget =
     | { readonly part: "value"; readonly valueId: string }
     | { readonly part: "root" };
 
-/** A part's attributes as a feature adds to them (a copy of the model's record). */
-export type MutableAttributes = Record<string, string | number | undefined>;
+/** A feature's action handlers, each typed by its payload in `Run` (an action → its payload). */
+export type FeatureRunHandlers<Run extends object> = {
+    readonly [K in keyof Run]: (payload: Run[K], dry: boolean) => CommandResult;
+};
 
-/** What a feature gives one engine: every hook optional. */
-export interface FeatureEngine {
+/** A feature's read handlers, typed by `EngineGet` (a read → `{ payload, result }`). */
+export type FeatureGetHandlers<EngineGet extends object> = {
+    readonly [K in keyof EngineGet]: EngineGet[K] extends {
+        payload: infer P;
+        result: infer R;
+    }
+        ? (payload: P) => R
+        : never;
+};
+
+/**
+ * What a feature gives one engine: every hook optional. `Run` and `EngineGet` are the keys it adds
+ * (`defineFeature`'s `run` and `engineGet`): its handlers take their payloads from them.
+ */
+export interface FeatureEngine<
+    Run extends object = Record<string, never>,
+    EngineGet extends object = Record<
+        string,
+        { payload: never; result: unknown }
+    >,
+> {
     /** each action runs, or with `dry` only says what it would do */
-    readonly run?: Readonly<
-        Record<string, (payload: never, dry: boolean) => CommandResult>
-    >;
-    readonly get?: Readonly<Record<string, (payload: never) => unknown>>;
+    readonly run?: FeatureRunHandlers<Run>;
+    readonly get?: FeatureGetHandlers<EngineGet>;
     readonly is?: Readonly<Record<string, (payload: never) => boolean>>;
     /** a key on a stop, a field or a value, before the table's own keys: `true` when taken */
     keydown?(event: KeyboardEvent, target: KeyTarget): boolean;

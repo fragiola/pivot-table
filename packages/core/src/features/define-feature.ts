@@ -29,7 +29,13 @@ type Or<T, D> = unknown extends T ? D : T extends undefined ? D : T;
 export function defineFeature<Types extends FeatureTypes = FeatureTypes>(spec: {
     readonly name: string;
     readonly requires?: readonly string[];
-    readonly engine?: (kit: EngineKit) => FeatureEngine;
+    /** its handlers take their payloads from `Types["run"]` and `Types["engineGet"]` */
+    readonly engine?: (
+        kit: EngineKit,
+    ) => FeatureEngine<
+        Or<Types["run"], NoKeys>,
+        Or<Types["engineGet"], NoKeys>
+    >;
 }): Feature<
     Or<Types["commands"], NoKeys>,
     Or<Types["get"], NoKeys>,

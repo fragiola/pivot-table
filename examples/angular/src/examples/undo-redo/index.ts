@@ -7,6 +7,7 @@ import {
 } from "@angular/core";
 import {
     createPivotTableModel,
+    injectPivotTableState,
     PIVOT_TABLE,
     type PivotTableDocumentJson,
 } from "@fragiola/pivot-table-angular";
@@ -107,7 +108,10 @@ export default class UndoRedo {
     });
     protected readonly history = new UndoHistory(this.model);
     protected readonly steps = signal(this.history.getSnapshot());
-    protected readonly config = signal(this.model.get("pivot-table-json"));
+    protected readonly config = injectPivotTableState(
+        (model) => model.get("pivot-table-json"),
+        { model: this.model },
+    );
 
     constructor() {
         const destroyRef = inject(DestroyRef);
@@ -115,11 +119,6 @@ export default class UndoRedo {
         destroyRef.onDestroy(
             this.history.subscribe(() =>
                 this.steps.set(this.history.getSnapshot()),
-            ),
-        );
-        destroyRef.onDestroy(
-            this.model.subscribe(() =>
-                this.config.set(this.model.get("pivot-table-json")),
             ),
         );
     }

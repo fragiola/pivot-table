@@ -3,12 +3,13 @@ import type { ExampleMeta } from "../meta-types";
 export default {
     title: "Full UI",
     description:
-        "The field list with drag and drop between the areas, a filter menu per field, an aggregator and fields per value, an order per axis and a live region: every control yours, wired by a part hook.",
+        "A pivot builder: the areas frame the table, fields drag between them with a chip following the pointer and a line where they will drop, empty areas say what to drop, a filter menu per field, a menu per value, an order per axis and a live region. Every control yours, wired by a part hook.",
     category: "interaction",
     order: 1,
     features: [
         "dragAndDrop",
         "DropIndicator",
+        "DragPreview",
         "useFieldFilter",
         "useValueControls",
         "useOrderControl",

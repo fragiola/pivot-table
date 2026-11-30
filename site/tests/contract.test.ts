@@ -3,6 +3,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { compile, createProcessor } from "@mdx-js/mdx";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
     CATEGORIES,
@@ -33,10 +34,23 @@ beforeAll(async () => {
     site = await readSite();
 });
 
-/** The site with one page replaced (or added). */
-const withPage = (path: string, source: string): Site => ({
+/** Where the tests' own page lives: a path no real page has, listed in the config only for them. */
+const FIXTURE = "tests/fixture";
+
+/**
+ * The site with one more page, the tests' own at `FIXTURE`, listed in a section of its own: every
+ * real page stays as it is, so a link to one of them (`/docs/api/table#usage`) still resolves.
+ */
+const withPage = (source: string): Site => ({
     ...site,
-    pages: new Map([...site.pages, [path, source]]),
+    config: {
+        ...site.config,
+        sections: [
+            ...site.config.sections,
+            { label: "Fixture", pages: [{ label: "Fixture", path: FIXTURE }] },
+        ],
+    },
+    pages: new Map([...site.pages, [FIXTURE, source]]),
 });
 
 const PAGE = (body: string) =>
@@ -121,7 +135,7 @@ describe("the site export", () => {
             ["<Unknown />", /not in the v1.1 vocabulary/],
         ];
         for (const [body, problem] of cases) {
-            const problems = validateSite(withPage("api/table", PAGE(body)));
+            const problems = validateSite(withPage(PAGE(body)));
             expect(problems.join("\n"), body).toMatch(problem);
         }
     });
@@ -129,13 +143,102 @@ describe("the site export", () => {
     it("accepts the reserved /ai link, with an anchor", () => {
         const problems = validateSite(
             withPage(
-                "api/table",
                 PAGE(
                     "## Agents\n\nSee [the agent](/ai) and [its setup](/ai#set-it-up).",
                 ),
             ),
         );
         expect(problems).toEqual([]);
+    });
+
+    it("keeps every real page: a link to a heading of one resolves", () => {
+        expect(site.pages.has(FIXTURE)).toBe(false);
+        expect(
+            validateSite(
+                withPage(PAGE("See [the usage](/docs/api/table#usage).")),
+            ),
+        ).toEqual([]);
+        expect(
+            validateSite(withPage(PAGE("See [x](/docs/api/table#nope)."))).join(
+                "\n",
+            ),
+        ).toMatch(/no heading #nope on \/docs\/api\/table/);
+    });
+});
+
+/** A page's body: its frontmatter replaced by as many empty lines, so the lines stay the file's. */
+const bodyOf = (source: string) =>
+    source.replace(/^---\n[\s\S]*?\n---\n/, (block) =>
+        "\n".repeat(block.split("\n").length - 1),
+    );
+
+const parser = createProcessor();
+
+/**
+ * Why MDX does not take a page, as www compiles it: a syntax error (an unclosed tag, a stray
+ * brace), or a fenced code block never closed (CommonMark runs it to the end of the page, so only
+ * its source says so). `undefined` when it compiles.
+ */
+async function mdxProblem(source: string): Promise<string | undefined> {
+    const body = bodyOf(source);
+    try {
+        await compile(body);
+    } catch (error) {
+        return String(error);
+    }
+    const lines = body.split("\n");
+    const unclosed: string[] = [];
+    const visit = (node: {
+        type: string;
+        position?: { start: { line: number }; end: { line: number } };
+        children?: unknown[];
+    }) => {
+        if (node.type === "code" && node.position) {
+            const { start, end } = node.position;
+            const open = /^\s*(`{3,}|~{3,})/.exec(lines[start.line - 1] ?? "");
+            const close = (lines[end.line - 1] ?? "").trim();
+            const fence = open?.[1];
+            if (
+                fence &&
+                (end.line === start.line ||
+                    !close.startsWith(fence) ||
+                    close.replaceAll(fence[0] as string, "") !== "")
+            ) {
+                unclosed.push(
+                    `a code block opened on line ${start.line} is never closed`,
+                );
+            }
+        }
+        for (const child of node.children ?? []) visit(child as never);
+    };
+    visit(parser.parse(body) as never);
+    return unclosed[0];
+}
+
+describe("the MDX pages", () => {
+    it("every page under site/docs compiles", async () => {
+        expect(site.pages.size).toBeGreaterThan(30);
+        for (const [path, source] of site.pages) {
+            expect(await mdxProblem(source), `${path}.mdx`).toBeUndefined();
+        }
+    });
+
+    it("fails a page with an unclosed fence, inside a component or at the end", async () => {
+        const closed = PAGE("```ts\nconst a = 1;\n```\n\nAfter.");
+        expect(await mdxProblem(closed)).toBeUndefined();
+        const inside = PAGE(
+            '<Framework name="react">\n\n```tsx\nconst a = 1;\n\n</Framework>\n\nAfter.',
+        );
+        expect(await mdxProblem(inside)).toBeDefined();
+        const atEnd = PAGE("## Usage\n\n```ts\nconst a = 1;\n");
+        expect(await mdxProblem(atEnd)).toMatch(
+            /code block opened on line \d+ is never closed/,
+        );
+        // a longer fence is closed only by one as long
+        expect(await mdxProblem(PAGE("````md\n```ts\nx\n```\n"))).toMatch(
+            /never closed/,
+        );
+        expect(await mdxProblem(PAGE("A stray { brace."))).toBeDefined();
     });
 });
 
@@ -443,6 +546,7 @@ describe("the sidebar", () => {
             "api/header-cell",
             "api/cell",
             "api/drop-indicator",
+            "api/drag-preview",
             "api/hooks",
             "api/model",
             "api/commands",

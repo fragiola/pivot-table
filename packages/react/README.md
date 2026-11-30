@@ -2,7 +2,8 @@
 
 The React adapter of [Fragiola Pivot Table](https://fragiola.com/pivot-table): composable, headless
 primitives (`PivotTable.Root`, `Areas`, `Area`, `Field`, `Value`, `Table`, `Head`, `Body`, `Cols`,
-`Rows`, `Row`, `Corner`, `HeaderCell`, `Cell`, and `DropIndicator` on `/drag-and-drop`) and part
+`Rows`, `Row`, `Corner`, `HeaderCell`, `Cell`, and `DropIndicator` and `DragPreview` on
+`/drag-and-drop`) and part
 hooks (`usePivotTable`, `useField`, `useValue`, `useHeaderCell`, `useGroupToggle`, `useCell`,
 `useFieldFilter`, `useValueControls`, `useOrderControl`, and `useVirtualWindow` on
 `/virtualization`) over `@fragiola/pivot-table`, which it re-exports whole, with the core's

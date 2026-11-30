@@ -31,15 +31,20 @@ const TOKENS = [
     "shadow",
     "motion",
     "focus-width",
+    // the drag's accent, a colour per theme on every palette
+    "drop",
+    "drop-bg",
+    "lift",
     // per palette: they read the palette the element sits in
     "line",
     "header-bg",
     "cell-bg",
     "total-bg",
     "hover-bg",
-    "drop",
     "heat",
 ];
+/** The theme's own colours (not shapes), set on its selector. */
+const COLOURS = ["drop", "drop-bg", "lift"];
 const NEUTRAL = ["surface", "raised"];
 
 type Palettes = Map<string, Map<string, string>>;
@@ -196,7 +201,9 @@ describe("the five themes", () => {
     });
 
     it("keep light's shapes in dark: only the colours change", () => {
-        expect(values("dark")).toEqual(values("light"));
+        const shapes = (name: string) =>
+            [...values(name)].filter(([token]) => !COLOURS.includes(token));
+        expect(shapes("dark")).toEqual(shapes("light"));
     });
 
     // The examples show that the package is headless: a theme changes the pivot table's shape,

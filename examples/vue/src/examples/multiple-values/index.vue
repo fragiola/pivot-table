@@ -27,7 +27,7 @@ const CONFIG: PivotTableDocumentJson = {
 
 <template>
     <PivotTable.Root :default-config="CONFIG" :records="SALES" :fields="SALES_FIELDS" :class="styles.root">
-        <ValuesAxis :initial="CONFIG.valuesAxis ?? 'cols'" />
+        <ValuesAxis />
         <div :class="styles.frame">
             <PivotTable.Table aria-label="Revenue, units and average order by category and year" :class="styles.table">
                 <PivotTable.Head>

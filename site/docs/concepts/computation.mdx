@@ -57,7 +57,8 @@ attributes, a header its state) and keeps its snapshot while it holds the same d
 - a collapse renders the group's row and what it moved, never a cell outside the group; a cell
   that only moved renders for its new position, and its children function is not called again;
 - a filter value renders only the cells whose value changed;
-- a drag frame renders the drop indicator only;
+- a drag frame renders the drop indicator only, when the place changes, and the drag preview, the
+  only part that follows the pointer;
 - a focus move renders the two stops it left and reached.
 
 `PivotTable.Rows` and `PivotTable.Row` keep each item by its key, so a scroll with

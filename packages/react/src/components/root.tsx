@@ -123,17 +123,22 @@ export function Root<
               ) as unknown as PivotTableModel),
     );
     const model = (modelProp ?? own) as unknown as PivotTableModel;
+    // a new model is a new engine; a new `pageSize` is applied to the same one (below)
+    const firstPageSize = React.useRef(pageSize);
     const context = React.useMemo<PivotTableContextValue>(
         () => ({
             model,
             engine: createPivotTableEngine(model, {
-                pageSize,
+                pageSize: firstPageSize.current,
             }) as unknown as PivotTableEngine,
             store: createViewStore(),
         }),
-        [model, pageSize],
+        [model],
     );
     const { engine, store } = context;
+    useIsomorphicLayoutEffect(() => {
+        engine.adapter.setOptions({ pageSize });
+    }, [engine, pageSize]);
 
     // the callbacks are read when called: a new function each render recreates nothing
     const latest = React.useRef({ onAnnounce, onConfigChange });
@@ -152,6 +157,7 @@ export function Root<
                 store.emit();
             }),
             engine.adapter.subscribe(store.emit),
+            engine.adapter.subscribe(store.preview.emit, "drag-preview"),
             engine.subscribe((announcement) =>
                 latest.current.onAnnounce?.(announcement),
             ),

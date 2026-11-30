@@ -8,6 +8,7 @@
 // licence.
 import type {
     AttributesGetMap,
+    MutableAttributes,
     PartAttributes,
     PartName,
 } from "../attributes/part-attributes";
@@ -22,7 +23,6 @@ import type {
     FeatureEngineGetOf,
     FeatureRunOf,
     KeyTarget,
-    MutableAttributes,
 } from "../features/feature-types";
 import { featureOf } from "../features/keys";
 import { featuresOf } from "../features/registry";
@@ -39,6 +39,7 @@ import type {
     EngineRunMap,
     GridPosition,
     StyleRequest,
+    ViewKey,
 } from "./engine-types";
 import {
     type Anchor,
@@ -92,8 +93,13 @@ export interface PivotTableEngine<
         attach(root: HTMLElement): () => void;
         /** after a render: focuses a stop or a field waiting for its element, lets features measure */
         flush(): void;
-        /** listens to view changes (the tab stop, a drag, a window): the parts read again */
-        subscribe(listener: () => void): () => void;
+        /**
+         * listens to view changes (the tab stop, a drag, a window): the parts read again; with a
+         * key, to its changes alone (`"drag-preview"`: the pointer of a pointer drag, each frame)
+         */
+        subscribe(listener: () => void, key?: ViewKey): () => void;
+        /** replaces the options in place (a new `pageSize` prop): nothing renders again */
+        setOptions(options: PivotTableEngineOptions): void;
         readonly model: PivotTableModel;
     };
 }
@@ -172,15 +178,28 @@ export function createPivotTableEngine<
     M extends Pick<PivotTableModel, "dispatch">,
 >(
     model: M,
-    options: PivotTableEngineOptions = {},
+    initialOptions: PivotTableEngineOptions = {},
 ): PivotTableEngine<FeaturesOf<M>> {
     const base = model as unknown as PivotTableModel;
+    // read at each key, so a new one applies with no new engine
+    let options = initialOptions;
     let root: HTMLElement | undefined;
     let anchor: Anchor | undefined;
     let pending: { field: string } | "stop" | undefined;
     let focusWasOnStop = false;
     let hasFocus = false;
     const views = listenersOf<[]>();
+    /** the view keys' own listeners, made when first subscribed to */
+    const keyed = new Map<ViewKey, ReturnType<typeof listenersOf<[]>>>();
+    const channel = (key: ViewKey | undefined) => {
+        if (!key) return views;
+        let listeners = keyed.get(key);
+        if (!listeners) {
+            listeners = listenersOf<[]>();
+            keyed.set(key, listeners);
+        }
+        return listeners;
+    };
     const announcements = listenersOf<[Announcement]>();
     const grid = (): TableGrid => base.get("grid");
 
@@ -248,7 +267,7 @@ export function createPivotTableEngine<
             pending = { field };
             flush();
         },
-        changed: () => views.emit(),
+        changed: (key) => (key ? keyed.get(key)?.emit() : views.emit()),
         announce: (announcement) => announcements.emit(announcement),
     };
     const parts: FeatureEngine[] = featuresOf(base).flatMap((feature) =>
@@ -526,11 +545,15 @@ export function createPivotTableEngine<
         subscribe: announcements.add,
         adapter: Object.freeze({
             model: base,
+            setOptions(next: PivotTableEngineOptions) {
+                options = next;
+            },
             flush() {
                 for (const part of parts) part.rendered?.();
                 flush();
             },
-            subscribe: views.add,
+            subscribe: (listener: () => void, key?: ViewKey) =>
+                channel(key).add(listener),
             attach(element: HTMLElement) {
                 root = element;
                 const onKey = (event: KeyboardEvent) => {

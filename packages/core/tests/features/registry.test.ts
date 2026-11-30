@@ -65,7 +65,7 @@ describe("the feature registry (D10)", () => {
                 let on = false;
                 return {
                     run: {
-                        highlight: ({ on: next }: { on: boolean }, dry) => {
+                        highlight: ({ on: next }, dry) => {
                             if (!dry) {
                                 on = next;
                                 kit.changed();

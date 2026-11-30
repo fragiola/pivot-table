@@ -22,7 +22,7 @@ import { PivotTableValue } from "./directives/value.directive";
  * `pivotTableField`, `pivotTableValue`, `pivotTableTable`, `pivotTableHead`, `*pivotTableCols`,
  * `pivotTableBody`, `*pivotTableRows`, `pivotTableRow` with its `*pivotTableRowCell`,
  * `pivotTableCorner`, `pivotTableHeaderCell`, `pivotTableCell`) and the collapse toggle
- * (`pivotTableGroupToggle`). `*pivotTableDropIndicator` comes from
+ * (`pivotTableGroupToggle`). `*pivotTableDropIndicator` and `*pivotTableDragPreview` come from
  * `@fragiola/pivot-table-angular/drag-and-drop`.
  */
 export const PIVOT_TABLE = [

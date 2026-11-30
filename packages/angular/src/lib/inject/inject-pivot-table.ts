@@ -25,7 +25,8 @@ export interface InjectPivotTableResult<
  * the type argument (`injectPivotTable<Types>()`): a child cannot infer it through injection. Call
  * it in an injection context, and read its signals once the root's inputs are set (a template, an
  * event, not a constructor). It holds no table state: what reads it renders again only for
- * another model; read through the part injection functions for that.
+ * another model; read what a view shows through `injectPivotTableState` or the part injection
+ * functions.
  */
 export function injectPivotTable<
     T extends PivotTableTypes = DefaultTypes,
