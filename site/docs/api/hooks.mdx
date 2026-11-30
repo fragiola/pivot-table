@@ -8,7 +8,9 @@ work outside it). Each one reads its own slice of the model and the engine and r
 what it gives changes, so a component that calls one renders for its own reasons and nothing else.
 There are four kinds:
 
-- **the root hook**, `usePivotTable`: the model and the engine, for your own buttons and reads;
+- **the root hooks**, `usePivotTable`: the model and the engine, for your own buttons and
+  handlers, and `usePivotTableState`: a value selected from the model, which re-renders its
+  component when it changes;
 - **part hooks**, `useField`, `useValue`, `useHeaderCell` and `useCell`: `{ state, props }`, a
   part's state and its element's attributes, for a part you render on your own element instead of
   `PivotTable.Field`, `PivotTable.Value`, `PivotTable.HeaderCell` or `PivotTable.Cell`;
@@ -35,7 +37,8 @@ function usePivotTable<
 
 The enclosing root's model and engine (`UsePivotTableResult<T, F>`). It subscribes to nothing: the
 component does not re-render on a change of the model. Run commands and read keys in handlers
-with it; to show a value that changes, read it through a part or control hook.
+with it; to show a value that changes, read it with [`usePivotTableState`](#usepivottablestate) or
+a part or control hook.
 
 | field | type | description |
 | --- | --- | --- |
@@ -104,6 +107,96 @@ In Angular each hook is an injection function, `inject` and the hook's name (`in
 signals, and an entity argument is a value or a getter (`injectField(() => this.field())`); read
 the signals once the root's inputs are set, in a template, an event or an effect
 ([Angular directives](/docs/api/angular#injection-functions)).
+
+</Framework>
+
+## `usePivotTableState`
+
+```ts
+function usePivotTableState<
+    T extends PivotTableTypes = DefaultTypes,
+    F extends readonly AnyFeature[] = [],
+    S = unknown,
+>(
+    selector: (model: PivotTableModel<T, F>) => S,
+    options?: UsePivotTableStateOptions<T, F, S>,
+): S;
+```
+
+A value selected from the model, for what a component shows: the document's fields, a value's
+label, a heatmap's scale. The component re-renders when the selection changes and not otherwise:
+after each commit the selector runs again, and an equal result (`isEqual`, `Object.is` by
+default) keeps the last one. Every `get` key keeps its result's identity while what it reads is the
+same, so selecting a key's result needs no `isEqual`; a selector that builds a new array or object
+does. Keep the selector pure. Reading `model.get(...)` straight in render, through
+`usePivotTable`, would show a stale value until the component renders for another reason.
+
+| option | type | description |
+| --- | --- | --- |
+| `isEqual` | `(a: S, b: S) => boolean` | whether two selections are the same, so the component does not re-render (`Object.is`) |
+| `model` | `PivotTableModel<T, F>` | the model to read; by default the enclosing root's, which it then needs |
+
+<Framework name="react">
+
+```tsx title="value-label.tsx"
+import { usePivotTableState } from "@fragiola/pivot-table-react";
+
+export function ValueLabel({ valueId }: { valueId: string }) {
+    const value = usePivotTableState((model) =>
+        model.get("pivot-table-json").values.find((each) => each.id === valueId),
+    );
+    return <>{value ? `${value.aggregator} of ${value.fields.join(", ")}` : ""}</>;
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="value-label.vue"
+<script setup lang="ts">
+import { usePivotTableState } from "@fragiola/pivot-table-vue";
+
+const props = defineProps<{ valueId: string }>();
+const value = usePivotTableState((model) =>
+    model.get("pivot-table-json").values.find((each) => each.id === props.valueId),
+);
+</script>
+
+<template>{{ value ? `${value.aggregator} of ${value.fields.join(", ")}` : "" }}</template>
+```
+
+In Vue it is a `ComputedRef<S>`: the selector runs again after each change of the model and of a
+reactive value it reads (a prop), and what reads it updates only when the selection changes.
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="value-label.ts"
+import { ChangeDetectionStrategy, Component, computed, input } from "@angular/core";
+import { injectPivotTableState } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "value-label",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ label() }}`,
+})
+export class ValueLabel {
+    readonly valueId = input.required<string>();
+    private readonly values = injectPivotTableState(
+        (model) => model.get("pivot-table-json").values,
+    );
+    protected readonly label = computed(() => {
+        const value = this.values().find((each) => each.id === this.valueId());
+        return value ? `${value.aggregator} of ${value.fields.join(", ")}` : "";
+    });
+}
+```
+
+In Angular it is `injectPivotTableState`, a `Signal<S>`: the selector runs again after each change
+of the model and of a signal it reads (an input), and a view that reads it refreshes only when the
+selection changes. Call it in an injection context.
 
 </Framework>
 
