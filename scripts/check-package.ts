@@ -14,8 +14,8 @@
 //   pins the React package's own devDependencies; `vueSmoke`: a Vite + Vue app of single-file
 //   components checked by vue-tsc on TypeScript 6, its pins examples/vue's: what a Vue app
 //   installs; `angularSmoke`: a zoneless Vite + Angular app (@analogjs/vite-plugin-angular) of
-//   standalone components checked by `ngc` with strict templates, its pins the Angular package's
-//   own).
+//   standalone components checked by `ngc` with strict templates, its pins examples/angular's:
+//   what an Angular app installs).
 import { execFileSync, spawn } from "node:child_process";
 import {
     mkdirSync,
@@ -145,7 +145,9 @@ export interface AdapterCheck {
 /**
  * The version the smoke app installs of `name`: the pin of `dir` (`packages/react`: the adapter's
  * devDependencies, what its tests run on; `examples/vue`: what a Vue app installs, the Vite plugin
- * of single-file components and vue-tsc's TypeScript 6 included). A pin missing from it fails.
+ * of single-file components and vue-tsc's TypeScript 6 included; `examples/angular`: what an
+ * Angular app installs, the Analog plugin and the Angular compiler's TypeScript 6 included). A pin
+ * missing from it fails.
  */
 function smokeVersion(dir: string, name: string): string {
     const manifest = JSON.parse(
@@ -878,14 +880,14 @@ bootstrapApplication(App, {
 /**
  * A scratch Vite + Angular app in `dir` (@analogjs/vite-plugin-angular) that depends on the Angular
  * tarball only (the core tarball comes as its dependency), on the Angular tools and TypeScript 6.0
- * (the Angular package's own pins, what its tests and build run on).
+ * (examples/angular's pins: what an Angular app installs).
  */
 function writeAngularSmokeApp(
     dir: string,
     core: string,
     angular: string,
 ): void {
-    const version = (name: string) => smokeVersion("packages/angular", name);
+    const version = (name: string) => smokeVersion("examples/angular", name);
     const manifest = {
         name: "pivot-table-smoke-angular",
         private: true,
