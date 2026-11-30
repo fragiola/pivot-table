@@ -41,7 +41,9 @@ The lower bound of the bin of `width` that holds the record's `field`: `bin("uni
 number, so the natural order sorts the bins numerically. It reads numbers and numeric strings;
 anything else is `null`, the missing bucket. A ratio a hair under a whole number counts as that
 number (0.3 by 0.1 is 2.9999999999999996 in floating point, and still falls in the bin starting at
-0.3), and `-0` is `0`.
+0.3), and `-0` is `0`. A bound is rounded to the decimals `width` is written with, so
+`bin("price", 0.1)` gives `0.3`, not `0.30000000000000004`, and `bin("price", 0.25)` gives
+`0.75`: the keys and the labels made from them are exact.
 
 A zero, negative or non-finite `width` throws a `RangeError` when the config is written, never
 while the records are indexed.

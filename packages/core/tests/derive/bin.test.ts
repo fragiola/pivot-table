@@ -21,8 +21,23 @@ describe("bin", () => {
 
     it("keeps a value on a bin's edge in that bin with a fractional width", () => {
         const byTenth = bin("x", 0.1);
-        expect(byTenth({ x: 0.3 })).toBeCloseTo(0.3);
-        expect(byTenth({ x: 0.29 })).toBeCloseTo(0.2);
+        expect(byTenth({ x: 0.3 })).toBe(0.3);
+        expect(byTenth({ x: 0.29 })).toBe(0.2);
+    });
+
+    it("rounds a bound to the width's decimals", () => {
+        const byTenth = bin("x", 0.1);
+        expect([0.35, 0.7, 1.15, 2.05, -0.15].map((x) => byTenth({ x }))).toEqual(
+            [0.3, 0.7, 1.1, 2, -0.2],
+        );
+        const byQuarter = bin("x", 0.25);
+        expect([0.3, 0.8, 1.6, 2.99, -0.1].map((x) => byQuarter({ x }))).toEqual(
+            [0.25, 0.75, 1.5, 2.75, -0.25],
+        );
+        expect([7, 33, 1e6 + 3].map((x) => bin("x", 3)({ x }))).toEqual([
+            6, 33, 1e6 + 2,
+        ]);
+        expect(bin("x", 1e-7)({ x: 3.5e-7 })).toBe(3e-7);
     });
 
     it("reads a numeric string and puts anything else in the missing bucket", () => {
