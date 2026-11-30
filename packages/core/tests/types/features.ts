@@ -6,7 +6,9 @@ import { defineFeature, type GridPosition } from "../../src/index";
 export function featureFixtures() {
     defineFeature<{
         run: { mark: GridPosition; clear: undefined };
-        engineGet: { marked: { payload: undefined; result: GridPosition | null } };
+        engineGet: {
+            marked: { payload: undefined; result: GridPosition | null };
+        };
     }>({
         name: "mark",
         engine() {

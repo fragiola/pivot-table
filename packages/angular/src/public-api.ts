@@ -100,11 +100,11 @@ export {
     type InjectPivotTableResult,
     injectPivotTable,
 } from "./lib/inject/inject-pivot-table";
+export { injectPivotTableRef } from "./lib/inject/inject-pivot-table-ref";
 export {
     type InjectPivotTableStateOptions,
     injectPivotTableState,
 } from "./lib/inject/inject-pivot-table-state";
-export { injectPivotTableRef } from "./lib/inject/inject-pivot-table-ref";
 export {
     type InjectValueResult,
     injectValue,

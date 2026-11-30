@@ -27,15 +27,17 @@ describe("bin", () => {
 
     it("rounds a bound to the width's decimals", () => {
         const byTenth = bin("x", 0.1);
-        expect([0.35, 0.7, 1.15, 2.05, -0.15].map((x) => byTenth({ x }))).toEqual(
-            [0.3, 0.7, 1.1, 2, -0.2],
-        );
+        expect(
+            [0.35, 0.7, 1.15, 2.05, -0.15].map((x) => byTenth({ x })),
+        ).toEqual([0.3, 0.7, 1.1, 2, -0.2]);
         const byQuarter = bin("x", 0.25);
-        expect([0.3, 0.8, 1.6, 2.99, -0.1].map((x) => byQuarter({ x }))).toEqual(
-            [0.25, 0.75, 1.5, 2.75, -0.25],
-        );
+        expect(
+            [0.3, 0.8, 1.6, 2.99, -0.1].map((x) => byQuarter({ x })),
+        ).toEqual([0.25, 0.75, 1.5, 2.75, -0.25]);
         expect([7, 33, 1e6 + 3].map((x) => bin("x", 3)({ x }))).toEqual([
-            6, 33, 1e6 + 2,
+            6,
+            33,
+            1e6 + 2,
         ]);
         expect(bin("x", 1e-7)({ x: 3.5e-7 })).toBe(3e-7);
     });

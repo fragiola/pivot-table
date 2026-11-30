@@ -29,7 +29,7 @@ export function attributeFixtures(attributes: PartAttributes) {
     attributes.tabindex = 0;
 
     const model = createPivotTableModel({ version: 1 }, { records: [] });
-    model.get("cell-attributes-by", { row: 0, col: 0 })["data-col-index"] satisfies
-        | number
-        | undefined;
+    model.get("cell-attributes-by", { row: 0, col: 0 })[
+        "data-col-index"
+    ] satisfies number | undefined;
 }

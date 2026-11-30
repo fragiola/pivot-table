@@ -7,7 +7,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DropIndicator, dragAndDrop } from "../src/drag-and-drop";
-import { createPivotTableRef, usePivotTableState } from "../src/index";
+import {
+    createPivotTableRef,
+    type PivotTableModel,
+    usePivotTableState,
+} from "../src/index";
 import { App, at, modelOf, parts } from "./pivot-table";
 import { countRenders, type RenderCount } from "./render-counter";
 
@@ -233,6 +237,19 @@ function RowFields(props: { renders: { count: number } }) {
     return <output>{rows.join(",")}</output>;
 }
 
+/** Counts its renders and shows how many rows a model given outside a root has, by their names. */
+function RowCount(props: {
+    model: PivotTableModel;
+    renders: { count: number };
+}) {
+    props.renders.count++;
+    const rows = usePivotTableState(
+        (m) => [...m.get("pivot-table-json").rows],
+        { model: props.model, isEqual: (a, b) => a.join() === b.join() },
+    );
+    return <span data-testid="count">{rows.length}</span>;
+}
+
 describe("usePivotTableState", () => {
     it("re-renders a component when its selection changes, and not otherwise", () => {
         const model = modelOf();
@@ -263,24 +280,16 @@ describe("usePivotTableState", () => {
 
     it("keeps an equal selection with isEqual, and reads a model given outside a root", () => {
         const model = modelOf();
-        let renders = 0;
-        function Count() {
-            renders++;
-            const count = usePivotTableState(
-                (m) => [...m.get("pivot-table-json").rows],
-                { model, isEqual: (a, b) => a.join() === b.join() },
-            );
-            return <span data-testid="count">{count.length}</span>;
-        }
-        render(<Count />);
+        const renders = { count: 0 };
+        render(<RowCount model={model} renders={renders} />);
         act(() => {
             model.run("totals.set", { rows: false });
         });
-        expect(renders).toBe(1);
+        expect(renders.count).toBe(1);
         act(() => {
             model.run("field.move", { field: "genre", to: { area: "unused" } });
         });
-        expect(renders).toBe(2);
+        expect(renders.count).toBe(2);
         expect(screen.getByTestId("count").textContent).toBe("1");
     });
 

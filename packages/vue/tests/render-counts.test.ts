@@ -224,13 +224,17 @@ describe("a new page-size", () => {
 
 describe("usePivotTableState", () => {
     /** The document's rows, selected with `usePivotTableState`. */
-    const RowFields = view("RowFields", `<output>{{ rows.join(",") }}</output>`, {
-        setup: () => ({
-            rows: usePivotTableState(
-                (model) => model.get("pivot-table-json").rows,
-            ),
-        }),
-    });
+    const RowFields = view(
+        "RowFields",
+        `<output>{{ rows.join(",") }}</output>`,
+        {
+            setup: () => ({
+                rows: usePivotTableState(
+                    (model) => model.get("pivot-table-json").rows,
+                ),
+            }),
+        },
+    );
 
     it("updates a component when its selection changes, and not otherwise", async () => {
         const model = modelOf();

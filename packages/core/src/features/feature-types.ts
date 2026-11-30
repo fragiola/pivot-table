@@ -45,7 +45,6 @@ export type KeyTarget =
     | { readonly part: "value"; readonly valueId: string }
     | { readonly part: "root" };
 
-
 /** A feature's action handlers, each typed by its payload in `Run` (an action → its payload). */
 export type FeatureRunHandlers<Run extends object> = {
     readonly [K in keyof Run]: (payload: Run[K], dry: boolean) => CommandResult;
