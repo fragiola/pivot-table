@@ -12,7 +12,7 @@ import {
     type PivotTableDocumentJson,
     type RenderedProps,
     useGroupToggle,
-    usePivotTable,
+    usePivotTableState,
 } from "@fragiola/pivot-table-react";
 import {
     DropIndicator,
@@ -204,13 +204,14 @@ const renderValue = (state: CellState) => <Value state={state} />;
 
 /** A header's label, after its collapse toggle when it is a group. */
 function Header({ state }: { state: HeaderCellState }) {
-    const { model } = usePivotTable();
-    const config = model.get("pivot-table-json");
-    const value = config.values.find((each) => each.id === state.valueId);
-    const label =
-        state.kind === "value" && value
+    // the label is a selection of the model: the header renders again only when it changes
+    const label = usePivotTableState((model) => {
+        const config = model.get("pivot-table-json");
+        const value = config.values.find((each) => each.id === state.valueId);
+        return state.kind === "value" && value
             ? valueLabel(value)
             : headerLabel(state, config[state.axis]);
+    });
     return (
         <span className={styles.headerContent}>
             {state.group ? (
@@ -246,9 +247,10 @@ function GroupToggle({
 
 /** A cell's value in its value's style: money for revenue, a whole number for a count. */
 function Value({ state }: { state: CellState }) {
-    const { model } = usePivotTable();
-    const value = model
-        .get("pivot-table-json")
-        .values.find((each) => each.id === state.valueId);
+    const value = usePivotTableState((model) =>
+        model
+            .get("pivot-table-json")
+            .values.find((each) => each.id === state.valueId),
+    );
     return formatValue(state.value, styleOf(state.kind, value?.fields ?? []));
 }

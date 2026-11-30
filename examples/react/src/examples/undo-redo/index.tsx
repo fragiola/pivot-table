@@ -9,7 +9,7 @@ import {
     PivotTable,
     type PivotTableDocumentJson,
     useGroupToggle,
-    usePivotTable,
+    usePivotTableState,
 } from "@fragiola/pivot-table-react";
 import { ChevronRight, Redo2, Undo2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -26,7 +26,7 @@ import * as styles from "./styles";
 // Undo and redo over the command bus, as app code (`_kit/undo.ts`): every change of the
 // configuration is a step (a group collapsed, the layout, the subtotals), and undo puts the
 // configuration before it back with `document.set`. The controls read the configuration from the
-// model (`useSyncExternalStore`), so an undo moves them too. Ctrl+Z and Ctrl+Shift+Z work in the
+// model (`usePivotTableState`), so an undo moves them too. Ctrl+Z and Ctrl+Shift+Z work in the
 // table.
 const CONFIG: PivotTableDocumentJson = {
     version: 1,
@@ -47,9 +47,9 @@ export default function UndoRedo() {
     const [history] = useState(() => new UndoHistory(model));
     useEffect(() => history.dispose, [history]);
     const steps = useSyncExternalStore(history.subscribe, history.getSnapshot);
-    const config = useSyncExternalStore(model.subscribe, () =>
-        model.get("pivot-table-json"),
-    );
+    const config = usePivotTableState((each) => each.get("pivot-table-json"), {
+        model,
+    });
     return (
         <PivotTable.Root
             model={model}
@@ -178,13 +178,14 @@ const renderValue = (state: CellState) => <Value state={state} />;
 
 /** A header's label, after its collapse toggle when it is a group. */
 function Header({ state }: { state: HeaderCellState }) {
-    const { model } = usePivotTable();
-    const config = model.get("pivot-table-json");
-    const value = config.values.find((each) => each.id === state.valueId);
-    const label =
-        state.kind === "value" && value
+    // the label is a selection of the model: the header renders again only when it changes
+    const label = usePivotTableState((model) => {
+        const config = model.get("pivot-table-json");
+        const value = config.values.find((each) => each.id === state.valueId);
+        return state.kind === "value" && value
             ? valueLabel(value)
             : headerLabel(state, config[state.axis]);
+    });
     return (
         <span className={styles.headerContent}>
             {state.group ? (
@@ -220,9 +221,10 @@ function GroupToggle({
 
 /** A cell's value in its value's style: money for revenue, a whole number for a count. */
 function Value({ state }: { state: CellState }) {
-    const { model } = usePivotTable();
-    const value = model
-        .get("pivot-table-json")
-        .values.find((each) => each.id === state.valueId);
+    const value = usePivotTableState((model) =>
+        model
+            .get("pivot-table-json")
+            .values.find((each) => each.id === state.valueId),
+    );
     return formatValue(state.value, styleOf(state.kind, value?.fields ?? []));
 }

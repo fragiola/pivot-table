@@ -12,7 +12,7 @@ import {
     type PivotTableModel,
     useCell,
     useGroupToggle,
-    usePivotTable,
+    usePivotTableState,
     type ValueGridCell,
 } from "@fragiola/pivot-table-react";
 import { ChevronRight } from "lucide-react";
@@ -201,13 +201,14 @@ const renderHeader = (state: HeaderCellState) => <Header state={state} />;
 
 /** A header's label, after its collapse toggle when it is a group. */
 function Header({ state }: { state: HeaderCellState }) {
-    const { model } = usePivotTable();
-    const config = model.get("pivot-table-json");
-    const value = config.values.find((each) => each.id === state.valueId);
-    const label =
-        state.kind === "value" && value
+    // the label is a selection of the model: the header renders again only when it changes
+    const label = usePivotTableState((model) => {
+        const config = model.get("pivot-table-json");
+        const value = config.values.find((each) => each.id === state.valueId);
+        return state.kind === "value" && value
             ? valueLabel(value)
             : headerLabel(state, config[state.axis]);
+    });
     return (
         <span className={styles.headerContent}>
             {state.group ? (
@@ -248,10 +249,11 @@ function GroupToggle({
 function DrillCell({ cell }: { cell: ValueGridCell }) {
     const { state, props } = useCell(cell);
     const drill = useContext(DrillContext);
-    const { model } = usePivotTable();
-    const value = model
-        .get("pivot-table-json")
-        .values.find((each) => each.id === state.valueId);
+    const value = usePivotTableState((model) =>
+        model
+            .get("pivot-table-json")
+            .values.find((each) => each.id === state.valueId),
+    );
     return (
         <td
             {...props}
