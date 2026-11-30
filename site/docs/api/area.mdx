@@ -122,6 +122,35 @@ React's `className` function of the state is a `data-*` selector in Vue, `render
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="rows-area.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { DropIndicator } from "@fragiola/pivot-table-angular/drag-and-drop";
+
+@Component({
+    selector: "rows-area",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, DropIndicator],
+    template: `
+        <!-- the state is in data-* (.area[data-drop-target], .area[data-empty]) and in a.state() -->
+        <div pivotTableArea="rows" #a="pivotTableArea" aria-label="Rows" class="area"
+            [class.area-empty]="a.state().empty">
+            <div *pivotTableAreaItem="let item" [pivotTableField]="item" class="field">{{ item }}</div>
+            <div *pivotTableDropIndicator class="drop-line"></div>
+        </div>
+    `,
+})
+export class RowsArea {}
+```
+
+React's children function is the `*pivotTableAreaItem` template (`let item`), its `className`
+function a class binding on `state()` (or a `data-*` selector), and the drop indicator a template
+of its own anywhere inside the area ([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 ## Props
 
 The area's own props (`AreaProps`). It also takes the [common props](/docs/api/root#common-props)

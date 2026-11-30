@@ -147,6 +147,61 @@ const check = computed(() => {
 ```
 
 </Framework>
+
+<Framework name="angular">
+
+```ts title="move-to-columns.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    effect,
+    input,
+    signal,
+} from "@angular/core";
+import { injectPivotTable } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "move-to-columns",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <button type="button" [disabled]="!check().ok" [title]="reason()" (click)="move()">
+            To columns
+        </button>
+    `,
+})
+export class MoveToColumns {
+    readonly field = input.required<string>();
+    private readonly table = injectPivotTable();
+    // the model is no reactive state: a version moved by its commits re-reads the check
+    private readonly version = signal(0);
+    private readonly payload = computed(() => ({
+        field: this.field(),
+        to: { area: "cols" as const },
+    }));
+    protected readonly check = computed(() => {
+        this.version();
+        return this.table.model().check("field.move", this.payload());
+    });
+    protected readonly reason = computed(() => {
+        const check = this.check();
+        return check.ok ? "" : check.error.message;
+    });
+
+    constructor() {
+        effect((onCleanup) => {
+            const model = this.table.model();
+            onCleanup(model.subscribe(() => this.version.update((n) => n + 1)));
+        });
+    }
+
+    protected move() {
+        this.table.model().run("field.move", this.payload());
+    }
+}
+```
+
+</Framework>
 A dry run never asks your `createId` for an id. With `dragAndDrop()`, a drag asks `can` for every
 place it passes, so the pointer and the keyboard never stop where a command would be refused.
 

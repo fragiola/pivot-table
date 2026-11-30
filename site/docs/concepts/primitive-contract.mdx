@@ -7,8 +7,9 @@ Every part of `PivotTable.*`, and `DropIndicator` from `/drag-and-drop`, follows
 the same in every Fragiola library. Learn it once and every part composes the same way with your
 components, your styling and your tests. A part renders **nothing of its own** but its element:
 no text, no class name, no accessible name, no style beyond the structural. Each framework writes
-it in its own idiom: the table below is React's, and [Vue primitives](/docs/api/vue) maps every
-row to Vue's props, slots and attributes.
+it in its own idiom: the table below is React's, [Vue primitives](/docs/api/vue) maps every row to
+Vue's props, slots and attributes, and [Angular directives](/docs/api/angular) to Angular's inputs,
+templates and bindings.
 
 ## What a part accepts
 
@@ -64,6 +65,23 @@ follows the state comes from the part's composable in a component of yours
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<!-- the directive is on your element: your class, style and listeners stay yours -->
+<tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" #r="pivotTableRow"
+    class="row" [class.row-total]="r.state().total" (dblclick)="openDetails(row.line.key)" tableRow></tr>
+```
+
+In Angular a part is an attribute directive on your element: your `class`, `style`, bindings and
+listeners stay on it (the part writes only its attributes and its structural style, by an effect),
+a listener runs as Angular registers it, and the element is the one you wrote (a template ref on it
+is the element; `#r="pivotTableRow"` is the directive). A class or a style that follows the state
+reads the directive's `state()` signal, through `exportAs` or `inject(PivotTableRow)` in a
+component on the element.
+
+</Framework>
+
 A `render` function (the `#render` slot, in Vue) receives the props to spread (attributes,
 handlers and a callback `ref`) and the part's state, so the element can follow it:
 
@@ -97,11 +115,22 @@ inside your element.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<!-- no render: the element is yours, the state a signal of the directive -->
+<button type="button" [pivotTableField]="name" #f="pivotTableField" [attr.aria-pressed]="f.state().filtered">
+    {{ fieldLabel(f.state().field) }}
+</button>
+```
+
+</Framework>
+
 ## Handlers are composed
 
 The table's keyboard lives on the root: a key on a header or a cell is the engine's first, then
-your `onKeyDown` (`@keydown` in Vue) hears it, with `event.defaultPrevented` true when the engine
-took it. A key whose
+your `onKeyDown` (`@keydown` in Vue, a `(keydown)` on an element around the root in Angular)
+hears it, with `event.defaultPrevented` true when the engine took it. A key whose
 target is your own control inside a header (a button, an input) is never the table's: your control
 keeps its keys.
 
@@ -138,10 +167,30 @@ function onKeydown(event: KeyboardEvent) {
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<!-- on an ancestor: a (keydown) on the root's own element runs before the engine's -->
+<section (keydown)="onKeydown($event)">
+    <div [pivotTableRoot]="model"><!-- … --></div>
+</section>
+```
+
+```ts
+onKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented) return; // an arrow, Home, End, Enter on a group…
+    if (event.key === "Delete") clearSelection();
+}
+```
+
+</Framework>
+
 ## Each part's state
 
 `className`, `style` and `render` functions receive the part's state (in Vue, the `#render` slot
-and the default slot of `Root`, `Field`, `Value`, `HeaderCell` and `Cell`):
+and the default slot of `Root`, `Field`, `Value`, `HeaderCell` and `Cell`; in Angular, each
+directive's `state()` signal, through `exportAs` or `inject`, and the drop indicator's template
+context):
 
 | part | state |
 | --- | --- |
@@ -188,6 +237,15 @@ rotation) is yours, from the state.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<!-- with dragAndDrop(): touch-action stays "none" (written after yours), the colour is yours -->
+<div [pivotTableField]="name" style="touch-action: auto; color: navy"></div>
+```
+
+</Framework>
+
 ## Part attributes
 
 Every element a part renders carries `data-pivot-table-part` (`root`, `areas`, `area`, `field`,
@@ -213,7 +271,8 @@ the part's `GridCell` (`rowSpan`, `colSpan`) for your grid placement.
 ## Your own element for a part
 
 When `render` is not enough (you need your own handlers and content order), the part hook (the
-composable of the same name in Vue) gives the same state and props for your element:
-`useHeaderCell(cell)`, `useCell(cell)`, `useField(name)`, `useValue(valueId)`. Spread its `props`
-(`v-bind` in Vue) and the element is the part, with its role, its position attributes and its tab
-stop ([Composition](/docs/concepts/composition)).
+composable of the same name in Vue, `inject<Part>` in Angular) gives the same state and props for
+your element: `useHeaderCell(cell)`, `useCell(cell)`, `useField(name)`, `useValue(valueId)`. Spread
+its `props` (`v-bind` in Vue; in Angular a directive of yours writes `props()` on its host) and the
+element is the part, with its role, its position attributes and its tab stop
+([Composition](/docs/concepts/composition)).

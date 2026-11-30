@@ -125,6 +125,38 @@ defineProps<{ cell: GridCell }>();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="sales-grid.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { TableRow } from "./table-row";
+
+@Component({
+    selector: "sales-grid",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableRow],
+    template: `
+        <!-- the layout is in data-* (.table[data-row-layout="tabular"]) and in t.state() -->
+        <table pivotTableTable #t="pivotTableTable" aria-label="Revenue by region and year" class="table"
+            [class.table-tabular]="t.state().rowLayout === 'tabular'">
+            <thead pivotTableHead>
+                <tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" tableRow></tr>
+            </thead>
+            <tbody pivotTableBody>
+                <tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>
+            </tbody>
+        </table>
+    `,
+})
+export class SalesGrid {}
+```
+
+`TableRow` is a component on the row's `tr` whose `*pivotTableRowCell` template renders the
+corner, a header cell or a cell, as on [Row](/docs/api/row).
+
+</Framework>
+
 <Example id="keyboard" />
 
 ## Props

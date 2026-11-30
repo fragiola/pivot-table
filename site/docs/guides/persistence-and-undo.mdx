@@ -7,7 +7,7 @@ Where a pivot table's configuration is saved, when, and what counts as one step 
 decisions of the app, so the package ships no persistence and no history. It gives the pieces
 they are built from: the configuration is a plain JSON document (`get("pivot-table-json")`), every
 change is a commit you can hear (`model.subscribe`, or the root's `onConfigChange`, in Vue
-`update:config`),
+`update:config`, in Angular `(configChange)`),
 `document.set` replaces the whole document, and `validatePivotTable` says whether a saved one
 still loads. The two files below are the examples' app code (`_kit/persist.ts` and
 `_kit/undo.ts`): copy them and change them freely.
@@ -116,6 +116,70 @@ it with `model.get("pivot-table-json")` and hear it with `model.subscribe`.
 
 </Framework>
 
+<Framework name="angular">
+
+The root takes the configuration as a two-way `[(config)]`. `config` is the document the table
+shows; `(configChange)` hears every change the table makes to it (a group collapsed, a filter, a
+drop, an order), with the new document. A new `config` is applied with `document.set`; with a
+one-way `[config]`, a change the app does not take is put back after the render that follows. Hold
+the configuration in a signal of yours.
+
+```ts title="controlled-pivot.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+    signal,
+} from "@angular/core";
+import {
+    type FieldConfig,
+    PIVOT_TABLE,
+    type PivotTableDocument,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-angular";
+
+type Config = PivotTableDocumentJson | PivotTableDocument;
+
+const DEFAULT: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+@Component({
+    selector: "controlled-pivot",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <div pivotTableRoot [(config)]="config" [records]="records()" [fields]="fields()">
+            <button type="button" (click)="byCategory()">Rows by category</button>
+            <!-- your pivotTableTable -->
+        </div>
+    `,
+})
+export class ControlledPivot {
+    readonly records = input.required<readonly object[]>();
+    readonly fields = input.required<readonly FieldConfig[]>();
+    protected readonly config = signal<Config>(DEFAULT);
+
+    protected byCategory() {
+        this.config.update((config) => ({ ...config, rows: ["category", "product"] }));
+    }
+}
+```
+
+The document `(configChange)` gives is the model's own, read-only and complete (every default
+filled, every value's id); `config` takes it back, or a partial JSON document of yours. A part of
+the new document equal to the current one is kept, so a new filter regroups and nothing else
+recomputes. A new `records` array (by identity) runs `records.set`: keep it in a field or a
+signal, not a literal of the template.
+
+Without `config`, the root reads `[defaultConfig]` once and keeps the document in its model; read
+it with `model.get("pivot-table-json")` and hear it with `model.subscribe`.
+
+</Framework>
+
 ## Saving and restoring
 
 A saved document can be stale: written by an older version of your app, naming a field the data
@@ -220,6 +284,39 @@ function reset() {
         <button type="button" @click="reset">Reset</button>
     </PivotTable.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+With a controlled root, save in the `(configChange)` handler and start from what was saved:
+
+```ts
+const KEY = "my-app:pivot";
+
+@Component({
+    // …
+    template: `
+        <div pivotTableRoot [config]="config()" (configChange)="change($event)"
+            [records]="records()" [fields]="fields()">
+            <button type="button" (click)="reset()">Reset</button>
+        </div>
+    `,
+})
+export class SavedPivot {
+    protected readonly config = signal<Config>(restoreConfig(KEY) ?? DEFAULT);
+
+    protected change(next: Config) {
+        this.config.set(next);
+        saveConfig(KEY, next);
+    }
+
+    protected reset() {
+        forgetConfig(KEY);
+        this.config.set(DEFAULT);
+    }
+}
 ```
 
 </Framework>
@@ -465,6 +562,81 @@ keystrokes of one search, a burst of filter clicks), compare a commit with the l
 
 </Framework>
 
+<Framework name="angular">
+
+The app makes the model, gives it a history, and reads the history's snapshot into a signal its
+`subscribe` keeps current: only what reads it (the buttons, a count of steps) refreshes on a
+commit. Controls that show the configuration read it from the model the same way
+(`model.subscribe`), so an undo moves them too. Both subscriptions stop with the component
+(`DestroyRef`).
+
+```ts title="undoable-pivot.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    DestroyRef,
+    inject,
+    signal,
+} from "@angular/core";
+import { createPivotTableModel, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { CONFIG, FIELDS, SALES } from "./sales";
+import { UndoHistory } from "./undo";
+
+@Component({
+    selector: "undoable-pivot",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <!-- on the root's parent: it hears a key after the table -->
+        <div (keydown)="onKeyDown($event)">
+            <div [pivotTableRoot]="model">
+                <button type="button" [disabled]="!steps().canUndo" (click)="history.undo()">Undo</button>
+                <button type="button" [disabled]="!steps().canRedo" (click)="history.redo()">Redo</button>
+                <label>
+                    <input type="checkbox" [checked]="config().totals.subtotals"
+                        (change)="model.run('totals.set', { subtotals: $any($event.target).checked })" />
+                    Subtotals
+                </label>
+                <!-- your pivotTableTable -->
+            </div>
+        </div>
+    `,
+})
+export class UndoablePivot {
+    protected readonly model = createPivotTableModel(CONFIG, { records: SALES, fields: FIELDS });
+    protected readonly history = new UndoHistory(this.model);
+    protected readonly steps = signal(this.history.getSnapshot());
+    protected readonly config = signal(this.model.get("pivot-table-json"));
+
+    constructor() {
+        const stopSteps = this.history.subscribe(() => this.steps.set(this.history.getSnapshot()));
+        const stopConfig = this.model.subscribe(() =>
+            this.config.set(this.model.get("pivot-table-json")),
+        );
+        inject(DestroyRef).onDestroy(() => {
+            stopSteps();
+            stopConfig();
+            this.history.dispose();
+        });
+    }
+
+    protected onKeyDown(event: KeyboardEvent) {
+        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
+        event.preventDefault();
+        if (event.shiftKey) this.history.redo();
+        else this.history.undo();
+    }
+}
+```
+
+Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac) are taken on the root's parent, with `preventDefault`, so
+the browser's own undo of a search box does not edit around the model. A `(keydown)` on the root's
+own element would hear a key before the table; on its parent it hears it after, so a key the table
+took arrives with `defaultPrevented`. To merge steps, compare a commit with the last step in
+`onCommit` and skip pushing a new one.
+
+</Framework>
+
 <Example id="undo-redo" />
 
 ## Persistence and undo together
@@ -472,5 +644,6 @@ keystrokes of one search, a burst of filter clicks), compare a commit with the l
 Both listen to the model. With a root that holds its model, save from `model.subscribe`
 (`model.subscribe(() => saveConfig(KEY, model.get("pivot-table-json")))`): an undo is a commit
 like any other, so it is saved too. With a controlled root, the history's `document.set` is a
-change the root did not make, so `onConfigChange` (`update:config` in Vue) hears it and the
+change the root did not make, so `onConfigChange` (`update:config` in Vue, `(configChange)` in
+Angular) hears it and the
 saved configuration follows an undo as well.

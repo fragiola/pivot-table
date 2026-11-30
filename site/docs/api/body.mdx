@@ -91,6 +91,56 @@ Each level is a component of its own, so every slot reads only its scope and sta
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="table-body.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { TableRow } from "./table-row";
+
+@Component({
+    selector: "table-body",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableRow],
+    template: `
+        <tbody pivotTableBody class="body">
+            <tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>
+        </tbody>
+    `,
+})
+export class TableBody {}
+```
+
+```ts title="table-row.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+
+// on the row's tr: `<tr … [pivotTableRow]="rowIndex" tableRow></tr>`
+@Component({
+    selector: "[tableRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <ng-container *pivotTableRowCell="let cell">
+            @if (cell.part === "corner") {
+                <td pivotTableCorner></td>
+            } @else if (cell.part === "header-cell") {
+                <th [pivotTableHeaderCell]="cell"></th>
+            } @else {
+                <td [pivotTableCell]="cell"></td>
+            }
+        </ng-container>
+    `,
+})
+export class TableRow {}
+```
+
+The row is a component of its own on its `tr` (and so is each cell, in an app that formats them,
+as [Cell](/docs/api/cell) shows): an embedded view refreshes with its component, so a row or a cell
+refreshes alone only in a component of its own ([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 ## Props
 
 The body's own props (`BodyProps`). It also takes the [common props](/docs/api/root#common-props)

@@ -111,6 +111,43 @@ const label = computed(() => {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="header-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import {
+    injectPivotTable,
+    PivotTableHeaderCell,
+} from "@fragiola/pivot-table-angular";
+import { headerLabel, valueLabel } from "./fields";
+
+// `<th [pivotTableHeaderCell]="cell" headerCell></th>`, a component per header
+@Component({
+    selector: "[headerCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ label() }}`,
+})
+export class HeaderCell {
+    private readonly table = injectPivotTable();
+    private readonly state = inject(PivotTableHeaderCell).state;
+    protected readonly label = computed(() => {
+        const state = this.state();
+        const config = this.table.model().get("pivot-table-json");
+        const value = config.values.find((each) => each.id === state.valueId);
+        return state.kind === "value" && value
+            ? valueLabel(value)
+            : headerLabel(state, config[state.axis]);
+    });
+}
+```
+
+</Framework>
+
 ## Label the aggregators and the values
 
 An aggregator is an id (`sum`, `countUnique`, your own). With two values or more, the values make
@@ -241,6 +278,40 @@ const text = computed(() => {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="table-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import { injectPivotTable, PivotTableCell } from "@fragiola/pivot-table-angular";
+import { formatValue, styleOf } from "./format";
+
+// `<td [pivotTableCell]="cell" tableCell></td>`, a component per cell
+@Component({
+    selector: "[tableCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ text() }}`,
+})
+export class TableCell {
+    private readonly table = injectPivotTable();
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const state = this.state();
+        const value = this.table
+            .model()
+            .get("pivot-table-json")
+            .values.find((each) => each.id === state.valueId);
+        return formatValue(state.value, styleOf(state.kind, value?.fields ?? []));
+    });
+}
+```
+
+</Framework>
+
 ## Format dates and date parts
 
 Dates group best as sortable keys: a `datePart` derived field
@@ -271,15 +342,18 @@ export function monthName(
 
 The package sets the roles, the tab stop and the state, and no name. Give each one yours:
 
-- **the table**: `aria-label` (or `aria-labelledby`) on `PivotTable.Table`,
+- **the table**: `aria-label` (or `aria-labelledby`) on `PivotTable.Table` (the
+  `pivotTableTable` element in Angular),
   `"Revenue by region and year"`;
-- **a collapse toggle**: `aria-label` on the button `useGroupToggle` wires, with the group's own
+- **a collapse toggle**: `aria-label` on the button `useGroupToggle` (`[pivotTableGroupToggle]`)
+  wires, with the group's own
   label, `"Collapse Europe"` or `"Expand Europe"` from its state's `collapsed`;
-- **an area of the field list**: `aria-label` on `PivotTable.Area`, `"Rows"`, `"Columns"`;
+- **an area of the field list**: `aria-label` on `PivotTable.Area` (`[pivotTableArea]`), `"Rows"`,
+  `"Columns"`;
 - **a filter button, an aggregator select, an order button**: your controls, your names
   (`"Filter Region"`, `"Aggregator"`);
 - **what changed**: the engine announces each command and each drag step as data (`onAnnounce`,
-  the `announce` event in Vue), and your live region says it in your words
+  the `announce` event in Vue, `(announce)` in Angular), and your live region says it in your words
   ([Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility)).
 
 <Framework name="react">
@@ -294,6 +368,14 @@ The package sets the roles, the tab stop and the state, and no name. Give each o
 
 ```vue
 <PivotTable.Table aria-label="Revenue by region and year"><!-- … --></PivotTable.Table>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<table pivotTableTable aria-label="Revenue by region and year"><!-- … --></table>
 ```
 
 </Framework>

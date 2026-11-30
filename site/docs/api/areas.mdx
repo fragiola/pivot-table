@@ -102,6 +102,51 @@ every render) ([Vue primitives](/docs/api/vue)).
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="field-list.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { type AreaName, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+
+const LABELS: Record<AreaName, string> = {
+    unused: "Fields",
+    rows: "Rows",
+    cols: "Columns",
+    values: "Values",
+};
+
+@Component({
+    selector: "field-list",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <div pivotTableAreas class="field-list">
+            @for (area of areas; track area) {
+                <section [attr.aria-label]="labels[area]">
+                    <h3>{{ labels[area] }}</h3>
+                    <div [pivotTableArea]="area" class="area">
+                        @if (area === "values") {
+                            <div *pivotTableAreaItem="let item" [pivotTableValue]="item">{{ item }}</div>
+                        } @else {
+                            <div *pivotTableAreaItem="let item" [pivotTableField]="item">{{ item }}</div>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    `,
+})
+export class FieldList {
+    protected readonly areas: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+    protected readonly labels = LABELS;
+}
+```
+
+`*pivotTableAreaItem` keeps a view per item: a move creates only the field that entered the area
+([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 <Example id="full-ui" />
 
 ## Props

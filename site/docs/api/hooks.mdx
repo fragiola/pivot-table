@@ -79,6 +79,34 @@ computed refs, and an entity argument is a value, a ref or a getter
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="expand-all.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { injectPivotTable } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "expand-all",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `<button type="button" (click)="expand()">Expand every row</button>`,
+})
+export class ExpandAll {
+    private readonly table = injectPivotTable();
+
+    protected expand() {
+        this.table.model().run("groups.expand-all", { axis: "rows" });
+    }
+}
+```
+
+In Angular each hook is an injection function, `inject` and the hook's name (`injectPivotTable`,
+`injectField`, …), called in an injection context (a field initializer): `state` and `props` are
+signals, and an entity argument is a value or a getter (`injectField(() => this.field())`); read
+the signals once the root's inputs are set, in a template, an event or an effect
+([Angular directives](/docs/api/angular#injection-functions)).
+
+</Framework>
+
 ## `useField`
 
 ```ts
@@ -139,6 +167,19 @@ const { state, props: chip } = useField(() => props.field);
     <li v-bind="chip" :class="state.dragging ? 'chip chip-dragging' : 'chip'">{{ field }}</li>
 </template>
 ```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<!-- the directive is the part on your element, and keeps the focus across a move -->
+<li *pivotTableAreaItem="let item" [pivotTableField]="item" #f="pivotTableField"
+    class="chip" [class.chip-dragging]="f.state().dragging">{{ item }}</li>
+```
+
+`[pivotTableField]` is `useField` on your element; `injectField(field)` gives the same
+`{ state, props, style }` as signals, for a directive of yours that writes them on its host.
 
 </Framework>
 
@@ -317,6 +358,59 @@ function drill() {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="drill-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+    output,
+} from "@angular/core";
+import {
+    type CellState,
+    injectPivotTable,
+    PivotTableCell,
+} from "@fragiola/pivot-table-angular";
+
+// `<td [pivotTableCell]="cell" drillCell (drill)="open($event)"></td>`: the directive is `useCell`
+// on your td, the component reads its state
+@Component({
+    selector: "[drillCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    host: {
+        "[attr.aria-haspopup]": "state().count > 0 ? 'dialog' : null",
+        "(click)": "open()",
+        "(keydown.enter)": "open()",
+    },
+    template: `{{ text() }}`,
+})
+export class DrillCell {
+    readonly drill = output<{ records: readonly object[]; state: CellState }>();
+    private readonly table = injectPivotTable();
+    protected readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        return typeof value === "number" ? value.toFixed(0) : "";
+    });
+
+    protected open() {
+        const state = this.state();
+        if (state.count === 0) return;
+        const records = this.table.model().get("cell-records-by", {
+            rowKey: state.rowKey,
+            colKey: state.colKey,
+        });
+        this.drill.emit({ records, state });
+    }
+}
+```
+
+`injectCell(cell)` gives the same `{ state, props }` as signals, for a directive of yours.
+
+</Framework>
+
 <Example id="drill-down" />
 
 ## `useGroupToggle`
@@ -382,6 +476,22 @@ const { state, props: toggle } = useGroupToggle(() => props.state);
     </button>
 </template>
 ```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<!-- inside a header cell's component: state() is its PivotTableHeaderCell's -->
+<button type="button" [pivotTableGroupToggle]="state()" #t="pivotTableGroupToggle"
+    [attr.aria-label]="(t.state().collapsed ? 'Expand ' : 'Collapse ') + label()">
+    {{ t.state().collapsed ? "+" : "−" }}
+</button>
+```
+
+Angular cannot spread props, so `[pivotTableGroupToggle]` keeps `useGroupToggle`'s props on your
+button and runs the click; `injectGroupToggle(group)` gives `{ state, props, toggle }` as signals
+for a control of yours.
 
 </Framework>
 
@@ -482,6 +592,48 @@ const { state, toggle, only, clear, setSearch } = useFieldFilter(() => props.fie
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="filter-menu.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import { injectFieldFilter } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "filter-menu",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <fieldset [attr.aria-label]="'Filter ' + field()">
+            <input [attr.aria-label]="'Search ' + field()" [value]="filter.state().search"
+                (input)="filter.setSearch($any($event.target).value)" />
+            <ul>
+                @for (each of filter.state().values; track each.value) {
+                    <li>
+                        <label>
+                            <input type="checkbox" [checked]="each.included" (change)="filter.toggle(each.value)" />
+                            {{ each.value === null ? "(none)" : each.value }} ({{ each.count }})
+                        </label>
+                        <button type="button" (click)="filter.only(each.value)">Only</button>
+                    </li>
+                }
+            </ul>
+            <button type="button" [disabled]="!filter.state().filtered" (click)="filter.clear()">
+                Show every value
+            </button>
+        </fieldset>
+    `,
+})
+export class FilterMenu {
+    readonly field = input.required<string>();
+    protected readonly filter = injectFieldFilter(() => this.field());
+}
+```
+
+</Framework>
+
 ## `useValueControls`
 
 ```ts
@@ -573,6 +725,51 @@ function setField(input: number, name: string) {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="value-fields.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    input,
+} from "@angular/core";
+import { injectValueControls } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "value-fields",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        @if (controls.state().value; as value) {
+            @for (input of inputs(); track input) {
+                <select [attr.aria-label]="'Field ' + (input + 1)" [value]="value.fields[input] ?? ''"
+                    (change)="setField(input, $any($event.target).value)">
+                    @for (field of controls.state().fields; track field.name) {
+                        <option [value]="field.name">{{ field.name }}</option>
+                    }
+                </select>
+            }
+        }
+    `,
+})
+export class ValueFields {
+    readonly valueId = input.required<string>();
+    protected readonly controls = injectValueControls(() => this.valueId());
+    /** one select per input field of the aggregator */
+    protected readonly inputs = computed(() =>
+        Array.from({ length: this.controls.state().aggregator?.inputs ?? 0 }, (_, i) => i),
+    );
+
+    protected setField(input: number, name: string) {
+        const fields = [...(this.controls.state().value?.fields ?? [])];
+        fields[input] = name;
+        this.controls.setFields(fields);
+    }
+}
+```
+
+</Framework>
+
 ## `useOrderControl`
 
 ```ts
@@ -641,6 +838,40 @@ const label = computed(() =>
         {{ state.direction === "desc" ? "↓" : "↑" }}
     </button>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="sort-by-value.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    input,
+} from "@angular/core";
+import { injectOrderControl } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "sort-by-value",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <button type="button" [attr.aria-label]="label()" [attr.aria-pressed]="order.state().active"
+            (click)="order.toggle()">
+            {{ order.state().direction === "desc" ? "↓" : "↑" }}
+        </button>
+    `,
+})
+export class SortByValue {
+    readonly valueId = input.required<string>();
+    protected readonly order = injectOrderControl("rows", () => ({ valueId: this.valueId() }));
+    protected readonly label = computed(() => {
+        const { active, direction } = this.order.state();
+        if (direction === "desc") return "Sorted, largest first";
+        return active ? "Sorted, smallest first" : "Sort";
+    });
+}
 ```
 
 </Framework>
@@ -775,6 +1006,64 @@ either way; the root takes it as `:pivot-table-ref`.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="report.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import {
+    injectPivotTableRef,
+    PIVOT_TABLE,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-angular";
+import { toTsv } from "@fragiola/pivot-table-angular/export";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+@Component({
+    selector: "app-report",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <div role="toolbar" aria-label="Report">
+            <button type="button" [disabled]="!table.current" (click)="collapse()">Collapse</button>
+            <button type="button" [disabled]="!table.current" (click)="copy()">Copy</button>
+        </div>
+        <div pivotTableRoot [pivotTableRef]="table" [defaultConfig]="config" [records]="records()">
+            <table pivotTableTable aria-label="Revenue"><!-- … --></table>
+        </div>
+    `,
+})
+export class Report {
+    readonly records = input.required<readonly object[]>();
+    protected readonly config = CONFIG;
+    // `table.current` is a signal read: the toolbar refreshes when the root renders or goes
+    protected readonly table = injectPivotTableRef();
+
+    protected collapse() {
+        this.table.current?.model.run("groups.collapse-all", { axis: "rows" });
+    }
+
+    protected copy() {
+        const model = this.table.current?.model;
+        if (model) void navigator.clipboard.writeText(toTsv(model.get("table")));
+    }
+}
+```
+
+In Angular, `injectPivotTableRef` (in an injection context) and `createPivotTableRef` (anywhere)
+give the same ref, its `current` a signal read either way; the root takes it as `[pivotTableRef]`.
+
+</Framework>
+
 ## `useVirtualWindow`
 
 ```ts
@@ -830,6 +1119,29 @@ const window = useVirtualWindow();
 <template>
     <p v-if="window">Rows {{ window.rows.start + 1 }} to {{ window.rows.end }}</p>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="window-status.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { injectVirtualWindow } from "@fragiola/pivot-table-angular/virtualization";
+
+@Component({
+    selector: "window-status",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        @if (window(); as window) {
+            <p>Rows {{ window.rows.start + 1 }} to {{ window.rows.end }}</p>
+        }
+    `,
+})
+export class WindowStatus {
+    // a signal of the window, `null` without virtualization()
+    protected readonly window = injectVirtualWindow();
+}
 ```
 
 </Framework>

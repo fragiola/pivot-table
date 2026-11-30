@@ -65,6 +65,35 @@ function focusFirstCell() {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="focus-first-cell.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { type DefaultTypes, injectPivotTable } from "@fragiola/pivot-table-angular";
+import { dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
+
+// given to the root: <div pivotTableRoot [features]="features" ...>
+export const FEATURES = [dragAndDrop()];
+
+@Component({
+    selector: "focus-first-cell",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `<button type="button" (click)="focusFirstCell()">Go to the first cell</button>`,
+})
+export class FocusFirstCell {
+    private readonly table = injectPivotTable<DefaultTypes, typeof FEATURES>();
+
+    protected focusFirstCell() {
+        const grid = this.table.model().get("grid");
+        this.table
+            .engine()
+            .run("focus", { rowIndex: grid.headRowCount, colIndex: grid.headerColCount });
+    }
+}
+```
+
+</Framework>
+
 ## `createPivotTableEngine`
 
 ```ts
@@ -151,9 +180,9 @@ core never writes a style of its own.
 ## Features
 
 A feature is opt-in behaviour installed on the model, at creation, and set up by each engine on
-it. Each lives on its own subpath, so a table without it ships none of its code; the React and Vue
-packages re-export both on the same subpaths (`@fragiola/pivot-table-react/drag-and-drop`,
-`@fragiola/pivot-table-vue/virtualization`, …).
+it. Each lives on its own subpath, so a table without it ships none of its code; the React, Vue and
+Angular packages re-export both on the same subpaths (`@fragiola/pivot-table-react/drag-and-drop`,
+`@fragiola/pivot-table-vue/virtualization`, `@fragiola/pivot-table-angular/drag-and-drop`, …).
 
 ```ts
 import { createPivotTableModel } from "@fragiola/pivot-table";

@@ -68,6 +68,49 @@ const CONFIG: PivotTableDocumentJson = {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="rtl-pivot.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import {
+    type FieldConfig,
+    PIVOT_TABLE,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-angular";
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "category"],
+    cols: ["year"],
+    values: [{ id: "units", aggregator: "sum", fields: ["units"] }],
+};
+
+@Component({
+    selector: "rtl-pivot",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <div pivotTableRoot [defaultConfig]="config" [records]="records()" [fields]="fields()"
+            dir="rtl" lang="ar">
+            <table pivotTableTable aria-label="الوحدات حسب المنطقة والسنة">
+                <!-- pivotTableHead and pivotTableBody, as in any table -->
+            </table>
+        </div>
+    `,
+})
+export class RtlPivot {
+    readonly records = input.required<readonly object[]>();
+    readonly fields = input.required<readonly FieldConfig[]>();
+    protected readonly config = CONFIG;
+}
+```
+
+</Framework>
+
 The direction is read from the root's computed `direction`, or the closest `dir` above it, each
 time a key is pressed: never cached, so an app that switches language at run time switches the
 keys with it.

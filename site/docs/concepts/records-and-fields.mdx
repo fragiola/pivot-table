@@ -184,7 +184,8 @@ model.get("cell-filter-by", { rowKey: ["Americas", null], colKey: [2025] });
 // { region: "Americas", country: null, year: 2025 }
 ```
 
-A cell's state (`useCell`, or `PivotTable.Cell`'s children function, its slot's scope in Vue) carries its `rowKey`,
+A cell's state (`useCell`, or `PivotTable.Cell`'s children function, its slot's scope in Vue, the
+`[pivotTableCell]` directive's `state()` in Angular) carries its `rowKey`,
 `colKey` and `count`, so a click or Enter on it opens its records. In the
 [drill-down](/examples/drill-down) example, each cell is your own `td` wired by `useCell`, and a
 dialog lists its sales:
@@ -263,6 +264,48 @@ function open() {
         {{ typeof state.value === "number" ? state.value.toLocaleString() : "" }}
     </td>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="drill-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+    output,
+} from "@angular/core";
+import { injectPivotTable, PivotTableCell } from "@fragiola/pivot-table-angular";
+
+// `<td [pivotTableCell]="cell" drillCell (drill)="show($event)"></td>`
+@Component({
+    selector: "[drillCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    host: {
+        "[attr.aria-haspopup]": "state().count > 0 ? 'dialog' : null",
+        "(click)": "open()",
+        "(keydown.enter)": "$event.preventDefault(); open()",
+    },
+    template: `{{ text() }}`,
+})
+export class DrillCell {
+    readonly drill = output<readonly object[]>();
+    private readonly table = injectPivotTable();
+    protected readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        return typeof value === "number" ? value.toLocaleString() : "";
+    });
+
+    protected open() {
+        const { count, rowKey, colKey } = this.state();
+        if (count === 0) return;
+        this.drill.emit(this.table.model().get("cell-records-by", { rowKey, colKey }));
+    }
+}
 ```
 
 </Framework>

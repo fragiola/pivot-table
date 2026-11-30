@@ -44,6 +44,16 @@ and `rowspan`.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<table pivotTableTable aria-label="Revenue by region and year">
+    <!-- role="treegrid" in the compact layout, "grid" in the tabular one -->
+</table>
+```
+
+</Framework>
+
 With `virtualization()`, the rows and cells in the window carry `aria-rowindex` and
 `aria-colindex`, and the table `aria-rowcount` and `aria-colcount`, so a screen reader knows the
 size of the whole table.
@@ -92,8 +102,18 @@ keyboard reaches its group from the header (Enter or Space), the pointer from th
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<div pivotTableRoot [defaultConfig]="config" [records]="sales" [pageSize]="20">
+    <!-- … -->
+</div>
+```
+
+</Framework>
+
 `engine.run("focus", { rowIndex, colIndex })` moves the focus from code and makes that stop the
-tab stop (`usePivotTable().engine`).
+tab stop (`usePivotTable().engine`; `injectPivotTable().engine()` in Angular).
 
 ## Right to left
 
@@ -121,6 +141,16 @@ and goes out ([Right-to-left](/docs/guides/rtl), the [rtl](/examples/rtl) exampl
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<div pivotTableRoot dir="rtl" [defaultConfig]="config" [records]="sales">
+    <!-- … -->
+</div>
+```
+
+</Framework>
+
 ## Move a field from the keyboard
 
 With `dragAndDrop()`, each field of the field list is a tab stop of its own. Space grabs it, the
@@ -133,7 +163,8 @@ field after the drop ([Drag and drop](/docs/guides/drag-and-drop)).
 The engine announces what happened, as data, never text: every commit while the table is attached
 (`{ kind, field?, axis?, key?, valueId?, collapsed? }`, `kind` the command's name), and a drag's
 steps (`grab`, `drag-over`, `drop`, `cancel`, with `field` and `to`). `onAnnounce` on the root
-(the `announce` event in Vue) hears them; your live region says them in your words:
+(the `announce` event in Vue, `(announce)` in Angular) hears them; your live region says them in
+your words:
 
 <Framework name="react">
 
@@ -224,6 +255,58 @@ function announce(announcement: Announcement) {
 ```
 
 </Framework>
+
+<Framework name="angular">
+
+```ts title="report.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    signal,
+} from "@angular/core";
+import {
+    type Announcement,
+    createPivotTableModel,
+    PIVOT_TABLE,
+} from "@fragiola/pivot-table-angular";
+import { CONFIG, SALES } from "./sales";
+
+function announcementText(announcement: Announcement): string | undefined {
+    const { kind, key, collapsed } = announcement;
+    if (kind === "group.toggle" && key) {
+        return `${String(key.at(-1))} ${collapsed ? "collapsed" : "expanded"}.`;
+    }
+    if (kind === "filter.clear") return "Filters cleared.";
+    if (kind === "grab") {
+        return "Field grabbed. Arrows to move, Enter to drop, Escape to cancel.";
+    }
+    return undefined;
+}
+
+@Component({
+    selector: "app-report",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <div [pivotTableRoot]="model" (announce)="announce($event)">
+            <!-- the field list and the table -->
+            <p role="status" class="sr-only">{{ message() }}</p>
+        </div>
+    `,
+})
+export class Report {
+    protected readonly model = createPivotTableModel(CONFIG, { records: SALES });
+    protected readonly message = signal("");
+
+    protected announce(announcement: Announcement) {
+        const text = announcementText(announcement);
+        if (text) this.message.set(text);
+    }
+}
+```
+
+</Framework>
+
 The examples word every announcement in a copyable `_kit/announce.ts`, the missing bucket and the
 months included.
 

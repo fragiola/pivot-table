@@ -1,14 +1,16 @@
 ---
 title: Composition
-description: You assemble the table from its parts. Collection parts render your function or slot per row, row part and area item; part hooks wire your own elements.
+description: You assemble the table from its parts. Collection parts render your function, slot or template per row, cell and area item; hooks wire your elements.
 ---
 
 A pivot table is not one component with a hundred props: you assemble it from parts, and each part
 renders one element (or, for a collection, none) with its role, its attributes and its state. The
 lists are yours to render: `PivotTable.Cols`, `PivotTable.Rows`, `PivotTable.Row` and
-`PivotTable.Area` call a **children function** (in Vue, their default scoped slot) once per item,
-and you return the part for it, with your own content and classes. Where a part's element is not
-enough, a **part hook** (a composable in Vue) puts the same behaviour on an element of your own.
+`PivotTable.Area` call a **children function** (in Vue, their default scoped slot; in Angular, a
+structural template) once per item, and you return the part for it, with your own content and
+classes. Where a part's element is not enough, a **part hook** (a composable in Vue, an injection
+function in Angular) puts the same behaviour on an element of your own. In Angular every part is
+already an attribute directive on an element of yours (`<td [pivotTableCell]="cell">`).
 
 ## The parts
 
@@ -97,12 +99,48 @@ defineProps<{ cell: GridCell }>();
 
 </Framework>
 
+<Framework name="angular">
+
+Each list is a structural template whose context is its item: `*pivotTableCols="let rowIndex"`,
+`*pivotTableRows="let row"`, `*pivotTableRowCell="let cell"` inside a `[pivotTableRow]`,
+`*pivotTableAreaItem="let item"` inside a `[pivotTableArea]`. `[pivotTableHeaderCell]` and
+`[pivotTableCell]` give their state as a signal, `state()`, read by the component on their element
+(`inject(PivotTableCell).state`) or through `exportAs` (`#c="pivotTableCell"`):
+
+```ts title="table-row.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { HeaderText } from "./header-text";
+import { ValueText } from "./value-text";
+
+// `<tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>`
+@Component({
+    selector: "[tableRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, HeaderText, ValueText],
+    template: `
+        <ng-container *pivotTableRowCell="let cell">
+            @switch (cell.part) {
+                @case ("corner") { <td pivotTableCorner></td> }
+                @case ("header-cell") { <th [pivotTableHeaderCell]="cell" headerText></th> }
+                @case ("cell") { <td [pivotTableCell]="cell" valueText></td> }
+            }
+        </ng-container>
+    `,
+})
+export class TableRow {}
+```
+
+</Framework>
+
 You can branch on anything the item carries: a row's `line.kind` (`total`, `subtotal`, `group`,
 `leaf`), a header's `axis` or `header.kind`, a cell's `row` and `col`. The item renders again only
 when it changed, as long as what renders it is stable: in React, write the function at module
 level, or keep it with `useCallback`; in Vue, a slot that reads only its scope is stable, so put
 each level (a row, a cell) in a component of its own rather than nesting a slot in a slot or a
-`v-for`
+`v-for`; in Angular, the parts keep a view per item and give it the same objects while they hold
+the same data, and an embedded view refreshes with its component, so put each row and each cell in
+an OnPush component of its own, on the part's element
 ([The computation and performance](/docs/concepts/computation#keep-the-children-functions-stable)).
 
 ## The field list
@@ -200,8 +238,50 @@ defineProps<{ area: AreaName }>();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="field-list.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { type AreaName, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { FilterMenu } from "./filter-menu";
+import { AREA_LABELS, fieldLabel } from "./fields";
+import { ValueControls } from "./value-controls";
+
+@Component({
+    selector: "field-list",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, FilterMenu, ValueControls],
+    template: `
+        <div pivotTableAreas>
+            @for (area of areas; track area) {
+                <div [pivotTableArea]="area" [attr.aria-label]="labels[area]">
+                    @if (area === "values") {
+                        <div *pivotTableAreaItem="let item" [pivotTableValue]="item">
+                            <value-controls [valueId]="item" />
+                        </div>
+                    } @else {
+                        <div *pivotTableAreaItem="let item" [pivotTableField]="item">
+                            {{ fieldLabel(item) }}
+                            <filter-menu [field]="item" />
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    `,
+})
+export class FieldList {
+    protected readonly areas: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+    protected readonly labels = AREA_LABELS;
+    protected readonly fieldLabel = fieldLabel;
+}
+```
+
+</Framework>
+
 `FilterMenu` and `ValueControls` are your components, wired by `useFieldFilter` and
-`useValueControls` ([Field controls](/docs/guides/field-controls)).
+`useValueControls` (`injectFieldFilter` and `injectValueControls` in Angular)
+([Field controls](/docs/guides/field-controls)).
 
 ## Part hooks on your own elements
 
@@ -250,17 +330,58 @@ const { state, props: cellProps } = useCell(() => props.cell);
 
 </Framework>
 
+<Framework name="angular">
+
+In Angular the directive is already on your element, so your handlers sit beside it; the injection
+functions (`injectCell`, `injectHeaderCell`, `injectField`, `injectValue`) give the same
+`{ state, props }` as signals, for a directive of your own that writes `props()` on its host.
+
+```ts title="clickable-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import { PivotTableCell } from "@fragiola/pivot-table-angular";
+import { formatValue, styleOf } from "./format";
+import { openRecords } from "./records";
+
+// `<td [pivotTableCell]="cell" clickableCell></td>`
+@Component({
+    selector: "[clickableCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    host: { "(click)": "open()" },
+    template: `{{ text() }}`,
+})
+export class ClickableCell {
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() =>
+        formatValue(this.state().value, styleOf(this.state().kind, [])),
+    );
+
+    protected open() {
+        openRecords(this.state().rowKey, this.state().colKey);
+    }
+}
+```
+
+</Framework>
+
 The controls the package has no element for are hooks only: `useGroupToggle` on your collapse
 button, `useFieldFilter`, `useValueControls` and `useOrderControl` on your menus, selects and
 buttons. `usePivotTable` gives the model and the engine anywhere inside the root, and
-`createPivotTableRef` / `usePivotTableRef` outside it.
+`createPivotTableRef` / `usePivotTableRef` outside it. In Angular they are `injectGroupToggle` (and
+the `[pivotTableGroupToggle]` directive on a button), `injectFieldFilter`, `injectValueControls`,
+`injectOrderControl`, `injectPivotTable`, `createPivotTableRef` and `injectPivotTableRef`.
 
 ## The render prop
 
 Each part can also replace its element while keeping everything it sets: in React with `render`,
 an element whose props are merged with the part's, or a function of the props and the state; in
-Vue with `as` (a tag or a component) or the `render` scoped slot. An area as a `fieldset` with its
-drop indicator inside:
+Vue with `as` (a tag or a component) or the `render` scoped slot. In Angular the element is always
+yours: put the directive on the element you want. An area as a `fieldset` with its drop indicator
+inside:
 
 <Framework name="react">
 
@@ -307,6 +428,29 @@ import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
         </template>
     </PivotTable.Area>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="rows-area.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { DropIndicator } from "@fragiola/pivot-table-angular/drag-and-drop";
+
+@Component({
+    selector: "rows-area",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, DropIndicator],
+    template: `
+        <fieldset pivotTableArea="rows" aria-label="Rows">
+            <div *pivotTableAreaItem="let item" [pivotTableField]="item">{{ item }}</div>
+            <div *pivotTableDropIndicator class="drop-line"></div>
+        </fieldset>
+    `,
+})
+export class RowsArea {}
 ```
 
 </Framework>

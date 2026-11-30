@@ -5,8 +5,9 @@ description: toCsv, toTsv and toJson from /export - the computed table as text, 
 
 `@fragiola/pivot-table/export` writes the computed table, `model.get("table")`, as CSV, TSV or
 JSON text. The functions are pure and need no model: a server writes the same text from a
-`PivotTableData` it received. The React and Vue packages re-export them on the same subpath,
-`@fragiola/pivot-table-react/export` and `@fragiola/pivot-table-vue/export`.
+`PivotTableData` it received. The React, Vue and Angular packages re-export them on the same
+subpath, `@fragiola/pivot-table-react/export`, `@fragiola/pivot-table-vue/export` and
+`@fragiola/pivot-table-angular/export`.
 
 The table is laid out as the grid shows it: the head's rows (one per column header level) over
 the row headers' columns, then one row per row line, the corner empty. A spanned header is

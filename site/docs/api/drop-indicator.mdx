@@ -156,6 +156,72 @@ function placeLine(line: HTMLElement | null, index: number) {
 
 </Framework>
 
+<Framework name="angular">
+
+`*pivotTableDropIndicator` is structural: its template is the indicator's element, stamped only
+while a drag points at a place of its area, and its context the place (`let drop`: `area`, `index`).
+A directive of yours on that element places it after each render:
+
+```ts title="drop-area.ts"
+import {
+    afterRenderEffect,
+    ChangeDetectionStrategy,
+    Component,
+    Directive,
+    ElementRef,
+    inject,
+    input,
+} from "@angular/core";
+import { type AreaName, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { DropIndicator } from "@fragiola/pivot-table-angular/drag-and-drop";
+
+const ITEM = ':scope > [data-pivot-table-part="field"]';
+
+/** Places `line` in the gap before item `index` of its area, or after the last item. */
+function placeLine(line: HTMLElement, index: number) {
+    const area = line.parentElement;
+    if (!area) return;
+    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
+    const before = items[index];
+    const last = items.at(-1);
+    const x = before
+        ? before.offsetLeft - 4
+        : last
+          ? last.offsetLeft + last.offsetWidth + 4
+          : 4;
+    line.style.left = `${x}px`;
+}
+
+/** `[dropLine]="drop.index"`: the line follows the index, measured after the render. */
+@Directive({ selector: "[dropLine]" })
+export class DropLine {
+    readonly dropLine = input.required<number>();
+
+    constructor() {
+        const line = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+        afterRenderEffect(() => placeLine(line, this.dropLine()));
+    }
+}
+
+@Component({
+    selector: "drop-area",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, DropIndicator, DropLine],
+    template: `
+        <div [pivotTableArea]="area()" [attr.aria-label]="label()" class="area">
+            <div *pivotTableAreaItem="let item" [pivotTableField]="item" class="field">{{ item }}</div>
+            <div *pivotTableDropIndicator="let drop" class="drop-line" [dropLine]="drop.index"></div>
+        </div>
+    `,
+})
+export class DropArea {
+    readonly area = input.required<AreaName>();
+    readonly label = input.required<string>();
+}
+```
+
+</Framework>
+
 ```css title="drop-area.css"
 .area {
     position: relative;

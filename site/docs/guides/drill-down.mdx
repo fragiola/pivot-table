@@ -127,6 +127,57 @@ no prop goes through every row.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="drill-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import { PivotTableCell } from "@fragiola/pivot-table-angular";
+import { DRILL } from "./drill";
+
+// `<td [pivotTableCell]="cell" drillCell></td>`, in the row's *pivotTableRowCell template
+@Component({
+    selector: "[drillCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    host: {
+        "[attr.aria-haspopup]": "state().count > 0 ? 'dialog' : null",
+        "(click)": "open()",
+        "(keydown.enter)": "$event.preventDefault(); open()",
+    },
+    template: `{{ text() }}`,
+})
+export class DrillCell {
+    private readonly drill = inject(DRILL);
+    protected readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        return value === null ? "" : String(value);
+    });
+
+    protected open() {
+        if (this.state().count > 0) this.drill(this.state());
+    }
+}
+```
+
+```ts title="drill.ts"
+import { InjectionToken } from "@angular/core";
+import type { CellState } from "@fragiola/pivot-table-angular";
+
+/** Opens the records of a cell: provided by the component that owns the dialog. */
+export const DRILL = new InjectionToken<(cell: CellState) => void>("drill");
+```
+
+`DRILL` comes from the app: the component that owns the dialog provides it
+(`providers: [{ provide: DRILL, useFactory: () => { const self = inject(DrillDown); return (cell: CellState) => self.open(cell); } }]`),
+so no input goes through every row.
+
+</Framework>
+
 ## The dialog
 
 <Framework name="react">
@@ -231,6 +282,71 @@ const records = computed(
         </tbody>
     </table>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+The dialog reads the records when it opens, from the cell's keys. The example keeps the cell shown
+in its own signal, apart from the dialog's `open`, so the content stays while the dialog closes:
+
+```ts title="records.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    input,
+} from "@angular/core";
+import type { CellState, PivotTableModel } from "@fragiola/pivot-table-angular";
+
+interface Sale {
+    readonly date: string;
+    readonly product: string;
+    readonly revenue: number;
+}
+
+/** How many records the dialog lists. */
+const SHOWN = 100;
+
+@Component({
+    selector: "drill-records",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <h2>{{ records().length }} sales</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Product</th>
+                    <th>Revenue</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- the records have no id -->
+                @for (sale of shown(); track $index) {
+                    <tr>
+                        <td>{{ sale.date }}</td>
+                        <td>{{ sale.product }}</td>
+                        <td>{{ sale.revenue }}</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    `,
+})
+export class DrillRecords {
+    readonly model = input.required<PivotTableModel>();
+    readonly cell = input.required<CellState>();
+    protected readonly records = computed(
+        () =>
+            this.model().get("cell-records-by", {
+                rowKey: this.cell().rowKey,
+                colKey: this.cell().colKey,
+            }) as readonly Sale[],
+    );
+    protected readonly shown = computed(() => this.records().slice(0, SHOWN));
+}
 ```
 
 </Framework>

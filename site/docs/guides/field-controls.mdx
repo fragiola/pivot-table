@@ -108,6 +108,48 @@ const AREA_LABELS: Record<AreaName, string> = {
 
 </Framework>
 
+<Framework name="angular">
+
+Inside `[pivotTableArea]`, the `*pivotTableAreaItem` template (`let item`) renders each item; it
+keeps a view per item, so an item is created again only when it enters the area:
+
+```ts title="field-list.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { type AreaName, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+
+const AREA_LABELS: Record<AreaName, string> = {
+    unused: "Fields",
+    rows: "Rows",
+    cols: "Columns",
+    values: "Values",
+};
+
+@Component({
+    selector: "field-list",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <div pivotTableAreas class="areas">
+            @for (area of areas; track area) {
+                <div [pivotTableArea]="area" [attr.aria-label]="labels[area]" class="area">
+                    @if (area === "values") {
+                        <div *pivotTableAreaItem="let item" [pivotTableValue]="item" class="value">{{ item }}</div>
+                    } @else {
+                        <div *pivotTableAreaItem="let item" [pivotTableField]="item" class="field">{{ item }}</div>
+                    }
+                </div>
+            }
+        </div>
+    `,
+})
+export class FieldList {
+    protected readonly areas: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+    protected readonly labels = AREA_LABELS;
+}
+```
+
+</Framework>
+
 Put the field list inside `PivotTable.Root`, beside the table, laid out as you like. Each part
 carries its attributes: `data-pivot-table-part`, `data-area` on an area and a field,
 `data-field`, `data-value-id`, and `data-filtered` on a field whose filter applies. An empty area
@@ -119,7 +161,9 @@ The fields an area lists come from the fields config: a `hidden` field is listed
 
 ## Fields on your own element
 
-`useField(field)` is `PivotTable.Field`'s hook (a composable in Vue), for an element of yours: `state` has the field's
+`useField(field)` is `PivotTable.Field`'s hook (a composable in Vue; in Angular the
+`[pivotTableField]` directive is already on your element, and `injectField` gives the same), for an
+element of yours: `state` has the field's
 `area`, its `datatype`, `filtered` and `dragging`, and `props` carries its attributes and a ref
 that keeps the focus on it when a drop moves it to another area.
 
@@ -157,6 +201,19 @@ const { state, props: field } = useField(() => props.field);
         <span v-if="state.filtered" class="dot" aria-label="filtered" />
     </li>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<li *pivotTableAreaItem="let item" [pivotTableField]="item" #f="pivotTableField" class="field">
+    {{ labels[item] }}
+    @if (f.state().filtered) {
+        <span class="dot" aria-label="filtered"></span>
+    }
+</li>
 ```
 
 </Framework>
@@ -287,6 +344,67 @@ function setField(input: number, field: string) {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="value-controls.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    input,
+} from "@angular/core";
+import { injectValueControls } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "value-controls",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        @if (controls.state().value; as value) {
+            <select aria-label="Aggregator" [value]="value.aggregator"
+                (change)="controls.setAggregator($any($event.target).value)">
+                @for (each of controls.state().aggregators; track each.id) {
+                    <option [value]="each.id">{{ each.id }}</option>
+                }
+            </select>
+            <!-- one select per input, in order -->
+            @for (input of inputs(); track input) {
+                <select [attr.aria-label]="inputs().length > 1 ? 'Field ' + (input + 1) : 'Field'"
+                    [value]="value.fields[input] ?? ''" (change)="setField(input, $any($event.target).value)">
+                    <option value="" disabled>Choose a field</option>
+                    @for (each of controls.state().fields; track each.name) {
+                        <option [value]="each.name">{{ each.name }}</option>
+                    }
+                </select>
+            }
+            <button type="button" aria-label="Remove value" (click)="controls.remove()">×</button>
+        }
+    `,
+})
+export class ValueControls {
+    readonly valueId = input.required<string>();
+    protected readonly controls = injectValueControls(() => this.valueId());
+    protected readonly inputs = computed(() =>
+        Array.from({ length: this.controls.state().aggregator?.inputs ?? 0 }, (_, i) => i),
+    );
+
+    protected setField(input: number, field: string) {
+        const value = this.controls.state().value;
+        if (!value) return;
+        const fields = [...value.fields];
+        fields[input] = field;
+        this.controls.setFields(fields);
+    }
+}
+```
+
+```html
+<div *pivotTableAreaItem="let item" [pivotTableValue]="item" class="value">
+    <value-controls [valueId]="item" />
+</div>
+```
+
+</Framework>
+
 The aggregator ids are data: show them through your own words (`sum` as "Sum", `fractionOfRow`
 as "Share of row"). A new aggregator that reads fewer fields keeps the first ones; one that reads
 more than the value has is `refused`, so pick its fields first or add a new value. `useValue`
@@ -336,6 +454,17 @@ function renderField(field: string) {
     {{ item }}
     <FilterMenu :field="item" :label="item" />
 </PivotTable.Field>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<div *pivotTableAreaItem="let item" [pivotTableField]="item" class="field">
+    {{ item }}
+    <filter-menu [field]="item" [label]="item" />
+</div>
 ```
 
 </Framework>

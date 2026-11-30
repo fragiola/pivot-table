@@ -135,6 +135,67 @@ const PivotTable = typedPivotTable<DefaultTypes, typeof FEATURES>();
 
 </Framework>
 
+<Framework name="angular">
+
+Create the model once, in a field of your component, with the features a constant of the module:
+
+```ts title="pivot.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import {
+    createPivotTableModel,
+    type FieldConfig,
+    PIVOT_TABLE,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-angular";
+import { dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
+import { FieldList } from "./field-list";
+
+const FEATURES = [dragAndDrop()];
+
+const FIELDS: readonly FieldConfig[] = [
+    { name: "region", datatype: "string" },
+    { name: "year", datatype: "number" },
+    { name: "revenue", datatype: "number", areas: ["values"] },
+];
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+@Component({
+    selector: "app-pivot",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, FieldList],
+    template: `
+        <div [pivotTableRoot]="model" [records]="records()">
+            <field-list />
+            <!-- your pivotTableTable -->
+        </div>
+    `,
+})
+export class Pivot {
+    readonly records = input.required<readonly object[]>();
+    protected readonly model = createPivotTableModel(CONFIG, {
+        records: [],
+        fields: FIELDS,
+        features: FEATURES,
+    });
+}
+```
+
+The records are the root's `[records]` input, applied with `records.set` whenever the array is a
+new one. A bare `pivotTableRoot` that makes its own model takes the features as an input,
+`[features]="features"`, and Angular infers its types from it.
+
+</Framework>
+
 The option `threshold` is how far, in pixels, a press moves before it is a drag (3 by default):
 
 ```ts
@@ -274,6 +335,56 @@ index changes, so the layout is read once per index, never on a pointer move.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="axis-area.ts"
+import {
+    afterRenderEffect,
+    ChangeDetectionStrategy,
+    Component,
+    Directive,
+    ElementRef,
+    inject,
+    input,
+} from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { DropIndicator } from "@fragiola/pivot-table-angular/drag-and-drop";
+import { placeDropLine } from "./drop-line";
+
+/** `[dropLine]="drop.index"`: places its element after the render that changed the index. */
+@Directive({ selector: "[dropLine]" })
+export class DropLine {
+    readonly dropLine = input.required<number>();
+
+    constructor() {
+        const line = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+        afterRenderEffect(() => placeDropLine(line, this.dropLine()));
+    }
+}
+
+// an area's element, its items, and the line where a drag would drop
+@Component({
+    selector: "axis-area",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, DropIndicator, DropLine],
+    template: `
+        <fieldset [pivotTableArea]="area()" [attr.aria-label]="label()" class="area">
+            <div *pivotTableAreaItem="let item" [pivotTableField]="item" class="field">{{ item }}</div>
+            <div *pivotTableDropIndicator="let drop" class="drop-line" [dropLine]="drop.index"></div>
+        </fieldset>
+    `,
+})
+export class AxisArea {
+    readonly area = input.required<"rows" | "cols">();
+    readonly label = input.required<string>();
+}
+```
+
+The indicator's view exists only while a drag points at a place of its area, and a drag's frame
+refreshes it alone: the effect reads the layout once per index, never on a pointer move.
+
+</Framework>
+
 The [full UI example](/examples/full-ui)'s `drop-line.ts` is the
 same, centred in the gap and aware of right-to-left areas.
 
@@ -355,6 +466,18 @@ the keys, with a help text named by each field's `aria-describedby`:
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<p id="field-help" hidden>
+    Press Space to move a field, the arrow keys to choose its place, Enter to drop it.
+</p>
+
+<div *pivotTableAreaItem="let item" [pivotTableField]="item" aria-describedby="field-help">{{ item }}</div>
+```
+
+</Framework>
+
 From code, the engine's `grab`, `drop` and `cancel-drag` actions do the same, and
 `engine.get("drag")` is the drag under way (`field`, `from`, `keyboard`, `to`) or `null`:
 
@@ -384,10 +507,25 @@ engine.run("drop");
 
 </Framework>
 
+<Framework name="angular">
+
+```ts
+import { type DefaultTypes, injectPivotTable } from "@fragiola/pivot-table-angular";
+
+// a field of a component under the root; FEATURES is the list the model was made with
+private readonly table = injectPivotTable<DefaultTypes, typeof FEATURES>();
+
+// in an event handler
+this.table.engine().run("grab", { field: "country" });
+this.table.engine().run("drop");
+```
+
+</Framework>
+
 ## Announcements
 
 The engine announces each step of a drag as data, to the root's `onAnnounce` (`@announce` in
-Vue): `grab`,
+Vue, `(announce)` in Angular): `grab`,
 `drag-over` (with `to`, the place, or `null` over no place), `drop` (with `to`) and `cancel`,
 each with the `field`. A drop's command is announced after it (`field.move`, `value.add`). The
 words in your live region are yours:
@@ -425,6 +563,35 @@ export function announcementText({ kind, field, to }: Announcement): string | un
 
 ```ts title="announce.ts"
 import type { Announcement } from "@fragiola/pivot-table-vue";
+
+const AREA_WORDS = { unused: "Fields", rows: "Rows", cols: "Columns", values: "Values" } as const;
+
+function placeOf(to: Announcement["to"]): string {
+    return to ? `${AREA_WORDS[to.area]}, position ${to.index + 1}` : "no place here";
+}
+
+export function announcementText({ kind, field, to }: Announcement): string | undefined {
+    switch (kind) {
+        case "grab":
+            return `${field} grabbed. Use the arrow keys to move it, Enter to drop, Escape to cancel.`;
+        case "drag-over":
+            return `${field}: ${placeOf(to)}.`;
+        case "drop":
+            return `${field} dropped in ${placeOf(to)}.`;
+        case "cancel":
+            return `${field}: move cancelled.`;
+        default:
+            return undefined;
+    }
+}
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="announce.ts"
+import type { Announcement } from "@fragiola/pivot-table-angular";
 
 const AREA_WORDS = { unused: "Fields", rows: "Rows", cols: "Columns", values: "Values" } as const;
 
@@ -493,6 +660,26 @@ function announce(announcement: Announcement) {
         <p role="status" class="sr-only">{{ message }}</p>
     </PivotTable.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<div [pivotTableRoot]="model" (announce)="announce($event)">
+    <!-- the field list and the table -->
+    <p role="status" class="sr-only">{{ message() }}</p>
+</div>
+```
+
+```ts
+protected readonly message = signal("");
+
+protected announce(announcement: Announcement) {
+    const text = announcementText(announcement);
+    if (text) this.message.set(text);
+}
 ```
 
 </Framework>

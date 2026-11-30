@@ -107,6 +107,46 @@ React's `className` function of the state is a `data-*` selector in Vue
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="table-row.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    inject,
+} from "@angular/core";
+import { PIVOT_TABLE, PivotTableRow } from "@fragiola/pivot-table-angular";
+
+// `<tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow class="row"></tr>`
+@Component({
+    selector: "[tableRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    // the state is in data-* (.row[data-subtotal], .row[data-level="1"]) and in the directive's state()
+    host: { "[class.row-collapsed]": "row.state().collapsed" },
+    template: `
+        <ng-container *pivotTableRowCell="let cell">
+            @if (cell.part === "corner") {
+                <td pivotTableCorner></td>
+            } @else if (cell.part === "header-cell") {
+                <th [pivotTableHeaderCell]="cell"></th>
+            } @else {
+                <td [pivotTableCell]="cell"></td>
+            }
+        </ng-container>
+    `,
+})
+export class TableRow {
+    protected readonly row = inject(PivotTableRow);
+}
+```
+
+React's children function is the `*pivotTableRowCell` template (`let cell`), and its `className`
+function a class binding on the directive's `state()` (`inject(PivotTableRow)` in the row's
+component) or a `data-*` selector ([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 <Example id="subtotals-and-collapse" />
 
 ## Props
