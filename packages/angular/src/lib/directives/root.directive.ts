@@ -185,6 +185,11 @@ export class PivotTableRoot<
                         store.emit();
                         this.renderSoon();
                     }),
+                    // the drag preview's point, once a frame: only the preview reads it
+                    engine.adapter.subscribe(() => {
+                        store.preview.emit();
+                        this.renderSoon();
+                    }, "drag-preview"),
                     engine.subscribe((announcement) =>
                         this.announce.emit(announcement),
                     ),

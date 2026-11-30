@@ -3,13 +3,18 @@
 // change, and its content (`CellText`, the app's formatting) only when its state does. Collapsing
 // a group refreshes no cell outside it but the ones it moved (their view takes their new place, the
 // content never runs); changing one filter value refreshes only the cells whose value changed; a
-// drag's frame refreshes only the drop indicator; a focus move only the two stops; a new pageSize
+// drag's frame refreshes only the drop indicator, and a pointer move that keeps the place no view
+// at all (the preview's position is written by an effect); a focus move only the two stops; a new pageSize
 // nothing; `injectPivotTableState` only when its selection changes. The part
 // attributes are written by effects, never by refreshing the app's views.
 import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { fireEvent } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DropIndicator, dragAndDrop } from "../drag-and-drop/public-api";
+import {
+    DragPreview,
+    DropIndicator,
+    dragAndDrop,
+} from "../drag-and-drop/public-api";
 import {
     type AnyFeature,
     createPivotTableRef,
@@ -163,6 +168,55 @@ describe("a drag frame", () => {
             "format",
             "genre",
         ]);
+    });
+});
+
+/** The app with a drop indicator and a drag preview, their views counted. */
+@Component({
+    selector: "previewed-app",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, AppBody, DropIndicator, DragPreview],
+    template: `<div [pivotTableRoot]="model()">
+        <app-body />
+        <div *pivotTableDropIndicator="'rows'">{{ seen("DropIndicator") }}</div>
+        <div *pivotTableDragPreview="let drag">{{ seen("DragPreview") }}{{ drag.field }}</div>
+    </div>`,
+})
+class Previewed {
+    readonly model =
+        input.required<PivotTableModel<DefaultTypes, readonly AnyFeature[]>>();
+    protected readonly seen = seen;
+}
+
+describe("a pointer move", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("refreshes no view when the place stays: only the preview's position is written", async () => {
+        layOutAreas();
+        const model = modelOf({}, { features: [dragAndDrop()] });
+        await mountApp({ model }, Previewed);
+        const root = parts("root")[0] as HTMLElement;
+        const field = document.querySelector(
+            '[data-field="format"]',
+        ) as Element;
+        pointer("pointerdown", field, 20, 20);
+        pointer("pointermove", root, 25, 120);
+        pointer("pointermove", root, 66, 120);
+        runFrames();
+        await settle();
+        const preview = parts("drag-preview")[0] as HTMLElement;
+        const before = preview.style.transform;
+        // between branch and genre still: the place is the same
+        const count = await countRenders(() => {
+            pointer("pointermove", root, 68, 125);
+            runFrames();
+        });
+        expect(preview.style.transform).not.toBe(before);
+        expect(count).toEqual({});
+        pointer("pointerup", root, 68, 125);
+        await settle();
     });
 });
 
