@@ -31,7 +31,9 @@ Today `packages/core` (the document, the records and fields, the aggregators wit
 attributes and the table grid, the engine, the feature registry with `/drag-and-drop` and
 `/virtualization`, the pure `/derive` and `/export` subpaths), `packages/react` (the `PivotTable`
 primitives and part hooks, [The React adapter](#the-react-adapter)), `packages/vue` (the same
-primitives and composables in Vue, [The Vue adapter](#the-vue-adapter)), `apps/playground`,
+primitives and composables in Vue, [The Vue adapter](#the-vue-adapter)), `packages/angular` (the
+same parts as directives and injection functions in zoneless Angular,
+[The Angular adapter](#the-angular-adapter)), `apps/playground`,
 `examples/shared`, `examples/react` and `examples/vue` ([The examples](#the-examples)) and `site` (the site export,
 the docs and the script tests, [The site export](#the-site-export)) exist.
 
@@ -552,6 +554,107 @@ names under `components/`, `composables/` and `utils/`.
   `tests/docs-reference.test.ts`'s Vue block keeps it equal to the sources. The site keywords
   trade `treegrid` for `vue` (eight at most, §2).
 
+## The Angular adapter
+
+`@fragiola/pivot-table-angular` (Epic #15, Issue #13): the React adapter's public shape in zoneless
+Angular 22 (`../guidelines/components/primitives.md#in-vue-and-angular`,
+`../guidelines/architecture/core-and-adapters.md#an-angular-adapter-without-zonejs`, Query Builder's
+`packages/angular` as the model): the same parts, attributes and roles, the core re-exported whole
+(`export *`; `tests/index.test.ts` fails on a shadowing or undocumented export), the same subpaths
+as ng-packagr secondary entry points (`/drag-and-drop` adds `DropIndicator`, `/virtualization`
+`injectVirtualWindow`, `/derive`, `/export` and `/aggregators/stats` re-export) plus the `internal`
+entry the others share, and the same file names (`.directive.ts`) under `src/lib/directives/`,
+`src/lib/inject/` and `src/lib/utils/`.
+
+- **Directives** (`src/lib/directives/`, all in `PIVOT_TABLE` for a component's `imports`): one
+  standalone attribute directive per part on the app's own element (that is Angular's `render`):
+  `[pivotTableRoot]` (the model, or a bare attribute that makes its own from `[config]` /
+  `[defaultConfig]`, `[records]`, `[fields]`, `[aggregators]`, `[features]`, `[createId]`; `[pageSize]`,
+  `[pivotTableRef]`, `[(config)]`, `(announce)`), `[pivotTableAreas]`, `[pivotTableArea]`,
+  `[pivotTableField]`, `[pivotTableValue]`, `[pivotTableTable]`, `[pivotTableHead]`,
+  `[pivotTableBody]`, `[pivotTableRow]`, `[pivotTableCorner]`, `[pivotTableHeaderCell]`,
+  `[pivotTableCell]`, and `[pivotTableGroupToggle]` (React's `useGroupToggle` on a button: Angular
+  cannot spread props). React's children functions are structural templates: `*pivotTableAreaItem`
+  (`let item`) inside an area, `*pivotTableCols` (`let rowIndex`) and `*pivotTableRows` (`let row`),
+  whose template is the row's `tr`, `*pivotTableRowCell` (`let cell`) inside a row, and
+  `*pivotTableDropIndicator` (`let drop`) on `/drag-and-drop`. Every part's `state()` is a signal
+  read through `exportAs` (`#c="pivotTableCell"`); the app's own attributes, classes, styles and
+  listeners stay on its element. The parts write their attributes and structural style with
+  effects (`internal/utils/part.ts`), never host bindings, so a change refreshes no app view.
+- **Injection functions** (`src/lib/inject/`): React's hooks as `inject*` (`injectPivotTable`,
+  `injectField`, `injectValue`, `injectHeaderCell`, `injectCell`, `injectGroupToggle`,
+  `injectFieldFilter`, `injectValueControls`, `injectOrderControl`, `injectPivotTableRef`), each
+  returning `{ state, props }` as signals plus its commands; an entity argument is a value or a
+  getter. `createPivotTableRef`'s `current` is a signal read.
+- **Zoneless rendering** (`root.directive.ts`): after a model commit or an engine view change the
+  root renders in a microtask (`renderSoon`: `ApplicationRef.tick()` once per root and task, an error
+  to the app's `ErrorHandler`, nothing once the application is destroyed), so a key press shows the
+  new view before the next task (the tests wait for microtasks only). An `afterRenderEffect` on the
+  store's version calls `engine.adapter.flush()` and puts back a document the app did not take.
+- **Per-cell signals** (`internal/utils/view-store.ts`, `internal/utils/part.ts`): one version
+  signal per root, moved on every commit and view change; each part's computed reads it and keeps
+  its last object while it holds the same data (`share`, React's `equal.ts`), and the structural
+  templates (`src/lib/utils/keyed-views.ts`) keep a view per item by key, its context reading the
+  item from the list when the template reads it. Gates: `tests/render-counts.test.ts` and the scroll
+  test of `tests/virtualization.test.ts`, React's numbers.
+- **Tests** (`tests/`): React's suites in Angular (contract, keyboard, drag and drop,
+  virtualization, render counts, injection functions, the index), OnPush standalone components
+  compiled by `@analogjs/vite-plugin-angular` in jsdom, TestBed zoneless, a component per row and
+  per cell (`tests/pivot-table.ts`), each counting its refreshes (`seen`).
+
+### Decisions taken in Epic #15
+
+- **`ngc` and ng-packagr on TypeScript 6.0.3 in `packages/angular`** (Issue #13, the Epic's stop
+  condition): the Angular compiler supports `typescript >=6.0 <6.1`; the package typechecks with
+  `ngc -p tsconfig.json` (strict templates, extended diagnostics as errors) and builds with
+  ng-packagr, then `scripts/check-dist.ts` (Query Builder's) drops ng-packagr's manifests from
+  `dist` and checks the bundles import only Angular, the core and the package. The pins are Query
+  Builder's (Angular 22.2.6, `@angular/build` 22.2.7, ng-packagr 22.2.6, Analog 2.9.7); the smoke
+  app takes them from `packages/angular` until `examples/angular` exists (Issue #14), as Vue's did.
+- **Source layout as Query Builder's** (Issue #13): the root entry in `src/` (`src/public-api.ts`,
+  `src/lib/{directives,inject,utils}`), each secondary entry point a folder of its own at the
+  package's root (`drag-and-drop/`, `virtualization/`, `derive/`, `export/`, `aggregators/stats/`),
+  and what they share in `internal/utils/` (ng-packagr compiles an entry from its own folder,
+  `decisions.md#np-source-layout`). `.changeset/config.json` counts those folders and
+  `ng-package.json` as package changes.
+- **Children functions are structural templates; their views refresh by component** (Issue #13).
+  An embedded view's signal reads are its component's (Angular gives embedded views no reactive
+  consumer of their own), so a component refreshes its embedded views together. The parts keep a
+  view per item and give it the same objects while they hold the same data; an app that wants a
+  row or a cell to refresh alone renders it in an OnPush component (`<td [pivotTableCell]="cell"
+  appCell>`, `inject(PivotTableCell).state()`), as the tests and the docs do. With that, the gates
+  have React's numbers (a collapse renders no cell content again; one filter value the changed
+  cells only; a focus move the two stops; a drag frame the indicator once).
+- **A template's context reads its item from the list, not a signal set by the effect** (Issue
+  #13): the effect that creates and moves the views runs after its component's template, so an
+  item written there would refresh the component twice; read through a getter of the current
+  list by key, the template sees the new item in the same refresh.
+- **The spacers are elements of the parts' own** (Issue #13): `*pivotTableRows` and
+  `*pivotTableRowCell` create the `tr` and `td` spacers themselves (bound by effects, placed before
+  the first row or column part's first DOM node and after the template's anchor), as React's and
+  Vue's `Spacer` is the package's: the app's template stays its rows and cells.
+- **A part's state before its inputs** (Issue #13, Query Builder's `beforeInputs`): a class binding
+  on the part's own element (`[class.collapsed]="row.state().collapsed"`) runs before Angular sets
+  the part's required input (NG0950); the state is a neutral fallback until then.
+- **The root's `(keydown)` hears before the engine** (Issue #13): Angular registers a template's
+  listeners on an element after the directive's constructor, and the engine attaches once its model
+  is known, so a `(keydown)` on the root element itself runs first; a listener on an ancestor (or
+  inside the table, which bubbles to it after) sees `defaultPrevented` on a key the table took, as
+  React's and Vue's root listeners do. `tests/contract.test.ts` pins the ancestor's.
+- **`[pivotTableGroupToggle]`, a directive beside `injectGroupToggle`** (Issue #13): React spreads
+  the toggle's props on the app's button; Angular cannot spread, so the directive keeps them on the
+  button and runs the click (Query Builder's controls are directives too).
+- **No server render test** (Issue #13): Query Builder's Angular package has none; the server
+  render of the part attributes is the core's (D7), tested by React and Vue. A bare root runs no
+  command on the server (its controlled inputs sync in the browser only), as Vue's.
+- **Read the injection functions' signals after the root's inputs are set** (Issue #13): a child's
+  constructor runs before the root's inputs, so a model read there would be the one a bare root
+  makes; templates, events and effects read the root's.
+- **The bundle guard reads ng-packagr's maps and imports** (Issue #13): `scripts/check-bundle.ts`
+  guards the Angular bundles (`ANGULAR_SUBPATHS`, the root `fesm2022/fragiola-pivot-table-angular.mjs`,
+  sources by package folder, the `internal` bundle followed by name) and every entry's bare imports:
+  no entry imports another subpath by name (`@fragiola/pivot-table/virtualization`, the adapter's own).
+
 ## The site export
 
 `site/` (Issue #8, from Query Builder's, itself Calendar's): `pnpm site:export --base /pivot-table
@@ -742,6 +845,12 @@ packages/vue/       @fragiola/pivot-table-vue  src/: components/, composables/, 
                                             context.ts, and the same subpaths as React's; tests/ by
                                             behaviour (pivot-table.ts: the tests' app as templates;
                                             render-counter.ts)
+packages/angular/   @fragiola/pivot-table-angular  src/public-api.ts, src/lib/: directives/, inject/, utils/,
+                                            pivot-table.ts (PIVOT_TABLE); internal/ (the shared entry),
+                                            drag-and-drop/, virtualization/, derive/, export/,
+                                            aggregators/stats/ (secondary entry points, ng-package.json
+                                            each); scripts/check-dist.ts; tests/ by behaviour
+                                            (pivot-table.ts: the tests' app; drag-layout.ts)
 site/               site                    project.json, examples.json, export.ts, sources.ts, contract.ts, dev.ts,
                                             dev-proxy.ts; docs/ (config.json, index.mdx, getting-started/, concepts/,
                                             guides/, api/ with the generated commands.mdx); tests/ (contract, docs
