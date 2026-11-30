@@ -1,9 +1,8 @@
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import {
-    ChangeDetectionStrategy,
-    Component,
-    linkedSignal,
-} from "@angular/core";
-import { injectPivotTable } from "@fragiola/pivot-table-angular";
+    injectPivotTable,
+    injectPivotTableState,
+} from "@fragiola/pivot-table-angular";
 import { LucideChevronsDownUp, LucideChevronsUpDown } from "@lucide/angular";
 import { Button } from "#/components/atoms/clickable";
 import { FieldChoiceRoot, FieldLabel } from "#/components/ui/field";
@@ -55,17 +54,13 @@ export class TableControls {
     protected readonly styles = styles;
     protected readonly totalsList = TOTALS;
     private readonly table = injectPivotTable();
-    /** the switches' state: the model's totals, then what each `totals.set` returned */
-    protected readonly totals = linkedSignal<Record<TotalKey, boolean>>(() => {
-        const { subtotals, rows, cols } = this.table
-            .model()
-            .get("pivot-table-json").totals;
-        return { subtotals, rows, cols };
-    });
+    /** the switches' state: the model's totals */
+    protected readonly totals = injectPivotTableState(
+        (model) => model.get("pivot-table-json").totals,
+    );
 
     protected set(key: TotalKey, on: boolean) {
-        const result = this.table.model().run("totals.set", { [key]: on });
-        if (result.ok) this.totals.set(result.value);
+        this.table.model().run("totals.set", { [key]: on });
     }
 
     protected collapseAll() {

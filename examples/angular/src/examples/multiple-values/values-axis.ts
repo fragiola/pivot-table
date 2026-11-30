@@ -1,10 +1,8 @@
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import {
-    ChangeDetectionStrategy,
-    Component,
-    input,
-    linkedSignal,
-} from "@angular/core";
-import { type Axis, injectPivotTable } from "@fragiola/pivot-table-angular";
+    injectPivotTable,
+    injectPivotTableState,
+} from "@fragiola/pivot-table-angular";
 import { SEGMENTED_CONTROL } from "#/components/ui/segmented-control";
 
 const AXES = [
@@ -28,15 +26,14 @@ const AXES = [
     `,
 })
 export class ValuesAxis {
-    readonly initial = input.required<Axis>();
     protected readonly axes = AXES;
-    protected readonly axis = linkedSignal(() => this.initial());
     private readonly table = injectPivotTable();
+    protected readonly axis = injectPivotTableState(
+        (model) => model.get("pivot-table-json").valuesAxis,
+    );
 
     protected setAxis(value: string | null) {
         if (value !== "rows" && value !== "cols") return;
-        if (this.table.model().run("values.set-axis", { axis: value }).ok) {
-            this.axis.set(value);
-        }
+        this.table.model().run("values.set-axis", { axis: value });
     }
 }

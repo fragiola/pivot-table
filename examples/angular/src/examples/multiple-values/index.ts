@@ -30,7 +30,7 @@ const CONFIG: PivotTableDocumentJson = {
     imports: [PIVOT_TABLE, TableRow, ValuesAxis],
     template: `
         <div pivotTableRoot [defaultConfig]="config" [records]="sales" [fields]="fields" [class]="styles.root">
-            <values-axis [initial]="config.valuesAxis ?? 'cols'" />
+            <values-axis />
             <div [class]="styles.frame">
                 <table pivotTableTable aria-label="Revenue, units and average order by category and year" [class]="styles.table">
                     <thead pivotTableHead>

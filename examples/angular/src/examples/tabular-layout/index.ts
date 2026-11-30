@@ -27,7 +27,7 @@ const CONFIG: PivotTableDocumentJson = {
     imports: [PIVOT_TABLE, RowLayout, TableRow],
     template: `
         <div pivotTableRoot [defaultConfig]="config" [records]="sales" [fields]="fields" [class]="styles.root">
-            <row-layout [initial]="config.rowLayout ?? 'compact'" />
+            <row-layout />
             <div [class]="styles.frame">
                 <table pivotTableTable aria-label="Revenue by region, country, channel and year" [class]="styles.table">
                     <thead pivotTableHead>
