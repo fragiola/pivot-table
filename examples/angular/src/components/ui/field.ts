@@ -4,7 +4,7 @@
 // parts, `data-slot`s, classes and palette roles (the `field` family). Fragiola Primitives' Field
 // links the label, the control and the description by id; here `[kitField]` (and
 // `[kitFieldChoice]`) provides one id, `label[kitFieldLabel]` points at it (`for`, unless given)
-// and the control takes it (`input[kitInput]`, `button[kitCheckbox]`, `button[kitSelectTrigger]`,
+// and the control takes it (`input[kitInput]`, `button[kitCheckbox]`, `button[kitSwitch]`, `button[kitSelectTrigger]`,
 // unless given an `id`). Native elements: no field primitive. The description and the error are
 // not tied to the control through `aria-describedby` (no example shows one).
 //

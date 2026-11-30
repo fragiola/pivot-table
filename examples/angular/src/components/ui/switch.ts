@@ -10,6 +10,8 @@
 //   - `checked` / `onCheckedChange` are `[(checked)]` (`[checked]` + `(checkedChange)`, the new
 //     state only).
 //   - The thumb is a `<span>` inside the button (a button holds phrasing content only).
+//   - Inside a `[kitFieldChoice]` it takes the field's control id unless given one, so the field's
+//     label names it (as the checkbox does).
 //
 //     <button kitSwitch [(checked)]="on" aria-label="Active"><span kitSwitchThumb></span></button>
 
@@ -21,6 +23,7 @@ import {
     model,
 } from "@angular/core";
 import { choice } from "#/components/families/choice";
+import { injectFieldControlId } from "#/components/ui/field";
 import { cn } from "#/lib/cn";
 
 @Directive({
@@ -30,6 +33,7 @@ import { cn } from "#/lib/cn";
         type: "button",
         role: "switch",
         "data-slot": "switch",
+        "[attr.id]": "id() ?? controlId",
         "[attr.aria-checked]": "checked()",
         "[attr.data-checked]": "checked() ? '' : null",
         "[attr.data-unchecked]": "checked() ? null : ''",
@@ -42,7 +46,9 @@ import { cn } from "#/lib/cn";
 export class Switch {
     readonly checked = model(false);
     readonly disabled = input(false, { transform: booleanAttribute });
+    readonly id = input<string>();
     readonly class = input<string>();
+    protected readonly controlId = injectFieldControlId();
     protected readonly classes = computed(() =>
         cn(choice.track(), this.class()),
     );

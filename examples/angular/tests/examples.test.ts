@@ -70,7 +70,7 @@ const forAngular = (source: string) =>
 const angularStyles = (source: string) =>
     forAngular(source).replace(
         'import type { CSSProperties } from "react";',
-        "/** An inline style for `[style]`: custom properties (`--depth`) included. */\n" +
+        "\n/** An inline style for `[style]`: custom properties (`--depth`) included. */\n" +
             "type CSSProperties = Record<string, string | number>;",
     );
 
