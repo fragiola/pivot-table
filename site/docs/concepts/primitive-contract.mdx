@@ -3,7 +3,7 @@ title: The primitive contract
 description: What every PivotTable part accepts and guarantees (its element, ref, handlers, class, style and data attributes), so each one composes the same way.
 ---
 
-Every part of `PivotTable.*`, and `DropIndicator` from `/drag-and-drop`, follows one contract,
+Every part of `PivotTable.*`, and `DropIndicator` and `DragPreview` from `/drag-and-drop`, follows one contract,
 the same in every Fragiola library. Learn it once and every part composes the same way with your
 components, your styling and your tests. A part renders **nothing of its own** but its element:
 no text, no class name, no accessible name, no style beyond the structural. Each framework writes
@@ -189,8 +189,8 @@ onKeydown(event: KeyboardEvent) {
 
 `className`, `style` and `render` functions receive the part's state (in Vue, the `#render` slot
 and the default slot of `Root`, `Field`, `Value`, `HeaderCell` and `Cell`; in Angular, each
-directive's `state()` signal, through `exportAs` or `inject`, and the drop indicator's template
-context):
+directive's `state()` signal, through `exportAs` or `inject`, and the drop indicator's and the
+drag preview's template context):
 
 | part | state |
 | --- | --- |
@@ -202,7 +202,8 @@ context):
 | `Row` | `rowIndex`, `head`, `level`, `subtotal`, `total`, `collapsed`, `expanded` |
 | `HeaderCell` | `axis`, `key`, `kind`, `level`, `valueId`, `group`, `collapsed`, `subtotal`, `total`, `missing`, `continued`, `tabStop`, `focused` |
 | `Cell` | `value`, `kind`, `count`, `valueId`, `rowKey`, `colKey`, `subtotal`, `total`, `tabStop`, `focused` |
-| `DropIndicator` | `area`, `index` |
+| `DropIndicator` | `area`, `index`, `orientation` |
+| `DragPreview` | `field`, `from` |
 | `Areas`, `Head`, `Body`, `Corner` | nothing of their own |
 
 The [API pages](/docs/api/root) describe each field.
@@ -214,7 +215,10 @@ A part sets a style only where the behaviour needs one, and those keys win over 
 - with `virtualization()`: `PivotTable.Head`, `PivotTable.Corner` and the row headers are sticky
   (`position: sticky` and their offsets), and the spacers standing for the lines out of the window
   get their size;
-- with `dragAndDrop()`: a field gets `touch-action: none`, so a touch drags it instead of scrolling.
+- with `dragAndDrop()`: a field gets `touch-action: none`, so a touch drags it instead of scrolling;
+  the drag preview is `position: fixed`, moved by a `transform` and `pointer-events: none`; the drop
+  indicator is `position: absolute` with its line's offsets and length, the one structural style
+  your `style` merges over (an app may draw its line elsewhere).
 
 Everything else (colours, borders, padding, the indentation of a compact row header, the toggle's
 rotation) is yours, from the state.
@@ -250,7 +254,7 @@ rotation) is yours, from the state.
 
 Every element a part renders carries `data-pivot-table-part` (`root`, `areas`, `area`, `field`,
 `value`, `table`, `head`, `body`, `row`, `corner`, `header-cell`, `cell`, `toggle`,
-`drop-indicator`, `spacer`), its position (`data-axis`, `data-level`, `data-row-index`,
+`drop-indicator`, `drag-preview`, `spacer`), its position (`data-axis`, `data-level`, `data-row-index`,
 `data-col-index`, …) and its state. Style with them, or select them in a test, and every adapter
 gives the same attributes ([Part and state attributes](/docs/concepts/state-attributes)).
 

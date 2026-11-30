@@ -546,6 +546,7 @@ describe("the sidebar", () => {
             "api/header-cell",
             "api/cell",
             "api/drop-indicator",
+            "api/drag-preview",
             "api/hooks",
             "api/model",
             "api/commands",

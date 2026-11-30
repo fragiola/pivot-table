@@ -155,8 +155,11 @@ and goes out ([Right-to-left](/docs/guides/rtl), the [rtl](/examples/rtl) exampl
 
 With `dragAndDrop()`, each field of the field list is a tab stop of its own. Space grabs it, the
 arrows go through every place it may take across the areas in order (the refused ones skipped),
-Enter or Space drops it there, Escape cancels, and Tab cancels and leaves. The focus stays on the
-field after the drop ([Drag and drop](/docs/guides/drag-and-drop)).
+Enter or Space drops it there, Escape cancels, and Tab cancels and leaves. Down and Right go to the
+next place, Up and Left to the previous one; in a right-to-left root Left goes to the next place
+and Right to the previous one (the direction read once, at the grab). The focus stays on the field
+after the drop ([Drag and drop](/docs/guides/drag-and-drop)). A keyboard drag has no drag preview:
+the field stays in place, and the drop indicator shows where it would go.
 
 ## Announcements as data
 

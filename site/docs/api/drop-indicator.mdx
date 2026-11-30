@@ -1,6 +1,6 @@
 ---
 title: DropIndicator
-description: Where a dragged field would drop in an area - rendered only while the drag points at that area, with the index the field would take.
+description: Where a dragged field would drop in an area - rendered while the drag points at it, with the index the field would take, placed by the core in the gap.
 ---
 
 `DropIndicator` shows where a dragged field would land in an area. Put one inside each
@@ -16,24 +16,39 @@ import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-react/drag-and
 
 - It renders a `div` while the drag points at its area, and nothing otherwise: no element sits in
   your layout between drags.
-- It places nothing: the core gives the place as data (`index`, the index the field would take
-  among the area's items), never a geometry. Position it yourself: a CSS `order`, or a line drawn
-  before the item at that index.
+- The core places it (`engine.get("style-by", { part: "drop-indicator", area })`): `position:
+  absolute`, with `inset-inline-start`, `inset-block-start` and a length, relative to its area:
+  - in the gap before the item the field would come before (the middle of the gap when the item
+    before it is on the same line, else the item's inline-start edge);
+  - after the last item (its inline-end edge);
+  - at the start of an empty area, across it;
+  - items side by side get a vertical line across their row (`block-size`); a list that stacks
+    them one per line, a horizontal line along it (`inline-size`), said by `data-orientation`;
+  - the unused area has no order: its indicator covers the whole area (no `data-orientation`).
+- The offsets are logical: in a right-to-left area `inset-inline-start` is from its right side.
+- It is worked out from the rects measured when the drag started (a keyboard drag measures at its
+  grab), again only when the place changes: no layout read on a pointer move. Scrolling the page
+  keeps it right (it is relative to the area); an area that scrolls inside itself during a drag is
+  not followed.
+- Render it inside its area and make the area its containing block (`position: relative`). The
+  line's thickness, colour and centring are yours: give it an `inline-size` when vertical, a
+  `block-size` when horizontal, and a negative `margin-inline-start` (or `margin-block-start`) of
+  half of it to centre it on its offset.
+- Your `style` merges over the core's geometry: a property you set wins (in Angular, a line
+  property your element sets inline itself, with `style` or `[style.*]`, stays yours).
 - It is `aria-hidden`: what a drop would do is told by the engine's announcements (`drag-over`,
   with the place), worded by your live region.
-- A drag's frame renders the indicator alone: the fields, the areas and the table keep their
-  render.
+- A drag's frame renders the indicator alone, and only when the place changes: the fields, the
+  areas and the table keep their render.
 - A place the model refuses (`model.can("field.move", …)` is false: a field whose `areas` leave out
   that area) is never a place, so the indicator stays hidden there.
 
 It renders a `div` with `data-pivot-table-part="drop-indicator"`, `aria-hidden="true"`,
-`data-area` and `data-index` ([drag and drop](/docs/guides/drag-and-drop)).
+`data-area`, `data-index` and `data-orientation` ([drag and drop](/docs/guides/drag-and-drop)).
 
 ## Usage
 
-Put the indicator after the area's items and place it from its `index`: here a line drawn,
-absolutely, in the gap before the field at that index (or after the last one). It reads the layout
-only when the index changes, never on a pointer move.
+Put the indicator after the area's items: the core places it, your CSS draws it.
 
 <Framework name="react">
 
@@ -41,39 +56,11 @@ only when the index changes, never on a pointer move.
 import { type AreaName, PivotTable, type RenderedProps } from "@fragiola/pivot-table-react";
 import { DropIndicator } from "@fragiola/pivot-table-react/drag-and-drop";
 
-const ITEM = ':scope > [data-pivot-table-part="field"]';
-
-/** Places `line` in the gap before item `index` of its area, or after the last item. */
-function placeLine(line: HTMLElement | null, index: number) {
-    const area = line?.parentElement;
-    if (!line || !area) return;
-    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
-    const before = items[index];
-    const last = items.at(-1);
-    const x = before
-        ? before.offsetLeft - 4
-        : last
-          ? last.offsetLeft + last.offsetWidth + 4
-          : 4;
-    line.style.left = `${x}px`;
-}
-
 function renderArea(props: RenderedProps) {
     return (
         <div {...props}>
             {props.children}
-            <DropIndicator
-                className="drop-line"
-                render={(line, state) => (
-                    <div
-                        {...line}
-                        ref={(element) => {
-                            line.ref(element);
-                            placeLine(element, state.index);
-                        }}
-                    />
-                )}
-            />
+            <DropIndicator className="drop-line" />
         </div>
     );
 }
@@ -102,7 +89,7 @@ export function DropArea({ area, label }: { area: AreaName; label: string }) {
 ```vue title="drop-area.vue"
 <script setup lang="ts">
 import { type AreaName, PivotTable } from "@fragiola/pivot-table-vue";
-import DropLine from "./drop-line.vue";
+import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
 
 defineProps<{ area: AreaName; label: string }>();
 </script>
@@ -112,7 +99,7 @@ defineProps<{ area: AreaName; label: string }>();
         <template #render="{ props, children }">
             <div v-bind="props">
                 <component :is="children" />
-                <DropLine />
+                <DropIndicator class="drop-line" />
             </div>
         </template>
         <template #default="{ item }">
@@ -122,95 +109,27 @@ defineProps<{ area: AreaName; label: string }>();
 </template>
 ```
 
-```vue title="drop-line.vue"
-<script setup lang="ts">
-import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
-
-const ITEM = ':scope > [data-pivot-table-part="field"]';
-
-/** Places `line` in the gap before item `index` of its area, or after the last item. */
-function placeLine(line: HTMLElement | null, index: number) {
-    const area = line?.parentElement;
-    if (!line || !area) return;
-    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
-    const before = items[index];
-    const last = items.at(-1);
-    const x = before
-        ? before.offsetLeft - 4
-        : last
-          ? last.offsetLeft + last.offsetWidth + 4
-          : 4;
-    line.style.left = `${x}px`;
-}
-</script>
-
-<template>
-    <DropIndicator class="drop-line">
-        <!-- a function ref: Vue calls it on each patch, so the line follows the index -->
-        <template #render="{ props: line, state }">
-            <div v-bind="line" :ref="(element) => placeLine(element as HTMLElement | null, state.index)" />
-        </template>
-    </DropIndicator>
-</template>
-```
-
 </Framework>
 
 <Framework name="angular">
 
 `*pivotTableDropIndicator` is structural: its template is the indicator's element, stamped only
-while a drag points at a place of its area, and its context the place (`let drop`: `area`, `index`).
-A directive of yours on that element places it after each render:
+while a drag points at a place of its area, and its context the place (`let drop`: `area`,
+`index`, `orientation`). Its geometry is written on that element by an effect:
 
 ```ts title="drop-area.ts"
-import {
-    afterRenderEffect,
-    ChangeDetectionStrategy,
-    Component,
-    Directive,
-    ElementRef,
-    inject,
-    input,
-} from "@angular/core";
+import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { type AreaName, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
 import { DropIndicator } from "@fragiola/pivot-table-angular/drag-and-drop";
-
-const ITEM = ':scope > [data-pivot-table-part="field"]';
-
-/** Places `line` in the gap before item `index` of its area, or after the last item. */
-function placeLine(line: HTMLElement, index: number) {
-    const area = line.parentElement;
-    if (!area) return;
-    const items = [...area.querySelectorAll<HTMLElement>(ITEM)];
-    const before = items[index];
-    const last = items.at(-1);
-    const x = before
-        ? before.offsetLeft - 4
-        : last
-          ? last.offsetLeft + last.offsetWidth + 4
-          : 4;
-    line.style.left = `${x}px`;
-}
-
-/** `[dropLine]="drop.index"`: the line follows the index, measured after the render. */
-@Directive({ selector: "[dropLine]" })
-export class DropLine {
-    readonly dropLine = input.required<number>();
-
-    constructor() {
-        const line = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-        afterRenderEffect(() => placeLine(line, this.dropLine()));
-    }
-}
 
 @Component({
     selector: "drop-area",
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [PIVOT_TABLE, DropIndicator, DropLine],
+    imports: [PIVOT_TABLE, DropIndicator],
     template: `
         <div [pivotTableArea]="area()" [attr.aria-label]="label()" class="area">
             <div *pivotTableAreaItem="let item" [pivotTableField]="item" class="field">{{ item }}</div>
-            <div *pivotTableDropIndicator="let drop" class="drop-line" [dropLine]="drop.index"></div>
+            <div *pivotTableDropIndicator class="drop-line"></div>
         </div>
     `,
 })
@@ -226,14 +145,19 @@ export class DropArea {
 .area {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
 }
 
-.drop-line {
-    position: absolute;
-    top: 4px;
-    bottom: 4px;
-    width: 2px;
+.drop-line[data-orientation="vertical"] {
+    inline-size: 2px;
+    margin-inline-start: -1px;
+    background: Highlight;
+}
+
+.drop-line[data-orientation="horizontal"] {
+    block-size: 2px;
+    margin-block-start: -1px;
     background: Highlight;
 }
 ```
@@ -257,3 +181,4 @@ What `className`, `style` and `render` receive (`DropIndicatorState`):
 | --- | --- | --- |
 | `area` | `AreaName` | its area |
 | `index` | `number` | the index the field would take among the area's items |
+| `orientation` | `"horizontal" \| "vertical" \| undefined` | the line's own orientation: `vertical` across items side by side, `horizontal` along a list that stacks them; none in the unused area |

@@ -1,0 +1,128 @@
+---
+title: DragPreview
+description: What follows the pointer during a pointer drag - rendered only while a field is dragged by pointer, placed by the core with a transform, the field as its state.
+---
+
+`DragPreview` is what follows the pointer while a field is dragged by pointer: a chip, a label,
+whatever you render in it. Put one inside the root. It renders only during a pointer drag, with
+the dragged field as its state, and the core places it. It needs the `dragAndDrop()` feature on
+the root, and comes from the same subpath:
+
+```ts
+import { DragPreview, dragAndDrop } from "@fragiola/pivot-table-react/drag-and-drop";
+```
+
+## Behaviour
+
+- It renders a `div` while a field is dragged by pointer, and nothing otherwise. A keyboard drag
+  has no preview: the field stays in place, `data-dragging`, and the drop indicator shows where it
+  would go.
+- The core places it with structural style (`engine.get("style-by", { part: "drag-preview" })`):
+  `position: fixed`, `top: 0`, `left: 0`, a `transform: translate(x, y)` that keeps the point where
+  the field was pressed under the pointer, and `pointer-events: none`, so the pointer finds what is
+  under the preview. That style wins over your `style`; everything else about its look is yours.
+- It moves once per animation frame, the frame the drop place is worked out in, and reads no
+  layout: the field's rect was measured when the drag started.
+- It alone follows the pointer. The engine tells a pointer move through its own view key
+  (`"drag-preview"`), which only the preview subscribes to: a move that keeps the drop place
+  renders the preview and nothing else (in Angular, an effect writes its transform and no view
+  refreshes).
+- `position: fixed` follows the nearest ancestor with a `transform`, `filter` or `contain`: render
+  the preview where no ancestor has one (inside the root, outside any transformed panel).
+- It is `aria-hidden`: the live region announces the drag.
+
+It renders a `div` with `data-pivot-table-part="drag-preview"`, `aria-hidden="true"`,
+`data-field` (the field dragged) and `data-area` (the area it comes from)
+([drag and drop](/docs/guides/drag-and-drop)).
+
+## Usage
+
+<Framework name="react">
+
+The `render` function gets the field as state; children are rendered as they are:
+
+```tsx title="field-preview.tsx"
+import { DragPreview } from "@fragiola/pivot-table-react/drag-and-drop";
+
+export function FieldPreview({ labels }: { labels: Record<string, string> }) {
+    return (
+        <DragPreview
+            className="preview"
+            render={(props, state) => <div {...props}>{labels[state.field] ?? state.field}</div>}
+        />
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+The default slot gets the field:
+
+```vue title="field-preview.vue"
+<script setup lang="ts">
+import { DragPreview } from "@fragiola/pivot-table-vue/drag-and-drop";
+
+defineProps<{ labels: Record<string, string> }>();
+</script>
+
+<template>
+    <DragPreview v-slot="{ field }" class="preview">{{ labels[field] ?? field }}</DragPreview>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+`*pivotTableDragPreview` is structural: its template is the preview's element, stamped only during
+a pointer drag, and its context the field (`let drag`: `field`, `from`):
+
+```ts title="field-preview.ts"
+import { ChangeDetectionStrategy, Component, input } from "@angular/core";
+import { DragPreview } from "@fragiola/pivot-table-angular/drag-and-drop";
+
+@Component({
+    selector: "field-preview",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [DragPreview],
+    host: { class: "contents" },
+    template: `<div *pivotTableDragPreview="let drag" class="preview">{{ labels()[drag.field] ?? drag.field }}</div>`,
+})
+export class FieldPreview {
+    readonly labels = input.required<Record<string, string>>();
+}
+```
+
+Its transform is written by an effect, through the root's own render: it needs no zone.js.
+
+</Framework>
+
+```css title="preview.css"
+.preview {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: Canvas;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+    z-index: 10;
+}
+```
+
+## Props
+
+The preview's own props (`DragPreviewProps`). It also takes the
+[common props](/docs/api/root#common-props) and every `div` attribute.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | none | what follows the pointer; `render` gets the field as state |
+
+## State
+
+What `className`, `style` and `render` receive (`DragPreviewState`):
+
+| field | type | description |
+| --- | --- | --- |
+| `field` | `string` | the field dragged |
+| `from` | `AreaName` | the area it comes from |

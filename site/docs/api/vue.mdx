@@ -19,7 +19,7 @@ import {
     usePivotTable,
 } from "@fragiola/pivot-table-vue";
 // the features from their own entries, with their parts and composables
-import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-vue/drag-and-drop";
+import { DragPreview, DropIndicator, dragAndDrop } from "@fragiola/pivot-table-vue/drag-and-drop";
 import { useVirtualWindow, virtualization } from "@fragiola/pivot-table-vue/virtualization";
 // the core's subpaths, on the same paths
 import { datePart } from "@fragiola/pivot-table-vue/derive";
@@ -61,7 +61,7 @@ dynamic one, a new function on every render: put each level in a component of it
 
 ## Components
 
-Every part is `PivotTable.<Part>`, and `DropIndicator` comes from `/drag-and-drop`. Each takes the
+Every part is `PivotTable.<Part>`, and `DropIndicator` and `DragPreview` come from `/drag-and-drop`. Each takes the
 props of its React page except `render`, `className`, `style`, `ref` and `children` (the table
 above), plus `as`; each part that renders an element accepts the `render` slot.
 
@@ -82,6 +82,7 @@ above), plus `as`; each part that renders an element accepts the `render` slot.
 | `PivotTable.HeaderCell` | `cell`, `as` | `default` (`HeaderCellState`), `render` | |
 | `PivotTable.Cell` | `cell`, `as` | `default` (`CellState`), `render` | |
 | `DropIndicator` | `area`, `as` | `render` (`DropIndicatorState`) | |
+| `DragPreview` | `as` | `default` (`DragPreviewState`: `{ field, from }`), `render` | |
 
 ```vue title="sales-table.vue"
 <script setup lang="ts">
@@ -209,6 +210,7 @@ Every type of the core comes with the package. Its own:
 | `HeaderCellProps`, `HeaderCellSlots`, `HeaderCellState`, `HeaderGridCell` | `PivotTable.HeaderCell`'s, and the header part of a row |
 | `CellProps`, `CellSlots`, `CellState`, `ValueGridCell` | `PivotTable.Cell`'s, and the cell part of a row |
 | `DropIndicatorProps`, `DropIndicatorSlots`, `DropIndicatorState` | `DropIndicator`'s, from `@fragiola/pivot-table-vue/drag-and-drop` |
+| `DragPreviewProps`, `DragPreviewSlots`, `DragPreviewState` | `DragPreview`'s, from `@fragiola/pivot-table-vue/drag-and-drop` |
 | `UsePivotTableResult`, `UseFieldResult`, `UseValueResult`, `UseHeaderCellResult`, `UseCellResult`, `UseGroupToggleResult`, `UseFieldFilterResult`, `UseValueControlsResult`, `UseOrderControlResult` | what the composables give |
 | `UsePivotTableStateOptions` | the options of `usePivotTableState`: `isEqual`, `model` |
 | `FieldState`, `ValueState`, `GroupToggleState`, `FieldFilterState`, `ValueControlsState`, `OrderControlState` | the composables' state |
@@ -223,6 +225,6 @@ Every type of the core comes with the package. Its own:
 | `PivotTableComponent` | a part's public type: a component with its props, slots and events |
 
 The subpaths are the React package's and the core's: `/drag-and-drop` (`dragAndDrop()`,
-`DropIndicator`), `/virtualization` (`virtualization()`, `useVirtualWindow`), `/derive`, `/export`
+`DropIndicator`, `DragPreview`), `/virtualization` (`virtualization()`, `useVirtualWindow`), `/derive`, `/export`
 and `/aggregators/stats`, each re-exporting the core's
 ([Installation](/docs/getting-started/installation)).

@@ -159,7 +159,7 @@ column line (`model.get("grid")`).
 | key | payload | result |
 | --- | --- | --- |
 | `active` | none | `GridPosition \| null`: the stop that is the table's tab stop, its first row and column (`null` in a table with no stop) |
-| `style-by` | `StyleRequest` | `StructuralStyle \| undefined`: a part's structural style, from the features (sticky headers, spacers, a draggable field) |
+| `style-by` | `StyleRequest` | `StructuralStyle \| undefined`: a part's structural style, from the features (sticky headers, spacers, a draggable field, a drop indicator's line, the drag preview's position) |
 | `drag` | none | `DragState \| null`: `dragAndDrop()`'s drag in progress |
 | `virtual-window` | none | `VirtualWindow`: `virtualization()`'s rendered lines |
 
@@ -172,10 +172,11 @@ added, a new object per read. That is `tabindex` (0 on the tab stop, -1 on the o
 The model's other reads stay the model's.
 
 A `StyleRequest` names a part: `{ part: "head" }`, `{ part: "corner" }`,
-`{ part: "header-cell", axis, index }`, `{ part: "field", field }` or
-`{ part: "spacer", axis, side }`. A `StructuralStyle` holds only `position` (`sticky`),
-`insetBlockStart`, `insetInlineStart`, `blockSize`, `inlineSize` and `touchAction` (`none`): the
-core never writes a style of its own.
+`{ part: "header-cell", axis, index }`, `{ part: "field", field }`,
+`{ part: "drop-indicator", area }`, `{ part: "drag-preview" }` or `{ part: "spacer", axis, side }`.
+A `StructuralStyle` holds only `position` (`sticky`, `absolute`, `fixed`), `top`, `left`,
+`insetBlockStart`, `insetInlineStart`, `blockSize`, `inlineSize`, `transform`, `pointerEvents`
+(`none`) and `touchAction` (`none`): the core never writes a style of its own.
 
 ## Features
 
@@ -208,13 +209,28 @@ command, so a middleware's veto hides the indicator.
 By pointer, Pointer Events with the pointer captured on the root; every area's and item's rect is
 measured once at the drag's start, and the place is worked out once per animation frame. By
 keyboard on a field: Space grabs, the arrows go through every place the field may take across the
-areas in order (refused places skipped), Enter or Space drops, Escape cancels, Tab cancels and
-leaves. A keyboard drop gives the focus back to the field
+areas in order (refused places skipped; in a right-to-left root Left goes to the next place and
+Right to the previous one, the direction read once at the grab), Enter or Space drops, Escape
+cancels, Tab cancels and leaves. A keyboard drop gives the focus back to the field
 ([drag and drop](/docs/guides/drag-and-drop)).
+
+The drag's presentation is structural style from the same rects (D14):
+
+- `style-by` `{ part: "drop-indicator", area }`: the line of the drag's place in that area while
+  the drag points there (`position: absolute`, `insetInlineStart`, `insetBlockStart`, and
+  `blockSize` for a vertical line or `inlineSize` for a horizontal one; the unused area covered
+  whole), worked out again only when the place changes. A keyboard drag measures its rects at the
+  grab;
+- `style-by` `{ part: "drag-preview" }`: during a pointer drag, `position: fixed`, `top` and
+  `left` 0, `transform: translate(x, y)` keeping the press's offset in the field under the
+  pointer, and `pointerEvents: "none"`; `undefined` otherwise. It moves once an animation frame,
+  told through the view key `"drag-preview"` (`engine.adapter.subscribe(listener,
+  "drag-preview")`), which only the preview subscribes to.
 
 With the feature, a field is a tab stop of its own (`tabindex` 0) with `touch-action: none` from
 `style-by`; while a drag runs, the dragged field and the root are `data-dragging`, the target area
-`data-drop-target`, and the drop indicator of that area carries `data-index`.
+`data-drop-target`, the drop indicator of that area carries `data-index` and `data-orientation`,
+and the drag preview `data-field` and `data-area` (the area the field comes from).
 
 | option | type | default | description |
 | --- | --- | --- | --- |
@@ -277,7 +293,8 @@ its `run`, `get` and `is` keys, a `keydown` (before the table's own keys, on a `
 a field, a value or the root), `attributes` (adds to a part's `MutableAttributes`), `styleOf`,
 `reveal`, `tabStop`, `pageSize`, `rendered` (after `adapter.flush()`) and `attach`. The
 `EngineKit` lends it the `model`, the `root()`, the `grid()`, `focus(position)`,
-`focusField(field)`, `changed()` and `announce(announcement)`. `Types` (a `FeatureTypes`) names the
+`focusField(field)`, `changed(key?)` (with a `ViewKey`, only the parts subscribed to that key read
+again) and `announce(announcement)`. `Types` (a `FeatureTypes`) names the
 keys it adds: `commands`, `get` and `is` on the model, `run` and `engineGet` on the engine. The
 engine's handlers take their types from them, with no annotation: a `run` handler gets its
 payload (and `dry`), a `get` handler its payload and must return its result, and an action named
@@ -379,7 +396,7 @@ needs it.
 | --- | --- | --- |
 | `attach` | `attach(root: HTMLElement): () => void` | binds the root element (its `ownerDocument` and `defaultView` are the engine's DOM and frames); returns the detach. While attached, the engine hears the keys, the focus and the pointer presses under the root, and the model's commits |
 | `flush` | `flush(): void` | after a render: focuses a stop or a field waiting for its element, and lets the features measure |
-| `subscribe` | `subscribe(listener: () => void): () => void` | listens to view changes (the tab stop, a drag, a window): the parts read their attributes again |
+| `subscribe` | `subscribe(listener: () => void, key?: ViewKey): () => void` | listens to view changes (the tab stop, a drag, a window): the parts read their attributes again; with a `ViewKey`, to that key's changes alone (`"drag-preview"`: the pointer of a pointer drag, once a frame, which only the drag preview follows) |
 | `setOptions` | `setOptions(options: PivotTableEngineOptions): void` | replaces the engine's options in place (the root's new `pageSize` prop): no new engine, nothing renders again |
 | `model` | `PivotTableModel` | the engine's model |
 

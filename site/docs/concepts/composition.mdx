@@ -16,6 +16,7 @@ already an attribute directive on an element of yours (`<td [pivotTableCell]="ce
 
 ```text
 PivotTable.Root                  div       the model, the engine, the subscriptions
+├── DragPreview                  div       what follows the pointer (/drag-and-drop)
 ├── PivotTable.Areas             div       the field list
 │   └── PivotTable.Area          div       an area: unused, rows, cols, values      (item) => …
 │       ├── PivotTable.Field     div       a field, in unused, rows or cols

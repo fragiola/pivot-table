@@ -127,7 +127,16 @@ In a right-to-left table each arrow moves the way it points:
 | Left on a row group (compact) | collapses it, or goes to its parent | expands it, or goes into its first child |
 
 Home and End go to the row's first and last stop in reading order; Up, Down, PageUp and PageDown
-do not change. See [Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility) for
+do not change. A field moved by keyboard (`dragAndDrop()`) follows the reading direction too:
+
+| key, during a keyboard drag | left to right | right to left |
+| --- | --- | --- |
+| Right | the next place | the previous place |
+| Left | the previous place | the next place |
+| Down, Up | the next place, the previous place | the same |
+
+The drag reads the direction once, when the field is grabbed, as a pointer drag reads it at its
+start. See [Keyboard and accessibility](/docs/concepts/keyboard-and-accessibility) for
 every key.
 
 ## Logical CSS
@@ -147,13 +156,15 @@ left in a right-to-left table. Use logical properties and it follows the directi
     text-align: end;
 }
 
-.drop-line {
-    inset-inline-start: 0;
+.drop-line[data-orientation="vertical"] {
+    margin-inline-start: -1px;
 }
 ```
 
 The package's own structural style is logical already: with `virtualization()` the sticky row
-headers use `inset-inline-start`, so they stick to the right in a right-to-left table.
+headers use `inset-inline-start`, so they stick to the right in a right-to-left table, and with
+`dragAndDrop()` the drop indicator's line is placed from its area's inline start, its right side
+in a right-to-left area.
 
 Icons that point are yours to mirror. A chevron that points to the reading end when collapsed,
 and down when expanded:

@@ -6,7 +6,7 @@ zoneless attribute directives you put on your own elements (`PIVOT_TABLE`: `[piv
 `[pivotTableValue]`, `[pivotTableTable]`, `[pivotTableHead]` with `*pivotTableCols`,
 `[pivotTableBody]` with `*pivotTableRows`, `[pivotTableRow]` with its `*pivotTableRowCell` template,
 `[pivotTableCorner]`, `[pivotTableHeaderCell]`, `[pivotTableCell]`, `[pivotTableGroupToggle]`, and
-`*pivotTableDropIndicator` on `/drag-and-drop`), their state as signals through `exportAs`, and
+`*pivotTableDropIndicator` and `*pivotTableDragPreview` on `/drag-and-drop`), their state as signals through `exportAs`, and
 injection functions (`injectPivotTable`, `injectField`, `injectValue`, `injectHeaderCell`,
 `injectCell`, `injectGroupToggle`, `injectFieldFilter`, `injectValueControls`,
 `injectOrderControl`, `injectPivotTableRef`, and `injectVirtualWindow` on `/virtualization`) over

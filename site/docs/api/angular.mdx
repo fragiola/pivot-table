@@ -20,7 +20,7 @@ import {
     type PivotTableDocumentJson,
 } from "@fragiola/pivot-table-angular";
 // the features from their own entries, with their template and injection function
-import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
+import { DragPreview, DropIndicator, dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
 import { injectVirtualWindow, virtualization } from "@fragiola/pivot-table-angular/virtualization";
 // the core's subpaths, on the same paths
 import { datePart } from "@fragiola/pivot-table-angular/derive";
@@ -72,7 +72,7 @@ examples do ([composition](/docs/concepts/composition)).
 ## Directives
 
 `PIVOT_TABLE` lists every directive of the root entry, for a component's `imports`;
-`DropIndicator` comes from `/drag-and-drop`. Each part finds its root (and a field its area)
+`DropIndicator` and `DragPreview` come from `/drag-and-drop`. Each part finds its root (and a field its area)
 through the element injector: a component declared inside a `[pivotTableRoot]` finds that root.
 
 | directive | on | inputs | outputs | `exportAs`, `state()` |
@@ -95,12 +95,13 @@ through the element injector: a component declared inside a `[pivotTableRoot]` f
 | `[pivotTableCell]` | a value's `td` | `pivotTableCell` (the cell part, a `ValueGridCell`, required) | | `pivotTableCell`, `CellState` |
 | `[pivotTableGroupToggle]` | your collapse `button`: a click runs `group.toggle` | `pivotTableGroupToggle` (a `ToggleGroup`: a header's state, required) | | `pivotTableGroupToggle`, `GroupToggleState`, `toggle()` |
 | `*pivotTableDropIndicator` | a template inside `[pivotTableArea]`, or anywhere in the root with its area (`/drag-and-drop`): its element exists only while a drag points at a place of its area | `pivotTableDropIndicator` (an `AreaName`; default the enclosing area's), `let drop` (`DropIndicatorContext`) | | |
+| `*pivotTableDragPreview` | a template anywhere in the root (`/drag-and-drop`): its element exists only during a pointer drag, placed by the core (`position: fixed`, a `transform` an effect writes each frame: no view refreshes on a move) | `let drag` (`DragPreviewContext`: `DragPreviewState`, `{ field, from }`) | | |
 
 The directive classes are `PivotTableRoot`, `PivotTableAreas`, `PivotTableArea`,
 `PivotTableAreaItem`, `PivotTableField`, `PivotTableValue`, `PivotTableTable`, `PivotTableHead`,
 `PivotTableCols`, `PivotTableBody`, `PivotTableRows`, `PivotTableRow`, `PivotTableRowCell`,
-`PivotTableCorner`, `PivotTableHeaderCell`, `PivotTableCell`, `PivotTableGroupToggle` and
-`DropIndicator`. Inject one in a component on its element to read its `state()`
+`PivotTableCorner`, `PivotTableHeaderCell`, `PivotTableCell`, `PivotTableGroupToggle`,
+`DropIndicator` and `DragPreview`. Inject one in a component on its element to read its `state()`
 (`inject(PivotTableCell).state`). `*pivotTableRows` and `*pivotTableRowCell` add the spacers of a
 virtual window themselves (a `tr` and a `td` of their own), so your template stays your rows and
 cells.
@@ -305,9 +306,10 @@ Every type of the core comes with the package. Its own:
 | `StyleRecord` | a part's structural style, in camelCase |
 | `PivotTableContext`, `PivotTableInstance` | the root's context (its model, engine and store) as the parts read it: not an app's API |
 | `DropIndicatorState`, `DropIndicatorContext` | `*pivotTableDropIndicator`'s state and template context, from `@fragiola/pivot-table-angular/drag-and-drop` |
+| `DragPreviewState`, `DragPreviewContext` | `*pivotTableDragPreview`'s state and template context, from `@fragiola/pivot-table-angular/drag-and-drop` |
 
 The subpaths are the React package's and the core's: `/drag-and-drop` (`dragAndDrop()`,
-`DropIndicator`), `/virtualization` (`virtualization()`, `injectVirtualWindow`, from
+`DropIndicator`, `DragPreview`), `/virtualization` (`virtualization()`, `injectVirtualWindow`, from
 `@fragiola/pivot-table-angular/virtualization`), `/derive`, `/export` and `/aggregators/stats`,
 each re-exporting the core's and each an ng-packagr secondary entry point
 ([Installation](/docs/getting-started/installation)). The package also has an `/internal` entry,

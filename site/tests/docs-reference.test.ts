@@ -7,7 +7,7 @@
 //
 // - every export of @fragiola/pivot-table-react (index.ts, and its /drag-and-drop and
 //   /virtualization entries) is named on an api/*.mdx page; every `PivotTable.<Part>` (and
-//   `DropIndicator`) has its page, api/<kebab-case>.mdx, whose `## Props` rows are exactly its
+//   `DropIndicator`, `DragPreview`) has its page, api/<kebab-case>.mdx, whose `## Props` rows are exactly its
 //   `<Part>Props` interface's own fields, whose `## State` rows are its state's fields, and which
 //   names its `data-pivot-table-part` (`Rows` and `Cols` render no element: props only);
 // - every hook has its `## <hook>` section on api/hooks.mdx, and every field of the hooks' state and
@@ -24,7 +24,7 @@
 //   React parts), is on api/vue.mdx, with the map of React's props;
 // - every export of @fragiola/pivot-table-angular (src/public-api.ts, and its /drag-and-drop and
 //   /virtualization entries) besides the core's is on api/angular.mdx, every directive of
-//   `PIVOT_TABLE` (and `*pivotTableDropIndicator`) is a row of its directives table, every hook of
+//   `PIVOT_TABLE` (and `*pivotTableDropIndicator`, `*pivotTableDragPreview`) is a row of its directives table, every hook of
 //   the React package has its injection function there, with the map of React's props;
 // - every example is linked (`/examples/<id>`) or embedded (`<Example id="<id>"`) from a page, and
 //   every example's `docs` link is a page.
@@ -167,18 +167,19 @@ const index = read(join(REACT_SRC, "index.ts"));
 const dragAndDropEntry = read(join(REACT_SRC, "drag-and-drop/index.ts"));
 const virtualizationEntry = read(join(REACT_SRC, "virtualization/index.ts"));
 
-/** The parts: `PivotTable.<Part>`, and the drag feature's `DropIndicator`. */
+/** The parts: `PivotTable.<Part>`, and the drag feature's `DropIndicator` and `DragPreview`. */
+const DRAG_PARTS = new Set(["DropIndicator", "DragPreview"]);
 const PARTS = [
     ...exportedNames(read(join(REACT_SRC, "parts.ts"))),
-    "DropIndicator",
+    ...DRAG_PARTS,
 ];
 /** The parts that render no element of their own: children functions over the lines. */
 const LISTS = new Set(["Rows", "Cols"]);
 
 /** Where a part's component (and its props interface) lives. */
 const partFile = (name: string) =>
-    name === "DropIndicator"
-        ? join(REACT_SRC, "drag-and-drop/drop-indicator.tsx")
+    DRAG_PARTS.has(name)
+        ? join(REACT_SRC, `drag-and-drop/${kebab(name)}.tsx`)
         : join(REACT_SRC, "components", `${kebab(name)}.tsx`);
 
 /** The fields of the interface `name` wherever the React package declares it (`[]` for an empty state). */
@@ -230,6 +231,7 @@ describe("the React reference", () => {
             "Table",
             "Value",
             "DropIndicator",
+            "DragPreview",
         ]);
         for (const name of PARTS) {
             const slug = kebab(name);
@@ -348,6 +350,7 @@ describe("the Vue reference", () => {
             );
         }
         expect(mdx).toMatch(/^\| `DropIndicator` \|/m);
+        expect(mdx).toMatch(/^\| `DragPreview` \|/m);
     });
 
     it("gives every hook of the React package its composable, on api/vue.mdx", () => {
@@ -423,6 +426,7 @@ describe("the Angular reference", () => {
                 read(join(directives, file)),
             ),
             read(join(ANGULAR, "drag-and-drop/drop-indicator.directive.ts")),
+            read(join(ANGULAR, "drag-and-drop/drag-preview.directive.ts")),
         ].flatMap((source) =>
             [...source.matchAll(/selector: "(ng-template)?\[(\w+)\]"/g)].map(
                 ([, template, name]) => ({
@@ -432,7 +436,7 @@ describe("the Angular reference", () => {
                 }),
             ),
         );
-        expect(selectors).toHaveLength(18);
+        expect(selectors).toHaveLength(19);
         expect(
             selectors
                 .filter((one) => one.structural)
@@ -441,6 +445,7 @@ describe("the Angular reference", () => {
         ).toEqual([
             "pivotTableAreaItem",
             "pivotTableCols",
+            "pivotTableDragPreview",
             "pivotTableDropIndicator",
             "pivotTableRowCell",
             "pivotTableRows",

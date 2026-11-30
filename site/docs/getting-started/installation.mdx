@@ -156,15 +156,15 @@ The parts are attribute directives on your own elements, `<div pivotTableRoot>`,
 
 What not every pivot table needs lives on its own entry, so an app that never drags a field never
 ships the drag code. Each entry of the React and the Vue package re-exports the core's entry of the
-same name (`@fragiola/pivot-table/export`, …); `/drag-and-drop` adds the `DropIndicator` primitive
-(the `*pivotTableDropIndicator` template in Angular) and `/virtualization` the `useVirtualWindow`
+same name (`@fragiola/pivot-table/export`, …); `/drag-and-drop` adds the `DropIndicator` and `DragPreview`
+primitives (the `*pivotTableDropIndicator` and `*pivotTableDragPreview` templates in Angular) and `/virtualization` the `useVirtualWindow`
 hook (a composable in Vue, `injectVirtualWindow` in Angular). The table names the React entries; the
 Vue and the Angular ones are the same paths of their packages (`@fragiola/pivot-table-vue/export`,
 `@fragiola/pivot-table-angular/export`, …):
 
 | entry | exports |
 | --- | --- |
-| `@fragiola/pivot-table-react/drag-and-drop` | `dragAndDrop()`, `DropIndicator` |
+| `@fragiola/pivot-table-react/drag-and-drop` | `dragAndDrop()`, `DropIndicator`, `DragPreview` |
 | `@fragiola/pivot-table-react/virtualization` | `virtualization()`, `useVirtualWindow` |
 | `@fragiola/pivot-table-react/derive` | `bin`, `datePart` |
 | `@fragiola/pivot-table-react/export` | `toTsv`, `toCsv`, `toJson`, `textOf` |
@@ -216,8 +216,9 @@ import { toCsv } from "@fragiola/pivot-table-angular/export";
 const FEATURES = [dragAndDrop()];
 ```
 
-Each entry is an ng-packagr secondary entry point: `DropIndicator` goes in the `imports` of the
-component whose template uses `*pivotTableDropIndicator`.
+Each entry is an ng-packagr secondary entry point: `DropIndicator` (`DragPreview`) goes in the
+`imports` of the component whose template uses `*pivotTableDropIndicator`
+(`*pivotTableDragPreview`).
 
 </Framework>
 
