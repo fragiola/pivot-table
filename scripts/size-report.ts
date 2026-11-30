@@ -25,11 +25,13 @@ export interface Entry {
 }
 
 const core = "packages/core/dist";
+const angular = "packages/angular/dist/fesm2022/fragiola-pivot-table-angular";
 
 /**
  * The public entries, each measured with what it imports: the core's (Epic #5) and the adapters'
- * (React's from Epic #9, Vue's from Epic #12); each adapter's Epic adds its own. A feature counts
- * over the root, which an app always imports with it.
+ * (React's from Epic #9, Vue's from Epic #12, Angular's from Epic #15, its ng-packagr bundles with
+ * the `internal` entry they import); each adapter's Epic adds its own. A feature counts over the
+ * root, which an app always imports with it.
  */
 export const ENTRIES: readonly Entry[] = [
     { name: "core root", entry: `${core}/index.js` },
@@ -55,6 +57,12 @@ export const ENTRIES: readonly Entry[] = [
             })),
         ];
     }),
+    { name: "angular root", entry: `${angular}.mjs` },
+    ...["drag-and-drop", "virtualization"].map((feature) => ({
+        name: `angular /${feature}`,
+        entry: `${angular}-${feature}.mjs`,
+        over: `${angular}.mjs`,
+    })),
 ];
 
 type Minify = (filename: string, code: string) => string;

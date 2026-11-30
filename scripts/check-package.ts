@@ -1,19 +1,21 @@
 // Fails when a package cannot be published as it is. Run by `pnpm check:package`, after the
 // packages built. From Query Builder (fragiola/query-builder, scripts/check-package.ts), itself
-// from Calendar (fragiola/calendar) and Dockable (fragiola/dockable), same author and licence; the
-// Angular smoke app comes with its Epic.
+// from Calendar (fragiola/calendar) and Dockable (fragiola/dockable), same author and licence.
 // Each package is packed with pnpm, which applies `publishConfig` as the publish does, then:
 //
 // - its packed `exports` (from `publishConfig.exports`) are the repo's `exports` without the source
 //   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
 //   that the tarball holds;
 // - publint (strict) and attw (`esm-only` profile) pass on the tarball;
-// - every package is the core or an adapter of `ADAPTERS` (React and Vue today), and each adapter
-//   depends on the core at its exact version and passes its smoke test: a scratch app outside the
-//   workspace that installs the adapter's tarball only (the core tarball comes as its dependency),
-//   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
-//   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of single-file components
-//   checked by vue-tsc on TypeScript 6, its pins examples/vue's: what a Vue app installs).
+// - every package is the core or an adapter of `ADAPTERS` (React, Vue and Angular), and each
+//   adapter depends on the core at its exact version and passes its smoke test: a scratch app
+//   outside the workspace that installs the adapter's tarball only (the core tarball comes as its
+//   dependency), typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its
+//   pins the React package's own devDependencies; `vueSmoke`: a Vite + Vue app of single-file
+//   components checked by vue-tsc on TypeScript 6, its pins examples/vue's: what a Vue app
+//   installs; `angularSmoke`: a zoneless Vite + Angular app (@analogjs/vite-plugin-angular) of
+//   standalone components checked by `ngc` with strict templates, its pins the Angular package's
+//   own).
 import { execFileSync, spawn } from "node:child_process";
 import {
     mkdirSync,
@@ -710,10 +712,281 @@ async function vueSmoke(
     await loadThroughDevServer(app, "/src/main.ts");
 }
 
-/** The adapters `check:package` checks, each with its smoke app (Angular with its Epic). */
+// Everything from the Angular package, the core included: an Angular app installs that one only.
+// Standalone OnPush components, bootstrapped zoneless: every directive (`PIVOT_TABLE`) on the app's
+// own elements, the typed template contexts (`*pivotTableAreaItem="let item"`, `*pivotTableRows="let
+// row"`, `*pivotTableRowCell="let cell"`, `*pivotTableDropIndicator="'rows'; let drop"`), the state
+// through `exportAs`, `[(config)]`, `(announce)` and `[pivotTableRef]`, the injection functions
+// typed by the registry, drag and drop and virtualization from their entries, a derived field, a
+// statistical aggregator and an export. \`ngc\` checks the templates strictly against the published
+// declarations.
+const ANGULAR_SMOKE_MAIN = `import {
+    ChangeDetectionStrategy,
+    Component,
+    inject,
+    provideZonelessChangeDetection,
+    signal,
+} from "@angular/core";
+import { bootstrapApplication } from "@angular/platform-browser";
+import {
+    type Announcement,
+    builtInAggregators,
+    createPivotTableModel,
+    injectFieldFilter,
+    injectOrderControl,
+    injectPivotTableRef,
+    injectValueControls,
+    PIVOT_TABLE,
+    PivotTableCell,
+    type PivotTableDocument,
+    type PivotTableDocumentJson,
+    PivotTableRow,
+} from "@fragiola/pivot-table-angular";
+import { median } from "@fragiola/pivot-table-angular/aggregators/stats";
+import { bin } from "@fragiola/pivot-table-angular/derive";
+import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
+import { toCsv } from "@fragiola/pivot-table-angular/export";
+import { injectVirtualWindow, virtualization } from "@fragiola/pivot-table-angular/virtualization";
+
+type Sale = { region: string; year: number; units: number };
+type Types = { record: Sale; field: "region" | "year" | "units" | "band" };
+
+@Component({
+    selector: "[appCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: \`{{ text() }}\`,
+})
+class Cell {
+    private readonly cell = inject(PivotTableCell);
+    text(): string {
+        const { value } = this.cell.state();
+        return value === null ? "" : String(value);
+    }
+}
+
+@Component({
+    selector: "[appRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, Cell],
+    host: { "[class.total]": "row.state().total" },
+    template: \`<ng-container *pivotTableRowCell="let cell">
+        @if (cell.part === "corner") {
+            <td pivotTableCorner></td>
+        } @else if (cell.part === "header-cell") {
+            <th [pivotTableHeaderCell]="cell" #header="pivotTableHeaderCell" [class.total]="header.state().total">
+                @if (header.state().group) {
+                    <button type="button" aria-label="Toggle" [pivotTableGroupToggle]="header.state()" #toggle="pivotTableGroupToggle">{{ toggle.state().collapsed ? "+" : "-" }}</button>
+                }
+                {{ header.state().key.at(-1) }}
+            </th>
+        } @else {
+            <td [pivotTableCell]="cell" appCell></td>
+        }
+    </ng-container>\`,
+})
+class Row {
+    protected readonly row = inject(PivotTableRow);
+}
+
+@Component({
+    selector: "app-controls",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: \`
+        <ul>
+            @for (each of filter.state().values; track each.value) {
+                <li><input type="checkbox" [attr.aria-label]="each.value" [checked]="each.included" (change)="filter.toggle(each.value)" /></li>
+            }
+        </ul>
+        <select aria-label="Aggregator" (change)="controls.setAggregator($any($event.target).value)">
+            @for (each of controls.state().aggregators; track each.id) {
+                <option [value]="each.id" [selected]="each.id === controls.state().value?.aggregator">{{ each.id }}</option>
+            }
+        </select>
+        <button type="button" [attr.aria-pressed]="sort.state().active" (click)="sort.toggle()">Sort</button>
+        <output>{{ rendered() }}</output>
+    \`,
+})
+class Controls {
+    protected readonly filter = injectFieldFilter<Types>("region");
+    protected readonly controls = injectValueControls<Types>("u");
+    protected readonly sort = injectOrderControl("rows", { valueId: "u" });
+    private readonly window = injectVirtualWindow();
+    rendered(): number {
+        const window = this.window();
+        return window ? window.rows.end - window.rows.start : 0;
+    }
+}
+
+const records: Sale[] = [
+    { region: "North", year: 2024, units: 3 },
+    { region: "South", year: 2025, units: 5 },
+];
+const json: PivotTableDocumentJson<Types> = {
+    version: 1,
+    rows: ["region"],
+    cols: ["year"],
+    values: [{ id: "u", aggregator: "sum", fields: ["units"] }],
+};
+const features = [dragAndDrop(), virtualization({ rowSize: 24 })] as const;
+
+@Component({
+    selector: "app-root",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, DropIndicator, Controls, Row],
+    template: \`
+        <div [pivotTableRoot]="model" [(config)]="config" [pivotTableRef]="table" (announce)="announced($event)" #root="pivotTableRoot" [class.dragging]="root.state().dragging">
+            <section pivotTableAreas>
+                <div pivotTableArea="rows">
+                    <button *pivotTableAreaItem="let item" type="button" [pivotTableField]="item" #field="pivotTableField">{{ item }} {{ field.state().area }}</button>
+                    <div *pivotTableDropIndicator="let drop" [style.order]="drop.index"></div>
+                </div>
+                <div pivotTableArea="values">
+                    <div *pivotTableAreaItem="let item" [pivotTableValue]="item" #value="pivotTableValue">{{ item }} {{ value.state().kind }}</div>
+                </div>
+            </section>
+            <app-controls />
+            <table pivotTableTable aria-label="Sales" class="table">
+                <thead pivotTableHead><tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" appRow></tr></thead>
+                <tbody pivotTableBody><tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" appRow></tr></tbody>
+            </table>
+            <button type="button" (click)="exportCsv()">CSV</button>
+        </div>
+    \`,
+})
+class App {
+    readonly model = createPivotTableModel<Types, typeof features>(json, {
+        records,
+        fields: [{ name: "band", derive: bin("units", 5) }],
+        aggregators: [...builtInAggregators, median],
+        features,
+    });
+    readonly table = injectPivotTableRef<Types, typeof features>();
+    readonly config = signal<PivotTableDocumentJson<Types> | PivotTableDocument<Types>>(json);
+    announced(announcement: Announcement): void {
+        console.log(announcement.kind);
+    }
+    exportCsv(): void {
+        console.log(toCsv((this.table.current?.model ?? this.model).get("table")));
+    }
+}
+
+bootstrapApplication(App, {
+    providers: [provideZonelessChangeDetection()],
+}).catch((error: unknown) => console.error(error));
+`;
+
+/**
+ * A scratch Vite + Angular app in `dir` (@analogjs/vite-plugin-angular) that depends on the Angular
+ * tarball only (the core tarball comes as its dependency), on the Angular tools and TypeScript 6.0
+ * (the Angular package's own pins, what its tests and build run on).
+ */
+function writeAngularSmokeApp(
+    dir: string,
+    core: string,
+    angular: string,
+): void {
+    const version = (name: string) => smokeVersion("packages/angular", name);
+    const manifest = {
+        name: "pivot-table-smoke-angular",
+        private: true,
+        type: "module",
+        dependencies: {
+            "@angular/common": version("@angular/common"),
+            "@angular/compiler": version("@angular/compiler"),
+            "@angular/core": version("@angular/core"),
+            "@angular/platform-browser": version("@angular/platform-browser"),
+            "@fragiola/pivot-table-angular": `file:${angular}`,
+            rxjs: version("rxjs"),
+        },
+        devDependencies: {
+            "@analogjs/vite-plugin-angular": version(
+                "@analogjs/vite-plugin-angular",
+            ),
+            "@angular/build": version("@angular/build"),
+            "@angular/compiler-cli": version("@angular/compiler-cli"),
+            typescript: version("typescript"),
+            vite: version("vite"),
+        },
+    };
+    writeFileSync(
+        join(dir, "package.json"),
+        `${JSON.stringify(manifest, null, 4)}\n`,
+    );
+    // the core tarball for the version the Angular tarball pins; the Analog plugin's TypeScript is
+    // the app's (6.0), and @angular/build's native helpers keep their prebuilt binaries
+    writeFileSync(
+        join(dir, "pnpm-workspace.yaml"),
+        [
+            "overrides:",
+            `  "@fragiola/pivot-table": "file:${core}"`,
+            "packageExtensions:",
+            '  "@analogjs/vite-plugin-angular":',
+            "    peerDependencies:",
+            '      typescript: "*"',
+            "allowBuilds:",
+            "  esbuild: true",
+            '  "@parcel/watcher": false',
+            "  lmdb: false",
+            "  msgpackr-extract: false",
+            "",
+        ].join("\n"),
+    );
+    writeFileSync(
+        join(dir, "vite.config.js"),
+        `import angular from "@analogjs/vite-plugin-angular";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({ plugins: [angular({ tsconfig: "tsconfig.json" })] });\n`,
+    );
+    writeFileSync(
+        join(dir, "index.html"),
+        `<!doctype html>\n<html lang="en">\n<body>\n<app-root></app-root>\n<script type="module" src="/src/main.ts"></script>\n</body>\n</html>\n`,
+    );
+    // strict, strict templates, with the published declarations checked too (no skipLibCheck)
+    const tsconfig = {
+        compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            useDefineForClassFields: false,
+            types: [],
+        },
+        angularCompilerOptions: {
+            strictTemplates: true,
+            strictInjectionParameters: true,
+            strictInputAccessModifiers: true,
+        },
+        include: ["src"],
+    };
+    writeFileSync(
+        join(dir, "tsconfig.json"),
+        `${JSON.stringify(tsconfig, null, 4)}\n`,
+    );
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/main.ts"), ANGULAR_SMOKE_MAIN);
+}
+
+/**
+ * The Angular smoke test: the scratch zoneless Vite + Angular app installs the Angular tarball,
+ * typechecks (ngc, strict templates), builds and loads its dev server.
+ */
+async function angularSmoke(
+    app: string,
+    tarballs: { core: string; adapter: string },
+): Promise<void> {
+    writeAngularSmokeApp(app, tarballs.core, tarballs.adapter);
+    run("pnpm", ["install", "--no-frozen-lockfile"], app);
+    run("pnpm", ["exec", "ngc", "-p", "tsconfig.json", "--noEmit"], app);
+    run("pnpm", ["exec", "vite", "build"], app);
+    await loadThroughDevServer(app, "/src/main.ts");
+}
+
+/** Every adapter, one per package under packages/ but the core (`unlistedPackages` checks it). */
 export const ADAPTERS: readonly AdapterCheck[] = [
     { dir: "react", framework: "react", smoke: reactSmoke },
     { dir: "vue", framework: "vue", smoke: vueSmoke },
+    { dir: "angular", framework: "angular", smoke: angularSmoke },
 ];
 
 /** The packages/ directories that are neither the core nor an adapter of `adapters`. */

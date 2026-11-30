@@ -11,17 +11,20 @@ import {
 } from "../../scripts/check-package.ts";
 
 describe("the package check", () => {
-    it("lists the React and Vue adapters, and fails a package that is neither the core nor listed", () => {
+    it("lists the React, Vue and Angular adapters, and fails a package that is neither the core nor listed", () => {
         expect(ADAPTERS.map(({ dir, framework }) => [dir, framework])).toEqual([
             ["react", "react"],
             ["vue", "vue"],
+            ["angular", "angular"],
         ]);
-        expect(unlistedPackages(["core", "react", "vue"])).toEqual([]);
-        expect(unlistedPackages(["core", "react", "vue", "angular"])).toEqual([
-            "angular",
+        expect(unlistedPackages(["core", "react", "vue", "angular"])).toEqual(
+            [],
+        );
+        expect(unlistedPackages(["core", "react", "svelte"])).toEqual([
+            "svelte",
         ]);
         expect(
-            unlistedPackages(["core", "angular"], [{ dir: "angular" }]),
+            unlistedPackages(["core", "svelte"], [{ dir: "svelte" }]),
         ).toEqual([]);
     });
 
