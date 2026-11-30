@@ -373,6 +373,50 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
   `data-axis`, `data-side`), and the drop indicator's record carries `aria-hidden` (the live region
   announces the drag).
 
+- **v1 follow-ups** (Issue #21, Epic #24).
+  - **A batch's inner failure sits under `/commands/<i>`**: the model prefixes the error `path` (and
+    its `issues`' paths) of an inner command's reducer with the inner path, as it already did for an
+    invalid payload, an unknown command and a middleware error; a refusal with no path of its own is
+    `/commands/<i>`. A nested batch nests the prefix (`/commands/0/commands/1/key`).
+  - **`value-scale-by` spans every leaf of the grouping, collapsed or not** (Epic Assumption 4): it
+    walks the tries' leaves, not the visible lines, so a collapse never moves a heatmap's colours;
+    nothing documented "visible leaves" as a choice. `scope: "row" | "col"` reads the other axis'
+    every leaf too, and a `key` that is a group, not a leaf, has no scale (`null`, `null`). The cache
+    is per grouping and values, so a collapse keeps it.
+  - **`bin()` rounds a bound to the decimals of `width`** (Epic Assumption 5): the decimals are read
+    once from the width as written (`0.25` → 2, `1e-7` → 7), the bound is `Number(toFixed(d))`.
+  - **`PartAttributes` types its keys by kind**: `NumberAttributes`, `FlagAttributes` (`""` or
+    absent), `TextAttributes`, merged with a string-or-number index signature for the rest;
+    `MutableAttributes` (a feature's writable copy) moved beside it in `attributes/`. Type fixtures in
+    `tests/types/attributes.ts`.
+  - **`FeatureEngine<Run, EngineGet>`**: `defineFeature`'s `engine` returns one typed by the
+    feature's `run` and `engineGet`, so a handler takes its payload (and a read returns its result)
+    with no annotation, and a declared action without a handler does not compile; the defaults keep
+    the engine's loose view. Fixtures in `tests/types/features.ts`.
+  - **A new `pageSize` is set on the same engine**: `engine.adapter.setOptions(options)` (Data
+    Grid's precedent) replaces the options, read at each PageUp/PageDown. Each root makes its engine
+    per model only and applies `pageSize` in a layout effect (React), a `watch` (Vue, the first one
+    read with `toRaw`, untracked) or an `effect` (Angular, read `untracked` in the instance); the
+    work-count tests prove no part renders again.
+  - **The read hook is `usePivotTableState(selector, { isEqual, model })`** (Epic Assumption 3,
+    Dockable's `useModelState`), `injectPivotTableState` in Angular. The selector takes the model
+    (the model exposes no state object): React's snapshot is keyed by the document's and records'
+    identities (`useSyncExternalStore` over `model.subscribe`); Vue's is a `computed` over the root
+    store's version (or its own `model.subscribe` with `model`), keeping the last value when
+    `isEqual`; Angular's a `computed` with `equal: isEqual` over the instance's store version (or a
+    `signal` bumped by `model.subscribe`, released on `DestroyRef`). Every example component that
+    showed `model.get(...)` read in render (headers' labels, cells' value styles, heat scales, the
+    totals, layout and values-axis controls, the undo history's and export's outputs) selects it
+    with the hook; the controls no longer mirror the model in local state. A header selects its
+    label (a string), a cell the value list, so a collapse renders neither. The drill-down dialog
+    keeps reading in render: it is modal, nothing changes under it.
+  - **The site contract test adds a page of its own** (`tests/fixture`, listed in a config section
+    only the test adds) instead of replacing `api/table`, so every real page and its anchors stay.
+  - **Every MDX page is compiled** with `@mdx-js/mdx` (a `site` devDependency, www's exact 3.1.1;
+    Epic Assumption 6), its frontmatter blanked line for line as www does, and its fenced code blocks
+    checked closed in the parsed tree (CommonMark runs an unclosed fence to the end of the page, which
+    compiles when no component encloses it).
+
 ## The React adapter
 
 `@fragiola/pivot-table-react` (Epic #9, Issue #6): the `PivotTable` namespace and the part hooks over
