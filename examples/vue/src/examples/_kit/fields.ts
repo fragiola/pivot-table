@@ -25,6 +25,24 @@ export const SALES_FIELDS: readonly FieldConfig[] = [
     { name: "revenue", datatype: "number", areas: ["values"] },
 ];
 
+/** What a field holds, for its icon: a number, a text, or a date. */
+export type FieldKind = "number" | "text" | "date";
+
+/** The calendar's fields: numbers (a year, a month) or text (a day), read as dates. */
+const DATE_FIELDS: ReadonlySet<string> = new Set([
+    "year",
+    "quarter",
+    "month",
+    "date",
+]);
+
+/** A field's kind, from its datatype in the fields configuration (the calendar's are dates). */
+export function fieldKind(field: string): FieldKind {
+    const config = SALES_FIELDS.find((each) => each.name === field);
+    if (config?.datatype === "date" || DATE_FIELDS.has(field)) return "date";
+    return config?.datatype === "number" ? "number" : "text";
+}
+
 const FIELD_LABELS: Readonly<Record<string, string>> = {
     region: "Region",
     country: "Country",

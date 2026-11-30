@@ -6,7 +6,14 @@ import {
     useOrderControl,
     useValueControls,
 } from "@fragiola/pivot-table-react";
-import { ArrowDownAZ, ArrowUpZA, Funnel, X } from "lucide-react";
+import {
+    ArrowDownAZ,
+    ArrowUpZA,
+    ChevronDown,
+    Funnel,
+    Sigma,
+    Trash,
+} from "lucide-react";
 import { Clickable } from "#/components/atoms/clickable";
 import { Input } from "#/components/atoms/fields";
 import { Checkbox } from "#/components/ui/checkbox";
@@ -18,12 +25,13 @@ import {
     aggregatorLabel,
     fieldLabel,
     keyLabel,
+    valueLabel,
 } from "../_kit/fields";
 import { numberFormat } from "../_kit/format";
 import * as styles from "./styles";
 
-// The controls the package does not render: a field's filter menu, a value's aggregator and field
-// pickers, an axis' order. Each is Fragiola UI, wired by a part hook that gives its state and its
+// The controls the package does not render: a field's filter menu, a value's menu (its aggregator
+// and field pickers), an axis' order. Each is Fragiola UI, wired by a part hook that gives its state and its
 // commands.
 
 /** A field's filter menu: its values with their counts, kept or left out, a search, "only". */
@@ -44,7 +52,7 @@ export function FilterMenu({ field }: { field: string }) {
                     />
                 }
             >
-                <Funnel aria-hidden />
+                <Funnel aria-hidden className={styles.filterIcon} />
             </Popover.Trigger>
             <Popover.Content className={styles.filter}>
                 <Popover.Title>{label}</Popover.Title>
@@ -103,78 +111,110 @@ export function FilterMenu({ field }: { field: string }) {
     );
 }
 
-/** A value's aggregator and the fields it reads, as selects, and its remove button. */
-export function ValueControls({ valueId }: { valueId: string }) {
+/**
+ * A value's chip: its label ("Sum of Revenue") opens a popover with its aggregator and the fields
+ * it reads, as selects, and its remove button.
+ */
+export function ValueMenu({ valueId }: { valueId: string }) {
     const { state, setAggregator, setFields, remove } =
         useValueControls(valueId);
     const { value, aggregator } = state;
     if (!value) return null;
     const inputs = aggregator?.inputs ?? 0;
+    const label = valueLabel(value);
     return (
-        <>
-            <Select.Root
-                items={state.aggregators.map((each) => ({
-                    value: each.id,
-                    label: aggregatorLabel(each.id),
-                }))}
-                value={value.aggregator}
-                onValueChange={(next) => next && setAggregator(next)}
-            >
-                <Select.Trigger
-                    aria-label="Aggregator"
-                    className={styles.select}
-                >
-                    <Select.Value />
-                </Select.Trigger>
-                <Select.Content>
-                    {state.aggregators.map((each) => (
-                        <Select.Item key={each.id} value={each.id}>
-                            {aggregatorLabel(each.id)}
-                        </Select.Item>
-                    ))}
-                </Select.Content>
-            </Select.Root>
-            {Array.from({ length: inputs }, (_, input) => (
-                <Select.Root
-                    // biome-ignore lint/suspicious/noArrayIndexKey: one select per input, in order
-                    key={input}
-                    items={state.fields.map((each) => ({
-                        value: each.name,
-                        label: fieldLabel(each.name),
-                    }))}
-                    value={value.fields[input] ?? null}
-                    onValueChange={(next) => {
-                        if (!next) return;
-                        const fields = [...value.fields];
-                        fields[input] = next;
-                        setFields(fields);
-                    }}
-                >
-                    <Select.Trigger
-                        aria-label={inputs > 1 ? `Field ${input + 1}` : "Field"}
-                        className={styles.select}
+        <Popover.Root>
+            <Popover.Trigger className={styles.valueTrigger}>
+                <Sigma aria-hidden />
+                <span className={styles.label}>{label}</span>
+                <ChevronDown aria-hidden />
+            </Popover.Trigger>
+            <Popover.Content className={styles.valueMenu}>
+                <Popover.Title className={styles.menuTitle}>
+                    {label}
+                </Popover.Title>
+                <div className={styles.valueField}>
+                    <span aria-hidden className={styles.valueFieldLabel}>
+                        Aggregator
+                    </span>
+                    <Select.Root
+                        items={state.aggregators.map((each) => ({
+                            value: each.id,
+                            label: aggregatorLabel(each.id),
+                        }))}
+                        value={value.aggregator}
+                        onValueChange={(next) => next && setAggregator(next)}
                     >
-                        <Select.Value />
-                    </Select.Trigger>
-                    <Select.Content>
-                        {state.fields.map((each) => (
-                            <Select.Item key={each.name} value={each.name}>
-                                {fieldLabel(each.name)}
-                            </Select.Item>
-                        ))}
-                    </Select.Content>
-                </Select.Root>
-            ))}
-            <Clickable.Button
-                variant="icon"
-                shape="square"
-                size="sm"
-                aria-label="Remove value"
-                onClick={remove}
-            >
-                <X aria-hidden />
-            </Clickable.Button>
-        </>
+                        <Select.Trigger
+                            aria-label="Aggregator"
+                            className={styles.select}
+                        >
+                            <Select.Value />
+                        </Select.Trigger>
+                        <Select.Content>
+                            {state.aggregators.map((each) => (
+                                <Select.Item key={each.id} value={each.id}>
+                                    {aggregatorLabel(each.id)}
+                                </Select.Item>
+                            ))}
+                        </Select.Content>
+                    </Select.Root>
+                </div>
+                {Array.from({ length: inputs }, (_, input) => {
+                    const name = inputs > 1 ? `Field ${input + 1}` : "Field";
+                    return (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: one select per input, in order
+                        <div key={input} className={styles.valueField}>
+                            <span
+                                aria-hidden
+                                className={styles.valueFieldLabel}
+                            >
+                                {name}
+                            </span>
+                            <Select.Root
+                                items={state.fields.map((each) => ({
+                                    value: each.name,
+                                    label: fieldLabel(each.name),
+                                }))}
+                                value={value.fields[input] ?? null}
+                                onValueChange={(next) => {
+                                    if (!next) return;
+                                    const fields = [...value.fields];
+                                    fields[input] = next;
+                                    setFields(fields);
+                                }}
+                            >
+                                <Select.Trigger
+                                    aria-label={name}
+                                    className={styles.select}
+                                >
+                                    <Select.Value />
+                                </Select.Trigger>
+                                <Select.Content>
+                                    {state.fields.map((each) => (
+                                        <Select.Item
+                                            key={each.name}
+                                            value={each.name}
+                                        >
+                                            {fieldLabel(each.name)}
+                                        </Select.Item>
+                                    ))}
+                                </Select.Content>
+                            </Select.Root>
+                        </div>
+                    );
+                })}
+                <Clickable.Button
+                    variant="outline"
+                    size="sm"
+                    className={styles.remove}
+                    onClick={remove}
+                >
+                    <Trash aria-hidden />
+                    Remove value
+                </Clickable.Button>
+            </Popover.Content>
+        </Popover.Root>
     );
 }
 
@@ -189,12 +229,13 @@ export function AxisOrder({ axis }: { axis: Axis }) {
             shape="square"
             size="sm"
             aria-label={`Order ${area.toLowerCase()} ${descending ? "Z to A" : "A to Z"}`}
+            className={styles.order}
             onClick={toggle}
         >
             {descending ? (
-                <ArrowUpZA aria-hidden />
+                <ArrowUpZA aria-hidden className={styles.orderIcon} />
             ) : (
-                <ArrowDownAZ aria-hidden />
+                <ArrowDownAZ aria-hidden className={styles.orderIcon} />
             )}
         </Clickable.Button>
     );

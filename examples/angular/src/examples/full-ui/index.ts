@@ -6,19 +6,25 @@ import {
     PIVOT_TABLE,
     type PivotTableDocumentJson,
 } from "@fragiola/pivot-table-angular";
-import { dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
+import {
+    DragPreview,
+    dragAndDrop,
+} from "@fragiola/pivot-table-angular/drag-and-drop";
 import { announcementText } from "../_kit/announce";
 import { SALES_FIELDS } from "../_kit/fields";
 import { SALES } from "../_kit/sales";
-import { AreaPanel } from "./area-panel";
+import { AreaZone } from "./area-zone";
+import { FieldChip } from "./field-chip";
 import * as styles from "./styles";
 import { TableRow } from "./table-row";
 
-// The whole pivot table UI, assembled from the parts: the field list's four areas, whose fields
-// drag between them (`dragAndDrop()`: the pointer, or Space, the arrows and Enter on a field),
-// each field's filter menu, each value's aggregator and fields, each axis' order, and a live region
-// that says what happened in the app's words. The package renders none of these controls: the
-// injection functions give their state and their commands.
+// The whole pivot table UI, assembled from the parts: one builder where the field list's areas
+// frame the table (the fields aside, the columns above it, the rows beside it, the values where
+// they meet), whose fields drag between them (`dragAndDrop()`: the pointer, with a chip following
+// it, or Space, the arrows and Enter on a field), each field's filter menu, each value's
+// aggregator and fields, each axis' order, and a live region that says what happened in the app's
+// words. The package renders none of these controls: the injection functions give their state and
+// their commands.
 const CONFIG: PivotTableDocumentJson = {
     version: 1,
     rows: ["region"],
@@ -28,31 +34,36 @@ const CONFIG: PivotTableDocumentJson = {
 
 const FEATURES = [dragAndDrop()];
 
-const AREAS: readonly AreaName[] = ["unused", "rows", "cols", "values"];
+const AREAS: readonly AreaName[] = ["unused", "values", "cols", "rows"];
 
 @Component({
     selector: "example-full-ui",
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [PIVOT_TABLE, AreaPanel, TableRow],
+    imports: [PIVOT_TABLE, AreaZone, DragPreview, FieldChip, TableRow],
     template: `
         <div [pivotTableRoot]="model" (announce)="announce($event)" [class]="styles.root">
             <p id="full-ui-help" [class]="styles.srOnly">
                 Press Space to move a field, the arrow keys to choose its place, Enter to drop it.
             </p>
-            <div pivotTableAreas [class]="styles.areas">
-                @for (area of areas; track area) {
-                    <area-panel [area]="area" />
-                }
+            <div [class]="styles.builder">
+                <div pivotTableAreas [class]="styles.areas">
+                    @for (area of areas; track area) {
+                        <area-zone [area]="area" />
+                    }
+                </div>
+                <div [class]="styles.tableCell">
+                    <table pivotTableTable aria-label="Sales" [class]="styles.table">
+                        <thead pivotTableHead>
+                            <tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" tableRow></tr>
+                        </thead>
+                        <tbody pivotTableBody>
+                            <tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div [class]="styles.frame">
-                <table pivotTableTable aria-label="Sales" [class]="styles.table">
-                    <thead pivotTableHead>
-                        <tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" tableRow></tr>
-                    </thead>
-                    <tbody pivotTableBody>
-                        <tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>
-                    </tbody>
-                </table>
+            <div *pivotTableDragPreview="let drag" [class]="styles.preview">
+                <field-chip [field]="drag.field" />
             </div>
             <p role="status" [class]="styles.srOnly">{{ message() }}</p>
         </div>

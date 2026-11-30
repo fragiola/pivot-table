@@ -27,7 +27,7 @@ import * as styles from "./styles";
             <button kitButton kitPopoverTrigger variant="icon" shape="square" size="xs"
                 [attr.aria-label]="'Filter ' + label()" [attr.data-filtered]="filter.state().filtered ? '' : null"
                 [class]="styles.filterButton">
-                <svg lucideFunnel aria-hidden="true"></svg>
+                <svg lucideFunnel aria-hidden="true" [class]="styles.filterIcon"></svg>
             </button>
             <kit-popover-content [class]="styles.filter">
                 <h2 kitPopoverTitle>{{ label() }}</h2>

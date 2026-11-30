@@ -25,7 +25,7 @@ const label = computed(() => fieldLabel(props.field));
         <Popover.Trigger as-child>
             <Clickable.Button variant="icon" shape="square" size="xs" :aria-label="`Filter ${label}`"
                 :data-filtered="state.filtered ? '' : undefined" :class="styles.filterButton">
-                <Funnel aria-hidden="true" />
+                <Funnel aria-hidden="true" :class="styles.filterIcon" />
             </Clickable.Button>
         </Popover.Trigger>
         <Popover.Content :class="styles.filter">
