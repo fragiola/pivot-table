@@ -53,7 +53,8 @@ model.is("value-filtered", { field: "region", value: "West" }); // its filter le
 
 `get("field-values-by", { field, search? })` lists a field's distinct values in the field's order,
 each with `count` (how many records hold it, before any filter) and `included` (whether the filter
-keeps it). `useFieldFilter(field)` (a hook in React, a composable in Vue) reads it for you and keeps the search: it renders again only
+keeps it). `useFieldFilter(field)` (a hook in React, a composable in Vue, `injectFieldFilter` in
+Angular) reads it for you and keeps the search: it renders again only
 when that field's values or filter change.
 
 <Framework name="react">
@@ -128,6 +129,51 @@ const nameOf = (value: Scalar) => (value === null ? "Not set" : String(value));
         <button type="button" :disabled="!state.filtered" @click="clear">Show every value</button>
     </div>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="filter-menu.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import { injectFieldFilter, type Scalar } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "filter-menu",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <div role="group" [attr.aria-label]="'Filter ' + label()">
+            <input type="search" [attr.aria-label]="'Search ' + label()" [value]="filter.state().search"
+                (input)="filter.setSearch($any($event.target).value)" />
+            <ul>
+                @for (each of filter.state().values; track each.value) {
+                    <li>
+                        <label>
+                            <input type="checkbox" [checked]="each.included" (change)="filter.toggle(each.value)" />
+                            {{ nameOf(each.value) }} ({{ each.count }})
+                        </label>
+                        <button type="button" [attr.aria-label]="'Only ' + nameOf(each.value)"
+                            (click)="filter.only(each.value)">Only</button>
+                    </li>
+                }
+            </ul>
+            <button type="button" [disabled]="!filter.state().filtered" (click)="filter.clear()">
+                Show every value
+            </button>
+        </div>
+    `,
+})
+export class FilterMenu {
+    readonly field = input.required<string>();
+    readonly label = input.required<string>();
+    protected readonly filter = injectFieldFilter(() => this.field());
+    protected readonly nameOf = (value: Scalar) => (value === null ? "Not set" : String(value));
+}
 ```
 
 </Framework>
@@ -257,6 +303,39 @@ const { state, toggle } = useOrderControl("rows", () => ({ valueId: props.valueI
 ```vue
 <OrderButton label="Fiscal year" />
 <OrderButton label="Revenue" value-id="revenue" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="order-button.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import { injectOrderControl } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "order-button",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <button type="button" [attr.aria-pressed]="order.state().active" (click)="order.toggle()">
+            {{ label() }}{{ order.state().active ? (order.state().direction === "desc" ? ", descending" : ", ascending") : "" }}
+        </button>
+    `,
+})
+export class OrderButton {
+    readonly label = input.required<string>();
+    readonly valueId = input<string>();
+    protected readonly order = injectOrderControl("rows", () => ({ valueId: this.valueId() }));
+}
+```
+
+```html
+<order-button label="Fiscal year" />
+<order-button label="Revenue" valueId="revenue" />
 ```
 
 </Framework>

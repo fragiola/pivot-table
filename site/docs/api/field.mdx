@@ -112,6 +112,42 @@ const { state, clear } = useFieldFilter(() => props.field);
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<!-- the state is in data-*: .field[data-filtered], .field[data-dragging] -->
+<div *pivotTableAreaItem="let item" [pivotTableField]="item" aria-describedby="move-help" class="field">
+    {{ item }}
+    <clear-filter [field]="item" />
+</div>
+```
+
+```ts title="clear-filter.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import { injectFieldFilter } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "clear-filter",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        @if (filter.state().filtered) {
+            <button type="button" [attr.aria-label]="'Clear the ' + field() + ' filter'"
+                (click)="filter.clear()">×</button>
+        }
+    `,
+})
+export class ClearFilter {
+    readonly field = input.required<string>();
+    protected readonly filter = injectFieldFilter(() => this.field());
+}
+```
+
+</Framework>
+
 <Example id="full-ui" />
 
 ## Props

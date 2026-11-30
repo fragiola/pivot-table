@@ -1,0 +1,312 @@
+---
+title: Angular directives
+description: The primitives and part hooks for zoneless Angular 22, from @fragiola/pivot-table-angular - directives on your elements, templates and injection functions.
+---
+
+`@fragiola/pivot-table-angular` has every primitive of the React package as a standalone attribute
+directive you put on your own element, every children function as a structural template, and
+every hook as an injection function, over the same core (re-exported whole, so an Angular app
+installs and imports one package). The behaviour, the roles, the ARIA, the `data-*` attributes and
+the `data-pivot-table-part` of every element are the same: the React pages of this reference
+describe each part, and this page says how its React API is written in Angular.
+
+```ts
+import {
+    createPivotTableModel,
+    injectFieldFilter,
+    injectPivotTable,
+    PIVOT_TABLE,
+    PivotTableCell,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-angular";
+// the features from their own entries, with their template and injection function
+import { DropIndicator, dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
+import { injectVirtualWindow, virtualization } from "@fragiola/pivot-table-angular/virtualization";
+// the core's subpaths, on the same paths
+import { datePart } from "@fragiola/pivot-table-angular/derive";
+import { toCsv } from "@fragiola/pivot-table-angular/export";
+import { median } from "@fragiola/pivot-table-angular/aggregators/stats";
+```
+
+The table never enters Angular's reactivity as data to compare. The model holds frozen data:
+create it once in a field of your component (or let a bare `pivotTableRoot` make its own from
+`[defaultConfig]` or `[(config)]`); a model you replace goes in a signal bound to
+`[pivotTableRoot]`. Each directive's `state()` is a computed over one version signal of its root,
+which keeps its last object while it holds the same data, and each part writes its attributes and
+its structural style with an effect of its own, never through your component's bindings: a
+collapse refreshes only the rows that moved, a filter only the cells whose value changed, as in
+React ([computation](/docs/concepts/computation)).
+
+It is zoneless: after a commit of the model or a view change of the engine, the root renders the
+application once, in a microtask, so a key press's result is on the page before the next task (one
+render per root and task; an error of that render goes to your `ErrorHandler`). It needs no
+zone.js, and works the same with `provideZonelessChangeDetection()` and in OnPush components.
+
+## How React's props map
+
+| React | Angular |
+| --- | --- |
+| `<PivotTable.Cell cell={cell}>` | the directive on your element: `<td [pivotTableCell]="cell">`, `<div pivotTableRoot>`, `<table pivotTableTable>` |
+| `render={<section />}`, `render={(props, state) => …}` | none needed: the directive sits on the element you write, which is Angular's `render`; the state comes through `exportAs` |
+| `className`, `style` | your element's `class` and `style` (and `[class.x]`, `[style.x]`), kept as they are; the part's structural style keys win |
+| `className={(state) => …}`, `style={(state) => …}` | the directive's `state()` signal, through `exportAs` (`#r="pivotTableRow"`, `[class.total]="r.state().total"`) or `inject(PivotTableRow)` in a component on the element, or a `data-*` selector |
+| `onClick`, `onKeyDown`, … | your listeners (`(click)`, `(keydown)`); the table's keys are the engine's on the root, and a `(keydown)` on an element around the root hears them after it |
+| `ref` | a template reference variable (`#cell`) is your element; `#cell="pivotTableCell"` the directive |
+| `children` of a part | your element's content |
+| `Cols`', `Rows`', `Row`'s and `Area`'s children function | a structural template: `*pivotTableCols="let rowIndex"` and `*pivotTableRows="let row"` (the template is the row's `tr`), `*pivotTableRowCell="let cell"` inside a `[pivotTableRow]`, `*pivotTableAreaItem="let item"` inside a `[pivotTableArea]` |
+| `config` + `onConfigChange` | `[(config)]` (or `[config]` with `(configChange)`) |
+| `onAnnounce` | the root's output, `(announce)="announce($event)"` |
+| `model`, `defaultConfig`, `records`, `fields`, `aggregators`, `features`, `createId`, `pageSize`, `pivotTableRef` | the root's inputs: `[pivotTableRoot]="model"` (or a bare `pivotTableRoot`), `[defaultConfig]`, `[records]`, `[fields]`, `[aggregators]`, `[features]`, `[createId]`, `[pageSize]`, `[pivotTableRef]` |
+| `area`, `field`, `valueId`, `rowIndex`, `cell` | the directive's own input: `[pivotTableArea]="area"`, `[pivotTableField]="item"`, `[pivotTableValue]="item"`, `[pivotTableRow]="row.rowIndex"`, `[pivotTableHeaderCell]="cell"`, `[pivotTableCell]="cell"` |
+| `<PivotTable.Root<T, F>>`, `useField<T>()` | the root infers its types from its inputs; the injection functions take the same type arguments (`injectPivotTable<T, F>()`) |
+| `useGroupToggle(state)` spread on a button | `<button [pivotTableGroupToggle]="state">`, or `injectGroupToggle(…)` |
+| `useHeaderCell(cell)` and the other hooks | the injection functions (`injectHeaderCell(…)`, …), returning signals (below) |
+
+An embedded view's signal reads are its component's: a component refreshes its views together. The
+structural templates keep a view per item by key and give it the same objects while they hold the
+same data, so a row or a cell refreshes alone when it is a component of its own, OnPush, on the
+part's element: `<tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow>`,
+`<td [pivotTableCell]="cell" tableCell>` with `inject(PivotTableCell).state` inside, as the
+examples do ([composition](/docs/concepts/composition)).
+
+## Directives
+
+`PIVOT_TABLE` lists every directive of the root entry, for a component's `imports`;
+`DropIndicator` comes from `/drag-and-drop`. Each part finds its root (and a field its area)
+through the element injector: a component declared inside a `[pivotTableRoot]` finds that root.
+
+| directive | on | inputs | outputs | `exportAs`, `state()` |
+| --- | --- | --- | --- | --- |
+| `[pivotTableRoot]` | the element the pivot table renders in | `pivotTableRoot` (a model of yours; a bare attribute makes its own), `defaultConfig`, `config`, `records`, `fields`, `aggregators`, `features`, `createId`, `pageSize`, `pivotTableRef` | `configChange`, `announce` | `pivotTableRoot`, `RootState` |
+| `[pivotTableAreas]` | the field list's element | | | `pivotTableAreas`, `AreasState` |
+| `[pivotTableArea]` | an area's element | `pivotTableArea` (an `AreaName`, required) | | `pivotTableArea`, `AreaState`, `items()` |
+| `*pivotTableAreaItem` | a template inside `[pivotTableArea]`, once per item | `let item` (`AreaItemContext`: a field's name, a value's id in the values area) | | |
+| `[pivotTableField]` | a field's element (the area item's) | `pivotTableField` (the field, required) | | `pivotTableField`, `FieldState` |
+| `[pivotTableValue]` | a value's element (in the values area) | `pivotTableValue` (the value's id, required) | | `pivotTableValue`, `ValueState` |
+| `[pivotTableTable]` | your `table` | | | `pivotTableTable`, `TableState` |
+| `[pivotTableHead]` | your `thead` | | | `pivotTableHead`, `HeadState` |
+| `*pivotTableCols` | a template inside `[pivotTableHead]`, once per column header level: its element is the row | `let rowIndex` (`ColsContext`) | | |
+| `[pivotTableBody]` | your `tbody` | | | `pivotTableBody`, `BodyState` |
+| `*pivotTableRows` | a template inside `[pivotTableBody]`, once per visible row line (the window's with `virtualization()`): its element is the row | `let row` (`RowsContext`: a `BodyRow`, `{ rowIndex, line }`) | | |
+| `[pivotTableRow]` | a row's `tr` | `pivotTableRow` (the row's grid index, required) | | `pivotTableRow`, `RowState` |
+| `*pivotTableRowCell` | a template inside `[pivotTableRow]`, once per part of the row | `let cell` (`RowCellContext`: a `GridCell`) | | |
+| `[pivotTableCorner]` | the corner's `td` | | | `pivotTableCorner`, `CornerState` |
+| `[pivotTableHeaderCell]` | a header's `th` | `pivotTableHeaderCell` (the header part, a `HeaderGridCell`, required) | | `pivotTableHeaderCell`, `HeaderCellState` |
+| `[pivotTableCell]` | a value's `td` | `pivotTableCell` (the cell part, a `ValueGridCell`, required) | | `pivotTableCell`, `CellState` |
+| `[pivotTableGroupToggle]` | your collapse `button`: a click runs `group.toggle` | `pivotTableGroupToggle` (a `ToggleGroup`: a header's state, required) | | `pivotTableGroupToggle`, `GroupToggleState`, `toggle()` |
+| `*pivotTableDropIndicator` | a template inside `[pivotTableArea]`, or anywhere in the root with its area (`/drag-and-drop`): its element exists only while a drag points at a place of its area | `pivotTableDropIndicator` (an `AreaName`; default the enclosing area's), `let drop` (`DropIndicatorContext`) | | |
+
+The directive classes are `PivotTableRoot`, `PivotTableAreas`, `PivotTableArea`,
+`PivotTableAreaItem`, `PivotTableField`, `PivotTableValue`, `PivotTableTable`, `PivotTableHead`,
+`PivotTableCols`, `PivotTableBody`, `PivotTableRows`, `PivotTableRow`, `PivotTableRowCell`,
+`PivotTableCorner`, `PivotTableHeaderCell`, `PivotTableCell`, `PivotTableGroupToggle` and
+`DropIndicator`. Inject one in a component on its element to read its `state()`
+(`inject(PivotTableCell).state`). `*pivotTableRows` and `*pivotTableRowCell` add the spacers of a
+virtual window themselves (a `tr` and a `td` of their own), so your template stays your rows and
+cells.
+
+```ts title="sales-table.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import {
+    PIVOT_TABLE,
+    PivotTableCell,
+    type PivotTableDocumentJson,
+    PivotTableHeaderCell,
+} from "@fragiola/pivot-table-angular";
+import { FIELDS, SALES } from "./sales";
+
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country"],
+    cols: ["year"],
+    values: [{ id: "revenue", aggregator: "sum", fields: ["revenue"] }],
+};
+
+/** A value's content, a component per cell: it refreshes only for its own state. */
+@Component({
+    selector: "[tableCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ text() }}`,
+})
+export class TableCell {
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        return typeof value === "number" ? money.format(value) : "";
+    });
+}
+
+/** A header's content, with its collapse toggle on a group. */
+@Component({
+    selector: "[tableHeader]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        @if (state().group) {
+            <button type="button" [pivotTableGroupToggle]="state()" #t="pivotTableGroupToggle"
+                [attr.aria-label]="(t.state().collapsed ? 'Expand ' : 'Collapse ') + label()">›</button>
+        }
+        {{ label() }}
+    `,
+})
+export class TableHeader {
+    protected readonly state = inject(PivotTableHeaderCell).state;
+    protected readonly label = computed(() =>
+        this.state().total ? "Total" : String(this.state().key.at(-1)),
+    );
+}
+
+/** A row's parts, on its `tr`: the row refreshes alone, its cells by themselves. */
+@Component({
+    selector: "[tableRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableCell, TableHeader],
+    template: `
+        <ng-container *pivotTableRowCell="let cell">
+            @if (cell.part === "corner") {
+                <td pivotTableCorner></td>
+            } @else if (cell.part === "header-cell") {
+                <th [pivotTableHeaderCell]="cell" tableHeader></th>
+            } @else {
+                <td [pivotTableCell]="cell" tableCell></td>
+            }
+        </ng-container>
+    `,
+})
+export class TableRow {}
+
+@Component({
+    selector: "sales-table",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableRow],
+    template: `
+        <div pivotTableRoot [defaultConfig]="config" [records]="sales" [fields]="fields">
+            <table pivotTableTable aria-label="Revenue by region and year" class="table">
+                <thead pivotTableHead>
+                    <tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" tableRow></tr>
+                </thead>
+                <tbody pivotTableBody>
+                    <tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>
+                </tbody>
+            </table>
+        </div>
+    `,
+})
+export class SalesTable {
+    protected readonly config = CONFIG;
+    protected readonly sales = SALES;
+    protected readonly fields = FIELDS;
+}
+```
+
+## Injection functions
+
+Each hook of the [Hooks](/docs/api/hooks) page is an injection function, `inject` for `use`, with
+the same fields. Call it in an injection context (a field initializer or the constructor); its
+entity argument (`ValueOrGetter`) is a value or a getter (`injectField(() => this.field())`).
+`state` and `props` are signals; `props` holds the part's attributes with no absent key, for a
+directive of yours that writes them on its host.
+
+| injection function | gives |
+| --- | --- |
+| `injectPivotTable<T, F>()` | `InjectPivotTableResult<T, F>`: `{ model, engine }`, each a signal, another value only for another model |
+| `injectField<T>(field)` | `InjectFieldResult<T>`: `{ state, props, style }`, `state` a `Signal<FieldState<T>>` |
+| `injectValue<T>(valueId)` | `InjectValueResult<T>`: `{ state, props }`, `state` a `Signal<ValueState<T>>` |
+| `injectHeaderCell(cell)` | `InjectHeaderCellResult`: `{ state, props, style }` of a `HeaderGridCell`, `state` a `Signal<HeaderCellState>` |
+| `injectCell(cell)` | `InjectCellResult`: `{ state, props }` of a `ValueGridCell`, `state` a `Signal<CellState>` |
+| `injectGroupToggle(group)` | `InjectGroupToggleResult`: `{ state, props, toggle }` for your control, `state` a `Signal<GroupToggleState>` |
+| `injectFieldFilter<T>(field)` | `InjectFieldFilterResult`: `{ state, toggle, only, clear, setSearch }`, `state` a `Signal<FieldFilterState>` |
+| `injectValueControls<T>(valueId)` | `InjectValueControlsResult<T>`: `{ state, setAggregator, setFields, move, remove }`, `state` a `Signal<ValueControlsState<T>>` |
+| `injectOrderControl(axis, by?)` | `InjectOrderControlResult`: `{ state, toggle, set }`, `state` a `Signal<OrderControlState>`; `by` is `{ valueId? }`, or a getter of it |
+| `injectVirtualWindow()` | from `/virtualization`: a `Signal` of the engine's window, `null` without one |
+| `createPivotTableRef<T, F>()` | a `PivotTableRef<T, F>` for `[pivotTableRef]`, its `current` (a `PivotTableHandle`, `{ model, engine }`) a signal read |
+| `injectPivotTableRef<T, F>()` | the same, made in an injection context |
+
+Read `injectPivotTable().model()` (and `engine()`) in a `computed`, an `effect`, a template or a
+handler, never in the constructor or a field initializer of a component inside the root: the
+root's inputs are not set yet while its content is created, so the model read there would be the
+one a bare root makes before its inputs.
+
+```ts title="filter-menu.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import { injectFieldFilter } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "filter-menu",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <fieldset [attr.aria-label]="'Filter ' + field()">
+            @for (each of filter.state().values; track each.value) {
+                <label>
+                    <input type="checkbox" [checked]="each.included" (change)="filter.toggle(each.value)" />
+                    {{ each.value ?? "(none)" }} ({{ each.count }})
+                </label>
+            }
+            <button type="button" [disabled]="!filter.state().filtered" (click)="filter.clear()">
+                Show every value
+            </button>
+        </fieldset>
+    `,
+})
+export class FilterMenu {
+    readonly field = input.required<string>();
+    protected readonly filter = injectFieldFilter(() => this.field());
+}
+```
+
+Reading the document for an output (a saved configuration, an export, an undo history) is a
+subscription of yours: in an `effect` on `model()`, `model.subscribe` into a `signal` of
+`model.get("pivot-table-json")`, returned to `onCleanup`
+([persistence and undo](/docs/guides/persistence-and-undo)).
+
+## Types
+
+Every type of the core comes with the package. Its own:
+
+| type | what it is |
+| --- | --- |
+| `RootState` | `[pivotTableRoot]`'s state |
+| `AreasState` | `[pivotTableAreas]`' state |
+| `AreaState` | `[pivotTableArea]`'s state |
+| `AreaItemContext` | the context of the `*pivotTableAreaItem` template |
+| `FieldState`, `InjectFieldResult` | `[pivotTableField]`'s state, and what `injectField` gives |
+| `ValueState`, `InjectValueResult` | `[pivotTableValue]`'s state, and what `injectValue` gives |
+| `TableState` | `[pivotTableTable]`'s state |
+| `HeadState` | `[pivotTableHead]`'s state |
+| `ColsContext` | the context of the `*pivotTableCols` template |
+| `BodyState` | `[pivotTableBody]`'s state |
+| `BodyRow`, `RowsContext` | a body row, and the context of the `*pivotTableRows` template |
+| `RowState` | `[pivotTableRow]`'s state |
+| `RowCellContext` | the context of the `*pivotTableRowCell` template |
+| `CornerState` | `[pivotTableCorner]`'s state |
+| `HeaderCellState`, `HeaderGridCell`, `InjectHeaderCellResult` | `[pivotTableHeaderCell]`'s state, the header part of a row, and what `injectHeaderCell` gives |
+| `CellState`, `ValueGridCell`, `InjectCellResult` | `[pivotTableCell]`'s state, the cell part of a row, and what `injectCell` gives |
+| `GroupToggleState`, `ToggleGroup`, `InjectGroupToggleResult` | `[pivotTableGroupToggle]`'s state, the group it takes, and what `injectGroupToggle` gives |
+| `FieldFilterState`, `InjectFieldFilterResult` | `injectFieldFilter`'s state and result |
+| `ValueControlsState`, `InjectValueControlsResult` | `injectValueControls`' state and result |
+| `OrderControlState`, `InjectOrderControlResult` | `injectOrderControl`'s state and result |
+| `InjectPivotTableResult` | what `injectPivotTable` gives |
+| `PivotTableRef`, `PivotTableHandle` | `createPivotTableRef`'s ref and its `current` |
+| `ValueOrGetter` | an entity as an injection function takes it: a value or a getter |
+| `Attributes` | the attributes a part (and an injection function's `props`) holds, with no absent key |
+| `StyleRecord` | a part's structural style, in camelCase |
+| `PivotTableContext`, `PivotTableInstance` | the root's context (its model, engine and store) as the parts read it: not an app's API |
+| `DropIndicatorState`, `DropIndicatorContext` | `*pivotTableDropIndicator`'s state and template context, from `@fragiola/pivot-table-angular/drag-and-drop` |
+
+The subpaths are the React package's and the core's: `/drag-and-drop` (`dragAndDrop()`,
+`DropIndicator`), `/virtualization` (`virtualization()`, `injectVirtualWindow`, from
+`@fragiola/pivot-table-angular/virtualization`), `/derive`, `/export` and `/aggregators/stats`,
+each re-exporting the core's and each an ng-packagr secondary entry point
+([Installation](/docs/getting-started/installation)). The package also has an `/internal` entry,
+what its entries share: not an app's API.

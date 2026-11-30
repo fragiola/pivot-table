@@ -86,6 +86,31 @@ export function heatOf(model: PivotTableModel, state: CellState, scope: Scope): 
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="heat.ts"
+import type { CellState, PivotTableModel } from "@fragiola/pivot-table-angular";
+
+export type Scope = "all" | "row" | "col";
+
+/** The cell's place on its value's scale, 0 to 1; undefined for a total or a cell with no number. */
+export function heatOf(model: PivotTableModel, state: CellState, scope: Scope): number | undefined {
+    if (state.subtotal || state.total || state.valueId === null || typeof state.value !== "number") {
+        return undefined;
+    }
+    const { min, max } = model.get("value-scale-by", {
+        valueId: state.valueId,
+        scope,
+        ...(scope === "row" && { key: [...state.rowKey] }),
+        ...(scope === "col" && { key: [...state.colKey] }),
+    });
+    if (min === null || max === null || max === min) return 1;
+    return (state.value - min) / (max - min);
+}
+```
+
+</Framework>
+
 A linear place is one choice; a logarithmic one (`Math.log1p`), quantile buckets or a diverging
 scale around zero are the same few lines.
 
@@ -142,6 +167,48 @@ const heat = computed(() => heatOf(model, props.state, props.scope));
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="heat-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+    input,
+} from "@angular/core";
+import { injectPivotTable, PivotTableCell } from "@fragiola/pivot-table-angular";
+import { heatOf, type Scope } from "./heat";
+
+// `<td [pivotTableCell]="cell" heatCell scope="all"></td>`, a component per cell
+@Component({
+    selector: "[heatCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        @if (heat() === undefined) {
+            {{ text() }}
+        } @else {
+            <span aria-hidden="true" class="heat" [style.--heat]="heat()"></span>
+            <span class="heat-value">{{ text() }}</span>
+        }
+    `,
+})
+export class HeatCell {
+    readonly scope = input.required<Scope>();
+    private readonly table = injectPivotTable();
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        return value === null ? "" : String(value);
+    });
+    protected readonly heat = computed(() =>
+        heatOf(this.table.model(), this.state(), this.scope()),
+    );
+}
+```
+
+</Framework>
+
 ```css title="heat.css"
 [data-pivot-table-part="cell"] {
     position: relative;
@@ -177,6 +244,16 @@ Render it in `PivotTable.Cell`'s default slot, which gives the cell's state:
 
 ```vue
 <PivotTable.Cell :cell="cell" v-slot="state"><HeatValue :state="state" scope="all" /></PivotTable.Cell>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+Put it on the cell's `td`, inside a row's `*pivotTableRowCell` template:
+
+```html
+<td [pivotTableCell]="cell" heatCell scope="all"></td>
 ```
 
 </Framework>
@@ -222,6 +299,37 @@ provide(SCOPE, scope);
 
 // in a cell's component
 const scope = inject(SCOPE, ref("all"));
+```
+
+</Framework>
+
+<Framework name="angular">
+
+The scope is the app's state. The example provides it as a signal the cells inject, so changing it
+refreshes the cells with their new place, and nothing else:
+
+```ts title="scope.ts"
+import { InjectionToken, type Signal, signal } from "@angular/core";
+
+export type Scope = "all" | "row" | "col";
+
+export const SCOPE = new InjectionToken<Signal<Scope>>("heatmap-scope", {
+    factory: () => signal<Scope>("all"),
+});
+```
+
+```ts
+// in the example's root component
+@Component({
+    // …
+    providers: [{ provide: SCOPE, useFactory: () => inject(Heatmap).scope }],
+})
+export class Heatmap {
+    readonly scope = signal<Scope>("all");
+}
+
+// in a cell's component
+private readonly scope = inject(SCOPE);
 ```
 
 </Framework>

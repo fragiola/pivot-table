@@ -17,11 +17,15 @@
 //   engine and of its features, every member of the engine and the features' options and state, on
 //   api/engine.mdx; every field of the document's types on api/json-document.mdx;
 // - every export of the aggregators (the root's and /aggregators/stats), of /derive and of
-//   /export is on its page (api/aggregators.mdx, api/derive.mdx, api/export.mdx), and the React
-//   and Vue packages mirror each subpath;
+//   /export is on its page (api/aggregators.mdx, api/derive.mdx, api/export.mdx), and the React,
+//   Vue and Angular packages mirror each subpath;
 // - every export of @fragiola/pivot-table-vue (index.ts, and its /drag-and-drop and
 //   /virtualization entries) besides the core's, and every part of its PivotTable namespace (the
 //   React parts), is on api/vue.mdx, with the map of React's props;
+// - every export of @fragiola/pivot-table-angular (src/public-api.ts, and its /drag-and-drop and
+//   /virtualization entries) besides the core's is on api/angular.mdx, every directive of
+//   `PIVOT_TABLE` (and `*pivotTableDropIndicator`) is a row of its directives table, every hook of
+//   the React package has its injection function there, with the map of React's props;
 // - every example is linked (`/examples/<id>`) or embedded (`<Example id="<id>"`) from a page, and
 //   every example's `docs` link is a page.
 //
@@ -38,6 +42,7 @@ import { DOCS_DIR } from "../sources.ts";
 const ROOT = join(import.meta.dirname, "../..");
 const REACT_SRC = join(ROOT, "packages/react/src");
 const VUE_SRC = join(ROOT, "packages/vue/src");
+const ANGULAR = join(ROOT, "packages/angular");
 const CORE_SRC = join(ROOT, "packages/core/src");
 const EXAMPLES = join(ROOT, "examples/react/src/examples");
 const META = join(ROOT, "examples/shared/src/meta");
@@ -375,6 +380,121 @@ describe("the Vue reference", () => {
     });
 });
 
+describe("the Angular reference", () => {
+    const angularIndex = read(join(ANGULAR, "src/public-api.ts"));
+    const angularDragAndDrop = read(
+        join(ANGULAR, "drag-and-drop/public-api.ts"),
+    );
+    const angularVirtualization = read(
+        join(ANGULAR, "virtualization/public-api.ts"),
+    );
+    const directives = join(ANGULAR, "src/lib/directives");
+    const mdx = page("angular");
+
+    it("re-exports the core and the features' entries", () => {
+        expect(angularIndex).toMatch(
+            /^export \* from "@fragiola\/pivot-table";$/m,
+        );
+        expect(angularDragAndDrop).toMatch(
+            /^export \* from "@fragiola\/pivot-table\/drag-and-drop";$/m,
+        );
+        expect(angularVirtualization).toMatch(
+            /^export \* from "@fragiola\/pivot-table\/virtualization";$/m,
+        );
+    });
+
+    it("names every export of the Angular package, and of its feature entries, on api/angular.mdx", () => {
+        const names = [
+            ...exportedNames(angularIndex),
+            ...exportedNames(angularDragAndDrop),
+            ...exportedNames(angularVirtualization),
+        ];
+        expect(names).toContain("PIVOT_TABLE");
+        expect(names).toContain("DropIndicatorContext");
+        expect(names).toContain("injectVirtualWindow");
+        expect(names.filter((name) => !mentions(mdx, name))).toEqual([]);
+        expect(mdx).toContain("@fragiola/pivot-table-angular/drag-and-drop");
+        expect(mdx).toContain("@fragiola/pivot-table-angular/virtualization");
+    });
+
+    it("lists every directive, the React parts and the toggle, as a row of its directives table", () => {
+        const selectors = [
+            ...readdirSync(directives).map((file) =>
+                read(join(directives, file)),
+            ),
+            read(join(ANGULAR, "drag-and-drop/drop-indicator.directive.ts")),
+        ].flatMap((source) =>
+            [...source.matchAll(/selector: "(ng-template)?\[(\w+)\]"/g)].map(
+                ([, template, name]) => ({
+                    name: name ?? "",
+                    // a structural directive's row is `*name`
+                    structural: template !== undefined,
+                }),
+            ),
+        );
+        expect(selectors).toHaveLength(18);
+        expect(
+            selectors
+                .filter((one) => one.structural)
+                .map((one) => one.name)
+                .sort(),
+        ).toEqual([
+            "pivotTableAreaItem",
+            "pivotTableCols",
+            "pivotTableDropIndicator",
+            "pivotTableRowCell",
+            "pivotTableRows",
+        ]);
+        for (const { name, structural } of selectors) {
+            const row = structural ? `\\*${name}` : `\\[${name}\\]`;
+            expect(mdx, name).toMatch(new RegExp(`^\\| \`${row}\` \\|`, "m"));
+        }
+    });
+
+    it("gives every hook of the React package its injection function, on api/angular.mdx", () => {
+        const hooks = exportedNames(index).filter((name) =>
+            /^use[A-Z]/.test(name),
+        );
+        expect(hooks).toContain("useFieldFilter");
+        const angularNames = new Set([
+            ...exportedNames(angularIndex),
+            ...exportedNames(angularVirtualization),
+        ]);
+        for (const hook of [
+            ...hooks,
+            ...exportedNames(virtualizationEntry).filter((name) =>
+                /^use[A-Z]/.test(name),
+            ),
+        ]) {
+            const name = hook.replace(/^use/, "inject");
+            expect(
+                angularNames.has(name),
+                `the Angular package's ${name}`,
+            ).toBe(true);
+            expect(mdx, `api/angular.mdx: ${name}`).toMatch(
+                new RegExp(`^\\| \`${name}[<(]`, "m"),
+            );
+        }
+        expect(mdx).toMatch(/^\| `createPivotTableRef[<(]/m);
+    });
+
+    it("maps every common React prop of a part to Angular", () => {
+        const table = section(mdx, "How React's props map") ?? "";
+        for (const prop of [
+            "render",
+            "className",
+            "ref",
+            "onAnnounce",
+            "config",
+        ]) {
+            expect(table, `React's ${prop}`).toMatch(
+                new RegExp(`^\\| \`${prop}[\`={ ]`, "m"),
+            );
+        }
+        expect(table).toContain("children function");
+    });
+});
+
 describe("the core reference", () => {
     const queries = core("state/queries.ts");
     const attributes = core("attributes/part-attributes.ts");
@@ -516,13 +636,15 @@ describe("the subpaths", () => {
         const names = exportedNames(core(entry));
         expect(names.length, subpath).toBeGreaterThan(0);
         expectOnPage(page(slug), `api/${slug}.mdx (${subpath})`, names);
-        for (const [name, src] of [
-            ["react", REACT_SRC],
-            ["vue", VUE_SRC],
+        for (const [name, entry] of [
+            ["react", join(REACT_SRC, subpath, "index.ts")],
+            ["vue", join(VUE_SRC, subpath, "index.ts")],
+            // an ng-packagr secondary entry point: a folder at the package's root
+            ["angular", join(ANGULAR, subpath, "public-api.ts")],
         ]) {
             expect(
-                read(join(src ?? "", subpath, "index.ts")),
-                `packages/${name}/src/${subpath} re-exports the core's`,
+                read(entry ?? ""),
+                `packages/${name}'s ${subpath} re-exports the core's`,
             ).toContain(`export * from "@fragiola/pivot-table/${subpath}"`);
         }
     }

@@ -80,6 +80,32 @@ defineProps<{ rowIndex: number }>();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="head-rows.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { TableRow } from "./table-row";
+
+@Component({
+    selector: "head-rows",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableRow],
+    template: `
+        <thead pivotTableHead>
+            <!-- the template is the row's tr, stamped once per column header level -->
+            <tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" class="head-row" tableRow></tr>
+        </thead>
+    `,
+})
+export class HeadRows {}
+
+`*pivotTableCols` is React's children function: its template is the row (`let rowIndex`, the
+head row's grid index). `TableRow` renders the corner, a header cell or a cell by `cell.part`, as
+on [Body](/docs/api/body).
+
+</Framework>
+
 ## Props
 
 `ColsProps`: it takes no element props (there is no element).

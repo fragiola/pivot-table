@@ -1,12 +1,14 @@
 ---
 title: Installation
-description: Install the React or the Vue package, which brings the core and re-exports it, and import each feature and pure helper from its own entry.
+description: Install the React, Vue or Angular package, which brings the core and re-exports it, and import each feature and helper from its own entry.
 ---
 
-An app installs one package: `@fragiola/pivot-table-react` for React, or
-`@fragiola/pivot-table-vue` for Vue. Each depends on the core `@fragiola/pivot-table` (at the exact
-same version) and re-exports all of it: the `PivotTable.*` primitives, the part hooks (the
-composables in Vue), the model, the aggregators and every core type come from the same import.
+An app installs one package: `@fragiola/pivot-table-react` for React,
+`@fragiola/pivot-table-vue` for Vue, or `@fragiola/pivot-table-angular` for Angular. Each depends on
+the core `@fragiola/pivot-table` (at the exact same version) and re-exports all of it: the
+primitives (the `PivotTable.*` components, the directives in Angular), the part hooks (the
+composables in Vue, the injection functions in Angular), the model, the aggregators and every core
+type come from the same import.
 
 ## Install the package
 
@@ -61,10 +63,38 @@ functions: no compiler option and no plugin to register.
 
 </Framework>
 
+<Framework name="angular">
+
+<Tabs items={["pnpm", "npm", "yarn"]}>
+    <Tab value="pnpm">
+        ```sh
+        pnpm add @fragiola/pivot-table-angular
+        ```
+    </Tab>
+    <Tab value="npm">
+        ```sh
+        npm install @fragiola/pivot-table-angular
+        ```
+    </Tab>
+    <Tab value="yarn">
+        ```sh
+        yarn add @fragiola/pivot-table-angular
+        ```
+    </Tab>
+</Tabs>
+
+`@angular/core` (`^22`) is a peer dependency: your app provides it. The package has no other
+runtime dependency, and ships ES modules only (ng-packagr's, partially compiled), with their type
+declarations. Its directives are standalone and zoneless: no `NgModule`, no zone.js, and nothing to
+provide; the table renders its own changes.
+
+</Framework>
+
 ## Import the parts
 
-The primitives are one namespace, `PivotTable`; the hooks (composables in Vue), the model and every
-core type are named exports of the same package:
+The primitives are one namespace, `PivotTable` (a list of directives, `PIVOT_TABLE`, in Angular);
+the hooks (composables in Vue, injection functions in Angular), the model and every core type are
+named exports of the same package:
 
 <Framework name="react">
 
@@ -103,13 +133,34 @@ In a template the parts are written with their namespace, `<PivotTable.Root>`,
 
 </Framework>
 
+<Framework name="angular">
+
+```ts
+import {
+    createPivotTableModel,
+    injectFieldFilter,
+    injectValueControls,
+    PIVOT_TABLE,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-angular";
+```
+
+The parts are attribute directives on your own elements, `<div pivotTableRoot>`,
+`<table pivotTableTable>`, `<tr [pivotTableRow]="…">`, `<td [pivotTableCell]="cell">`: put
+`PIVOT_TABLE` in a component's `imports` and every directive is in its template
+([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 ## Import a feature or a helper from its entry
 
 What not every pivot table needs lives on its own entry, so an app that never drags a field never
 ships the drag code. Each entry of the React and the Vue package re-exports the core's entry of the
 same name (`@fragiola/pivot-table/export`, …); `/drag-and-drop` adds the `DropIndicator` primitive
-and `/virtualization` the `useVirtualWindow` hook (a composable in Vue). The table names the React
-entries; the Vue ones are the same paths of its package (`@fragiola/pivot-table-vue/export`, …):
+(the `*pivotTableDropIndicator` template in Angular) and `/virtualization` the `useVirtualWindow`
+hook (a composable in Vue, `injectVirtualWindow` in Angular). The table names the React entries; the
+Vue and the Angular ones are the same paths of their packages (`@fragiola/pivot-table-vue/export`,
+`@fragiola/pivot-table-angular/export`, …):
 
 | entry | exports |
 | --- | --- |
@@ -151,6 +202,25 @@ const FEATURES = [dragAndDrop()];
 
 </Framework>
 
+<Framework name="angular">
+
+```ts
+import { median } from "@fragiola/pivot-table-angular/aggregators/stats";
+import { datePart } from "@fragiola/pivot-table-angular/derive";
+import {
+    DropIndicator,
+    dragAndDrop,
+} from "@fragiola/pivot-table-angular/drag-and-drop";
+import { toCsv } from "@fragiola/pivot-table-angular/export";
+
+const FEATURES = [dragAndDrop()];
+```
+
+Each entry is an ng-packagr secondary entry point: `DropIndicator` goes in the `imports` of the
+component whose template uses `*pivotTableDropIndicator`.
+
+</Framework>
+
 [Drag and drop](/docs/guides/drag-and-drop), [Virtualization](/docs/guides/virtualization),
 [Derived fields](/docs/guides/derived-fields), [Export](/docs/guides/export) and
 [Aggregators](/docs/concepts/aggregators) show each one at work.
@@ -182,9 +252,10 @@ const model = createPivotTableModel(
 const csv = toCsv(model.get("table"));
 ```
 
-An app never needs it: it comes with the React or the Vue package. The framework-neutral snippets
-of these docs (the model, the commands, the reads) import from the core; in an app, the same names
-come from `@fragiola/pivot-table-react` or `@fragiola/pivot-table-vue`.
+An app never needs it: it comes with the React, the Vue or the Angular package. The
+framework-neutral snippets of these docs (the model, the commands, the reads) import from the core;
+in an app, the same names come from `@fragiola/pivot-table-react`, `@fragiola/pivot-table-vue` or
+`@fragiola/pivot-table-angular`.
 
 ## What each entry costs
 

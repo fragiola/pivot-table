@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
     ADAPTER_SUBPATHS,
+    ANGULAR_SUBPATHS,
     bundleProblems,
     PACKAGES,
     SUBPATHS,
@@ -18,23 +19,27 @@ afterAll(() => {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A package whose `dist` holds each file with a source map naming `sources` (from `src/`). */
+/**
+ * A package whose `dist` holds each file with a source map naming `sources` (from the package),
+ * importing its `imports` (a chunk beside it, or a bare name).
+ */
 function built(
     files: Record<string, { imports?: string[]; sources: string[] }>,
 ) {
     const dir = mkdtempSync(join(tmpdir(), "pivot-table-bundle-"));
     dirs.push(dir);
-    mkdirSync(join(dir, "dist"));
+    mkdirSync(join(dir, "dist", "fesm2022"), { recursive: true });
     for (const [name, { imports = [], sources }] of Object.entries(files)) {
+        const up = name.includes("/") ? "../../" : "../";
         writeFileSync(
             join(dir, "dist", name),
-            `${imports.map((chunk) => `import "./${chunk}";`).join("\n")}\nexport {};\n`,
+            `${imports.map((each) => `import "${each.startsWith("@") ? each : `./${each}`}";`).join("\n")}\nexport {};\n`,
         );
         writeFileSync(
             join(dir, "dist", `${name}.map`),
             JSON.stringify({
                 version: 3,
-                sources: sources.map((s) => `../${s}`),
+                sources: sources.map((s) => `${up}${s}`),
             }),
         );
     }
@@ -57,6 +62,7 @@ describe("the bundle guard", () => {
             "core",
             "react",
             "vue",
+            "angular",
         ]);
         expect(ADAPTER_SUBPATHS.map((subpath) => subpath.folders[0])).toEqual([
             "src/drag-and-drop/",
@@ -130,5 +136,55 @@ describe("the bundle guard", () => {
             "export.js carries src/derive/date-part.ts",
         ]);
         expect(bundleProblems(built({}))).toEqual(["index.js is not built"]);
+    });
+
+    it("guards Angular's ng-packagr bundles: their folders, and the subpaths they import by name", () => {
+        expect(ANGULAR_SUBPATHS.map((subpath) => subpath.entry)).toEqual([
+            "fesm2022/fragiola-pivot-table-angular-drag-and-drop.mjs",
+            "fesm2022/fragiola-pivot-table-angular-virtualization.mjs",
+            "fesm2022/fragiola-pivot-table-angular-derive.mjs",
+            "fesm2022/fragiola-pivot-table-angular-export.mjs",
+            "fesm2022/fragiola-pivot-table-angular-aggregators-stats.mjs",
+        ]);
+        const root = "fesm2022/fragiola-pivot-table-angular.mjs";
+        const internal = "fesm2022/fragiola-pivot-table-angular-internal.mjs";
+        const good = built({
+            [root]: {
+                imports: [
+                    "@fragiola/pivot-table",
+                    "@fragiola/pivot-table-angular/internal",
+                ],
+                sources: ["src/lib/directives/root.directive.ts"],
+            },
+            [internal]: { sources: ["internal/utils/part.ts"] },
+            "fesm2022/fragiola-pivot-table-angular-drag-and-drop.mjs": {
+                imports: [
+                    "@fragiola/pivot-table/drag-and-drop",
+                    "@fragiola/pivot-table-angular/internal",
+                ],
+                sources: ["drag-and-drop/drop-indicator.directive.ts"],
+            },
+        });
+        expect(bundleProblems(good, ANGULAR_SUBPATHS, root)).toEqual([]);
+        const bad = built({
+            [root]: {
+                imports: [
+                    "@fragiola/pivot-table/virtualization",
+                    "@fragiola/pivot-table-angular/internal",
+                ],
+                sources: ["src/lib/directives/root.directive.ts"],
+            },
+            // the shared entry carries a feature's part: the root pays for it
+            [internal]: {
+                sources: [
+                    "internal/utils/part.ts",
+                    "drag-and-drop/drop-indicator.directive.ts",
+                ],
+            },
+        });
+        expect(bundleProblems(bad, ANGULAR_SUBPATHS, root)).toEqual([
+            `${root} carries drag-and-drop/drop-indicator.directive.ts`,
+            `${root} imports @fragiola/pivot-table/virtualization`,
+        ]);
     });
 });

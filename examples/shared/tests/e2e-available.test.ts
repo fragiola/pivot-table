@@ -48,8 +48,8 @@ describe("a spec's examples", () => {
 describe("a complete framework", () => {
     const available = ["basic"];
 
-    it("is React or Vue: their apps ship every example (Angular joins with its Epic)", () => {
-        expect(COMPLETE_FRAMEWORKS).toEqual(["react", "vue"]);
+    it("is React, Vue and Angular: each ships every example", () => {
+        expect(COMPLETE_FRAMEWORKS).toEqual(["react", "vue", "angular"]);
     });
 
     it("fails a spec whose example it lacks, instead of skipping it", () => {
@@ -60,9 +60,8 @@ describe("a complete framework", () => {
         expect(() => skipOrFail("vue", available, ["keyboard"])).toThrow(
             /vue has no keyboard example, but every vue example is required/,
         );
-        // a framework still being written skips instead
-        expect(skipOrFail("angular", available, ["keyboard"])).toBe(
-            "angular has no keyboard example",
+        expect(() => skipOrFail("angular", available, ["keyboard"])).toThrow(
+            /angular has no keyboard example, but every angular example is required/,
         );
     });
 });

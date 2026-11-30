@@ -148,6 +148,57 @@ only when its props do ([Vue primitives](/docs/api/vue)).
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="table-header.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import {
+    type HeaderCellState,
+    PIVOT_TABLE,
+    PivotTableHeaderCell,
+} from "@fragiola/pivot-table-angular";
+
+function labelOf(state: HeaderCellState) {
+    if (state.total) return "Total";
+    if (state.kind === "value") return state.valueId ?? "";
+    if (state.missing) return "(none)";
+    return String(state.key.at(-1));
+}
+
+// `<th [pivotTableHeaderCell]="cell" tableHeader class="header"></th>`; the state is in data-*
+// (.header[data-total]) and in the directive's state()
+@Component({
+    selector: "[tableHeader]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <span class="header-content">
+            @if (state().group) {
+                <button type="button" [pivotTableGroupToggle]="state()" #t="pivotTableGroupToggle"
+                    [attr.aria-label]="(t.state().collapsed ? 'Expand ' : 'Collapse ') + label()">
+                    {{ t.state().collapsed ? "▸" : "▾" }}
+                </button>
+            }
+            {{ label() }}
+        </span>
+    `,
+})
+export class TableHeader {
+    protected readonly state = inject(PivotTableHeaderCell).state;
+    protected readonly label = computed(() => labelOf(this.state()));
+}
+```
+
+The header's component refreshes only when its state changes (a focus move, a collapse), never with
+its row ([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 <Example id="subtotals-and-collapse" />
 
 ## Props

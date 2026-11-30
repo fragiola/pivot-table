@@ -148,6 +148,119 @@ are called again only for the lines that enter the window or change.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="large-pivot.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import {
+    type FieldConfig,
+    PIVOT_TABLE,
+    type PivotTableDocumentJson,
+} from "@fragiola/pivot-table-angular";
+import { virtualization } from "@fragiola/pivot-table-angular/virtualization";
+import { TableRow } from "./table-row";
+
+const FEATURES = [virtualization({ estimateRowSize: 34, estimateColSize: 96, overscan: 6 })];
+
+const CONFIG: PivotTableDocumentJson = {
+    version: 1,
+    rows: ["region", "country", "product", "month"],
+    cols: ["year", "quarter"],
+    values: [{ id: "units", aggregator: "sum", fields: ["units"] }],
+};
+
+@Component({
+    selector: "large-pivot",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableRow],
+    template: `
+        <!-- the root infers its features' types from [features] -->
+        <div pivotTableRoot [defaultConfig]="config" [records]="records()" [fields]="fields()"
+            [features]="features" class="pivot-scroller">
+            <table pivotTableTable aria-label="Units by region, country, product and month" class="pivot">
+                <thead pivotTableHead>
+                    <tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" tableRow></tr>
+                </thead>
+                <tbody pivotTableBody>
+                    <tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>
+                </tbody>
+            </table>
+        </div>
+    `,
+})
+export class LargePivot {
+    readonly records = input.required<readonly object[]>();
+    readonly fields = input.required<readonly FieldConfig[]>();
+    protected readonly config = CONFIG;
+    protected readonly features = FEATURES;
+}
+```
+
+```ts title="table-row.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import {
+    PIVOT_TABLE,
+    PivotTableCell,
+    PivotTableHeaderCell,
+} from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "[headerText]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ text() }}`,
+})
+export class HeaderText {
+    private readonly state = inject(PivotTableHeaderCell).state;
+    protected readonly text = computed(() => {
+        const { kind, key } = this.state();
+        return kind === "total" ? "Total" : String(key.at(-1));
+    });
+}
+
+@Component({
+    selector: "[cellText]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ text() }}`,
+})
+export class CellText {
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => String(this.state().value ?? ""));
+}
+
+@Component({
+    selector: "[tableRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, HeaderText, CellText],
+    template: `
+        <ng-container *pivotTableRowCell="let cell">
+            @if (cell.part === "corner") {
+                <td pivotTableCorner></td>
+            } @else if (cell.part === "header-cell") {
+                <th [pivotTableHeaderCell]="cell" headerText></th>
+            } @else {
+                <td [pivotTableCell]="cell" cellText></td>
+            }
+        </ng-container>
+    `,
+})
+export class TableRow {}
+```
+
+`*pivotTableRows` and `*pivotTableRowCell` keep a view per line and per part by its key, and add
+the spacers themselves: a scroll creates only the rows and cells that enter the window, and each
+cell, a component of its own, refreshes only for its own state.
+
+</Framework>
+
 ## The scroll element
 
 The window follows the scroll of one element: the root by default. Give it a height and let it
@@ -254,6 +367,28 @@ const view = useVirtualWindow();
 <template>
     <p v-if="view">Rows {{ view.rows.start + 1 }} to {{ view.rows.end }} rendered</p>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="window-status.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { injectVirtualWindow } from "@fragiola/pivot-table-angular/virtualization";
+
+@Component({
+    selector: "window-status",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        @if (view(); as view) {
+            <p>Rows {{ view.rows.start + 1 }} to {{ view.rows.end }} rendered</p>
+        }
+    `,
+})
+export class WindowStatus {
+    protected readonly view = injectVirtualWindow();
+}
 ```
 
 </Framework>

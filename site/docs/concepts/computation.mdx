@@ -5,9 +5,10 @@ description: A staged, memoised pipeline does work proportional to each change, 
 
 A pivot table recomputes on every change: a filter, a collapse, a new aggregator, a sort. The
 model never recomputes everything. Its computation is a pipeline of stages, each memoised on its
-inputs, so a command only runs the stages its change reaches. The React and the Vue package then
-render only the parts whose value or attributes changed. What stays yours is to keep what you pass
-in stable: the model, the features, the records, and the children functions (the slots, in Vue).
+inputs, so a command only runs the stages its change reaches. The React, the Vue and the Angular
+package then render only the parts whose value or attributes changed. What stays yours is to keep
+what you pass in stable: the model, the features, the records, and the children functions (the
+slots, in Vue; in Angular, a component per row and per cell).
 
 ## The stages
 
@@ -66,6 +67,14 @@ The Vue package does the same with one shallow-ref version per root: each part's
 it and keeps its last object while it holds the same data, so Vue renders the same parts, the
 model's frozen state never entering Vue's reactivity. A cell's content is its default slot: a
 component of yours in it renders again only when its props change.
+
+The Angular package does the same with one version signal per root: each directive's `state()` is
+a computed that reads it and keeps its last object while it holds the same data, and the parts
+write their attributes by effects, never host bindings, so a change refreshes no view of yours by
+itself. The structural templates keep a view per item by key. An embedded view's reads are its
+component's, so a component refreshes its views together: a row and a cell each in an OnPush
+component of their own refresh alone. Zoneless, the root renders a change in a microtask, before
+the next task.
 
 ## Keep the children functions stable
 
@@ -156,6 +165,75 @@ the composable in its `setup`.
 
 </Framework>
 
+<Framework name="angular">
+
+In Angular the list parts are structural templates (`*pivotTableRows`, `*pivotTableRowCell`, …)
+that keep a view per item by its key and give it the same objects while they hold the same data:
+a scroll or a collapse creates only the views that entered, and moves the rest. An embedded view
+has no reactive scope of its own, its signal reads are its component's: put each row and each cell
+in an OnPush component of its own, on the part's element, as every example does.
+
+```ts title="table-row.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { TableCell } from "./table-cell";
+
+// `<tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>`
+@Component({
+    selector: "[tableRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableCell],
+    template: `
+        <ng-container *pivotTableRowCell="let cell">
+            @if (cell.part === "cell") {
+                <td [pivotTableCell]="cell" tableCell [locale]="locale"></td>
+            } @else if (cell.part === "header-cell") {
+                <th [pivotTableHeaderCell]="cell"></th>
+            } @else {
+                <td pivotTableCorner></td>
+            }
+        </ng-container>
+    `,
+})
+export class TableRow {
+    protected readonly locale = "en-US";
+}
+```
+
+A value of yours (a locale) is an input of the cell's component, so only the cells refresh when it
+changes; the cell's own state is the `[pivotTableCell]` directive's signal:
+
+```ts title="table-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+    input,
+} from "@angular/core";
+import { PivotTableCell } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "[tableCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ text() }}`,
+})
+export class TableCell {
+    readonly locale = input.required<string>();
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        return typeof value === "number" ? value.toLocaleString(this.locale()) : "";
+    });
+}
+```
+
+A component that reads more (a header's label from the configuration, an injection function like
+`injectGroupToggle`) is a component of its own on the header's `th`, which calls it in a field
+initializer.
+
+</Framework>
+
 ## Create the model and the features once
 
 A new model identity is a new pivot table. Create it once, or let `PivotTable.Root` make its own
@@ -207,11 +285,42 @@ const model = createPivotTableModel(CONFIG, {
 
 </Framework>
 
+<Framework name="angular">
+
+Create it in a field of your component, which is initialized once per instance (and a constant of
+the module for the features); a model you replace is a signal of yours bound to `[pivotTableRoot]`.
+
+```ts title="report.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { createPivotTableModel, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { dragAndDrop } from "@fragiola/pivot-table-angular/drag-and-drop";
+import { CONFIG, FIELDS, SALES } from "./sales";
+
+const FEATURES = [dragAndDrop()];
+
+@Component({
+    selector: "app-report",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `<div [pivotTableRoot]="model"><!-- … --></div>`,
+})
+export class Report {
+    protected readonly model = createPivotTableModel(CONFIG, {
+        records: SALES,
+        fields: FIELDS,
+        features: FEATURES,
+    });
+}
+```
+
+</Framework>
+
 ## Give records a new array only when they change
 
 `PivotTable.Root` runs `records.set` when its `records` prop is a new array, and `records.set`
 indexes everything again. Keep the array's identity while the data is the same (from your data
-cache, `useMemo` in React, a `shallowRef` or a `computed` in Vue), and give a new one when it
+cache, `useMemo` in React, a `shallowRef` or a `computed` in Vue, a signal or a `computed` in
+Angular), and give a new one when it
 changes.
 
 ## Large tables

@@ -85,6 +85,45 @@ function format(state: CellState) {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="value-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import { PivotTableCell } from "@fragiola/pivot-table-angular";
+
+const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+// `<td [pivotTableCell]="cell" valueCell class="cell"></td>`; the state is in data-*
+// (.cell[data-subtotal], .cell[data-total]) and in the directive's state()
+@Component({
+    selector: "[valueCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ text() }}`,
+})
+export class ValueCell {
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        if (typeof value === "number") return money.format(value);
+        return value === null ? "" : String(value);
+    });
+}
+```
+
+A cell in a component of its own refreshes only when its own state changes: a collapse that only
+moves it refreshes nothing ([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 <Example id="heatmap" />
 
 ## Props

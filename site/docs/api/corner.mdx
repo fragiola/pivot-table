@@ -58,6 +58,25 @@ defineProps<{ cell: GridCell }>();
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<ng-container *pivotTableRowCell="let cell">
+    @if (cell.part === "corner") {
+        <td pivotTableCorner class="corner"><span class="corner-label">Region</span></td>
+    } @else if (cell.part === "header-cell") {
+        <th [pivotTableHeaderCell]="cell"></th>
+    } @else {
+        <td [pivotTableCell]="cell"></td>
+    }
+</ng-container>
+```
+
+The corner is `pivotTableCorner` on your `td`, inside a row's `*pivotTableRowCell` template
+([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 ## Props
 
 The corner's own props (`CornerProps`). It also takes the

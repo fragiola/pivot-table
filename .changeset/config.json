@@ -20,6 +20,13 @@
         "README.md",
         "LICENSE",
         "tsdown.config.ts",
-        "tsconfig*.json"
+        "tsconfig*.json",
+        "ng-package.json",
+        "internal/**",
+        "aggregators/**",
+        "derive/**",
+        "export/**",
+        "drag-and-drop/**",
+        "virtualization/**"
     ]
 }

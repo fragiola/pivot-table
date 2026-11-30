@@ -108,6 +108,47 @@ const { state, setAggregator, remove } = useValueControls(() => props.valueId);
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<!-- a class from the state: the directive's state() -->
+<div *pivotTableAreaItem="let item" [pivotTableValue]="item" #v="pivotTableValue"
+    [class]="'value value-' + (v.state().kind ?? 'none')">
+    <aggregator-select [valueId]="item" />
+</div>
+```
+
+```ts title="aggregator-select.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    input,
+} from "@angular/core";
+import { injectValueControls } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "aggregator-select",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        @if (controls.state().value; as value) {
+            <select aria-label="Aggregator" [value]="value.aggregator"
+                (change)="controls.setAggregator($any($event.target).value)">
+                @for (each of controls.state().aggregators; track each.id) {
+                    <option [value]="each.id">{{ each.id }}</option>
+                }
+            </select>
+            <button type="button" aria-label="Remove value" (click)="controls.remove()">×</button>
+        }
+    `,
+})
+export class AggregatorSelect {
+    readonly valueId = input.required<string>();
+    protected readonly controls = injectValueControls(() => this.valueId());
+}
+```
+
+</Framework>
+
 <Example id="multiple-values" />
 
 ## Props

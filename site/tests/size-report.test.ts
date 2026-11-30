@@ -51,6 +51,9 @@ describe("the size report", () => {
             "vue root",
             "vue /drag-and-drop",
             "vue /virtualization",
+            "angular root",
+            "angular /drag-and-drop",
+            "angular /virtualization",
         ]);
         expect(
             ENTRIES.find((entry) => entry.name === "core /aggregators/stats")
@@ -63,6 +66,13 @@ describe("the size report", () => {
             ENTRIES.find((entry) => entry.name === "react /virtualization")
                 ?.over,
         ).toBe("packages/react/dist/index.js");
+        expect(
+            ENTRIES.find((entry) => entry.name === "angular /drag-and-drop"),
+        ).toEqual({
+            name: "angular /drag-and-drop",
+            entry: "packages/angular/dist/fesm2022/fragiola-pivot-table-angular-drag-and-drop.mjs",
+            over: "packages/angular/dist/fesm2022/fragiola-pivot-table-angular.mjs",
+        });
     });
 
     it("measures a large entry and an entry not built, and fails on neither", async () => {

@@ -65,6 +65,22 @@ export function headerLabel(state: HeaderCellState): string {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="header-label.ts"
+import type { HeaderCellState, Scalar } from "@fragiola/pivot-table-angular";
+
+/** A header's words: its key's last part, or the words for a subtotal or a total. */
+export function headerLabel(state: HeaderCellState): string {
+    if (state.kind === "total") return "Total";
+    const last: Scalar = state.key.at(-1) ?? null;
+    const text = last === null ? "Not set" : String(last);
+    return state.kind === "subtotal" ? `${text} total` : text;
+}
+```
+
+</Framework>
+
 The cells carry the same facts as `data-subtotal` and `data-total` (and `CellState.subtotal`,
 `CellState.total`), so a total's weight or background is a CSS rule:
 
@@ -153,6 +169,50 @@ const { state } = useHeaderCell(() => props.cell);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="header-style.ts"
+import type { HeaderCellState } from "@fragiola/pivot-table-angular";
+
+/** The compact tree's depth, read by `padding-inline-start: calc(var(--depth) * 1rem)`. */
+export const headerStyle = (state: HeaderCellState): Record<string, number> => ({
+    "--depth": state.axis === "rows" && state.level === 0 ? Math.max(state.key.length - 1, 0) : 0,
+});
+```
+
+The header's component, on its `th`, binds the style it computes from its directive's `state()`.
+A computed with an `equal` keeps the same object while the depth is the same, so a focus move does
+not refresh the row around it:
+
+```ts title="header-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import { PivotTableHeaderCell } from "@fragiola/pivot-table-angular";
+import { HeaderContent } from "./header-content";
+import { headerStyle } from "./header-style";
+
+// `<th [pivotTableHeaderCell]="cell" headerCell class="header"></th>`
+@Component({
+    selector: "[headerCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [HeaderContent],
+    host: { "[style]": "style()" },
+    template: `<header-content [state]="state()" />`,
+})
+export class HeaderCell {
+    protected readonly state = inject(PivotTableHeaderCell).state;
+    protected readonly style = computed(() => headerStyle(this.state()), {
+        equal: (a, b) => a["--depth"] === b["--depth"],
+    });
+}
+```
+
+</Framework>
+
 Columns are always nested `columnheader`s with `colspan`, a group's subtotal column after its
 children, whatever the row layout.
 
@@ -161,7 +221,8 @@ children, whatever the row layout.
 ## Collapsing a group
 
 A group header gets its toggle from `useGroupToggle({ axis, key })` (in Vue, a value, a ref or a
-getter), wired on your own button:
+getter; in Angular, `[pivotTableGroupToggle]` on the button, or `injectGroupToggle`), wired on your
+own button:
 `aria-expanded`, `tabIndex` -1 (the table keeps one tab stop) and a click that runs
 `group.toggle`. A `HeaderCellState` has both fields, so it is passed as is. Enter or Space on the
 header toggles it too, on either axis and in both layouts.
@@ -243,6 +304,44 @@ const label = computed(() => headerLabel(props.state));
         {{ label }}
     </span>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="header-content.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    input,
+} from "@angular/core";
+import { type HeaderCellState, PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { headerLabel } from "./header-label";
+
+@Component({
+    selector: "header-content",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <span class="header-content">
+            @if (state().group) {
+                <button type="button" [pivotTableGroupToggle]="state()" #t="pivotTableGroupToggle"
+                    [attr.aria-label]="(t.state().collapsed ? 'Expand ' : 'Collapse ') + label()" class="toggle">
+                    <svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12">
+                        <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" />
+                    </svg>
+                </button>
+            }
+            {{ label() }}
+        </span>
+    `,
+})
+export class HeaderContent {
+    readonly state = input.required<HeaderCellState>();
+    protected readonly label = computed(() => headerLabel(this.state()));
+}
 ```
 
 </Framework>
@@ -336,6 +435,42 @@ function expandAll() {
     </button>
     <button type="button" @click="expandAll">Expand all</button>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="collapse-buttons.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { injectPivotTable } from "@fragiola/pivot-table-angular";
+
+@Component({
+    selector: "collapse-buttons",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <button type="button" (click)="collapseAll()">Collapse all</button>
+        <button type="button" (click)="collapseCategories()">Collapse the categories</button>
+        <button type="button" (click)="expandAll()">Expand all</button>
+    `,
+})
+export class CollapseButtons {
+    private readonly table = injectPivotTable();
+
+    protected collapseAll() {
+        this.table.model().run("groups.collapse-all", { axis: "rows" });
+        this.table.model().run("groups.collapse-all", { axis: "cols" });
+    }
+
+    protected collapseCategories() {
+        this.table.model().run("groups.collapse-all", { axis: "rows", level: 0 });
+    }
+
+    protected expandAll() {
+        this.table.model().run("groups.expand-all", { axis: "rows" });
+        this.table.model().run("groups.expand-all", { axis: "cols" });
+    }
+}
 ```
 
 </Framework>

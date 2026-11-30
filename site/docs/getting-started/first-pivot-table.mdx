@@ -17,8 +17,8 @@ Records are plain objects (or rows under a header row,
 [Records and fields](/docs/concepts/records-and-fields)). The fields configuration is optional: it
 gives a datatype, and says where a field may go. Here the numbers are values only, so a
 drag (or a command) cannot put `revenue` on an axis. (The types are the core's,
-`@fragiola/pivot-table`; the React and the Vue package re-export them, so an app imports them from
-its own package.)
+`@fragiola/pivot-table`; the React, the Vue and the Angular package re-export them, so an app imports
+them from its own package.)
 
 ```ts title="sales.ts"
 import type { FieldConfig } from "@fragiola/pivot-table";
@@ -132,6 +132,47 @@ import TableRow from "./table-row.vue";
 
 </Framework>
 
+<Framework name="angular">
+
+The parts are directives on your own elements: a bare `pivotTableRoot` makes the model from
+`[defaultConfig]`, `[records]` and `[fields]`. `*pivotTableCols` and `*pivotTableRows` are
+structural: their template is the row's `tr`, stamped once per line with `let rowIndex` and
+`let row`. Put the row's parts in a component of its own on that `tr` (`tableRow`, below), so that
+a change refreshes only the rows it changed.
+
+```ts title="sales-report.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { CONFIG } from "./config";
+import { FIELDS, SALES } from "./sales";
+import { TableRow } from "./table-row";
+
+@Component({
+    selector: "sales-report",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, TableRow],
+    template: `
+        <div pivotTableRoot [defaultConfig]="config" [records]="sales" [fields]="fields">
+            <table pivotTableTable aria-label="Revenue by region and year">
+                <thead pivotTableHead>
+                    <tr *pivotTableCols="let rowIndex" [pivotTableRow]="rowIndex" tableRow></tr>
+                </thead>
+                <tbody pivotTableBody>
+                    <tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow></tr>
+                </tbody>
+            </table>
+        </div>
+    `,
+})
+export class SalesReport {
+    protected readonly config = CONFIG;
+    protected readonly sales = SALES;
+    protected readonly fields = FIELDS;
+}
+```
+
+</Framework>
+
 ## Render each row and its cells
 
 `PivotTable.Row` is a `tr`. It renders your content once per part of the row, in order: the
@@ -209,6 +250,68 @@ and cell would render again: each level is a component of its own
 
 </Framework>
 
+<Framework name="angular">
+
+Inside a `[pivotTableRow]`, the `*pivotTableRowCell` template is stamped once per part of the row
+(`let cell`); put `pivotTableCorner`, `[pivotTableHeaderCell]` or `[pivotTableCell]` on the element
+you render for each.
+
+```ts title="table-row.ts"
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { PIVOT_TABLE } from "@fragiola/pivot-table-angular";
+import { HeaderCell } from "./header-cell";
+import { TableCell } from "./table-cell";
+
+@Component({
+    selector: "[tableRow]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE, HeaderCell, TableCell],
+    template: `
+        <ng-container *pivotTableRowCell="let cell">
+            @if (cell.part === "corner") {
+                <td pivotTableCorner></td>
+            } @else if (cell.part === "header-cell") {
+                <th [pivotTableHeaderCell]="cell" headerCell></th>
+            } @else {
+                <td [pivotTableCell]="cell" tableCell></td>
+            }
+        </ng-container>
+    `,
+})
+export class TableRow {}
+```
+
+```ts title="table-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import { PivotTableCell } from "@fragiola/pivot-table-angular";
+import { money } from "./labels";
+
+@Component({
+    selector: "[tableCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `{{ text() }}`,
+})
+export class TableCell {
+    private readonly state = inject(PivotTableCell).state;
+    protected readonly text = computed(() => {
+        const { value } = this.state();
+        return typeof value === "number" ? money.format(value) : "";
+    });
+}
+```
+
+An embedded view's signal reads are its component's: a template written inline in the row would
+refresh with every other part of the row. Each cell is an OnPush component on its own `td`
+(`inject(PivotTableCell)` gives the directive on that element), so it refreshes only when its own
+state changes ([The computation and performance](/docs/concepts/computation)).
+
+</Framework>
+
 ## Label the headers and format the values
 
 A header cell's content reads its state: its `key` (the group's values from the axis root), its
@@ -249,6 +352,31 @@ const renderValue = (state: CellState) =>
 
 ```ts title="labels.ts"
 import type { HeaderCellState } from "@fragiola/pivot-table-vue";
+
+export const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+export function headerLabel(state: HeaderCellState): string {
+    if (state.kind === "total") return "Total";
+    if (state.kind === "value") return "Revenue";
+    const last = state.key.at(-1) ?? null;
+    const name = last === null ? "Not set" : String(last);
+    return state.kind === "subtotal" ? `${name} total` : name;
+}
+```
+
+</Framework>
+
+<Framework name="angular">
+
+`[pivotTableHeaderCell]` and `[pivotTableCell]` give their state as a signal, `state()`, read by
+the component on their element (`table-cell.ts` above); the words live in a module of yours.
+
+```ts title="labels.ts"
+import type { HeaderCellState } from "@fragiola/pivot-table-angular";
 
 export const money = new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -349,11 +477,52 @@ slot.
 
 </Framework>
 
+<Framework name="angular">
+
+In Angular the toggle is a directive on your button, `[pivotTableGroupToggle]`, given the header's
+state; `#t="pivotTableGroupToggle"` gives its own `state()` for the name.
+
+```ts title="header-cell.ts"
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
+} from "@angular/core";
+import { PIVOT_TABLE, PivotTableHeaderCell } from "@fragiola/pivot-table-angular";
+import { headerLabel } from "./labels";
+
+@Component({
+    selector: "[headerCell]",
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [PIVOT_TABLE],
+    template: `
+        <span class="header">
+            @if (state().group) {
+                <button type="button" [pivotTableGroupToggle]="state()" #t="pivotTableGroupToggle"
+                    [attr.aria-label]="(t.state().collapsed ? 'Expand ' : 'Collapse ') + label()">›</button>
+            }
+            {{ label() }}
+        </span>
+    `,
+})
+export class HeaderCell {
+    protected readonly state = inject(PivotTableHeaderCell).state;
+    protected readonly label = computed(() => headerLabel(this.state()));
+}
+```
+
+`injectGroupToggle(() => state)` gives the same `{ state, props, toggle }` in a component of
+yours, for a control that is not a plain button ([Angular directives](/docs/api/angular)).
+
+</Framework>
+
 ## Style it from its state
 
 Every element carries `data-pivot-table-part` and its state as `data-*` attributes, present or
 absent ([Part and state attributes](/docs/concepts/state-attributes)); in React each part also
-takes a `className` function of its state
+takes a `className` function of its state (in Angular, a class binding that reads the part's
+`state()`)
 ([The primitive contract](/docs/concepts/primitive-contract)):
 
 ```css title="sales-report.css"
@@ -389,7 +558,7 @@ takes a `className` function of its state
 
 <Cards>
 <Card title="Labels and formats" href="/docs/getting-started/labels-and-formats" description="Field, key, aggregator and missing-bucket labels, and Intl formats by a cell's kind." />
-<Card title="Composition" href="/docs/concepts/composition" description="The parts tree, children functions (scoped slots in Vue), and part hooks on your own elements." />
+<Card title="Composition" href="/docs/concepts/composition" description="The parts tree, children functions (scoped slots in Vue, templates in Angular), and part hooks." />
 <Card title="Aggregators" href="/docs/concepts/aggregators" description="The built-ins, their kinds and options, several values side by side, and your own." />
 <Card title="Filters and orders" href="/docs/guides/filters-and-orders" description="A filter menu per field, key and value orders, and explicit orders." />
 </Cards>

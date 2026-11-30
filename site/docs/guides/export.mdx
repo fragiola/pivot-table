@@ -125,6 +125,15 @@ export function download(text: string, name: string, type: string) {
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<!-- table: injectPivotTable() inside the root, or the root's [pivotTableRef] outside it -->
+<button type="button" (click)="download(csvOf(table.model()), 'revenue.csv', 'text/csv')">Download CSV</button>
+```
+
+</Framework>
+
 The clipboard takes TSV, which pastes into a spreadsheet as cells. `navigator.clipboard` can
 refuse (no permission, an insecure page), so say what happened in a status of yours:
 
@@ -151,6 +160,25 @@ a string compares by value, so the preview renders again only when the text chan
 ```ts
 const csv = shallowRef(csvOf(model));
 onScopeDispose(model.subscribe(() => (csv.value = csvOf(model))));
+```
+
+</Framework>
+
+<Framework name="angular">
+
+To keep a preview current, write the text again after every commit into a signal: a string
+compares by value, so the preview refreshes only when the text changed.
+
+```ts
+protected readonly csv = signal("");
+
+constructor() {
+    effect((onCleanup) => {
+        const model = this.table.model();
+        this.csv.set(csvOf(model));
+        onCleanup(model.subscribe(() => this.csv.set(csvOf(model))));
+    });
+}
 ```
 
 </Framework>

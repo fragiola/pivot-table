@@ -146,9 +146,18 @@ export const area = "min-h-10 rounded border p-2 data-drop-target:border-blue-50
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<td [pivotTableCell]="cell" tableCell [class]="styles.cell"></td>
+```
+
+</Framework>
+
 In React, a `className` function of the state does the same when you prefer it in code
 ([The primitive contract](/docs/concepts/primitive-contract)); in Vue, the state is in the
-`data-*` attributes, the `#render` slot's scope and the part's composable.
+`data-*` attributes, the `#render` slot's scope and the part's composable; in Angular, in the
+`data-*` attributes and the directive's `state()` signal.
 
 ## Select them in a test
 
