@@ -46,13 +46,35 @@ export type KeyTarget =
     | { readonly part: "root" };
 
 
-/** What a feature gives one engine: every hook optional. */
-export interface FeatureEngine {
+/** A feature's action handlers, each typed by its payload in `Run` (an action → its payload). */
+export type FeatureRunHandlers<Run extends object> = {
+    readonly [K in keyof Run]: (payload: Run[K], dry: boolean) => CommandResult;
+};
+
+/** A feature's read handlers, typed by `EngineGet` (a read → `{ payload, result }`). */
+export type FeatureGetHandlers<EngineGet extends object> = {
+    readonly [K in keyof EngineGet]: EngineGet[K] extends {
+        payload: infer P;
+        result: infer R;
+    }
+        ? (payload: P) => R
+        : never;
+};
+
+/**
+ * What a feature gives one engine: every hook optional. `Run` and `EngineGet` are the keys it adds
+ * (`defineFeature`'s `run` and `engineGet`): its handlers take their payloads from them.
+ */
+export interface FeatureEngine<
+    Run extends object = Record<string, never>,
+    EngineGet extends object = Record<
+        string,
+        { payload: never; result: unknown }
+    >,
+> {
     /** each action runs, or with `dry` only says what it would do */
-    readonly run?: Readonly<
-        Record<string, (payload: never, dry: boolean) => CommandResult>
-    >;
-    readonly get?: Readonly<Record<string, (payload: never) => unknown>>;
+    readonly run?: FeatureRunHandlers<Run>;
+    readonly get?: FeatureGetHandlers<EngineGet>;
     readonly is?: Readonly<Record<string, (payload: never) => boolean>>;
     /** a key on a stop, a field or a value, before the table's own keys: `true` when taken */
     keydown?(event: KeyboardEvent, target: KeyTarget): boolean;

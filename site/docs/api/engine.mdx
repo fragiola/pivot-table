@@ -278,7 +278,10 @@ a field, a value or the root), `attributes` (adds to a part's `MutableAttributes
 `reveal`, `tabStop`, `pageSize`, `rendered` (after `adapter.flush()`) and `attach`. The
 `EngineKit` lends it the `model`, the `root()`, the `grid()`, `focus(position)`,
 `focusField(field)`, `changed()` and `announce(announcement)`. `Types` (a `FeatureTypes`) names the
-keys it adds: `commands`, `get` and `is` on the model, `run` and `engineGet` on the engine.
+keys it adds: `commands`, `get` and `is` on the model, `run` and `engineGet` on the engine. The
+engine's handlers take their types from them, with no annotation: a `run` handler gets its
+payload (and `dry`), a `get` handler its payload and must return its result, and an action named
+in `run` without a handler does not compile (`FeatureEngine<Run, EngineGet>`).
 
 ```ts title="highlight.ts"
 import { defineFeature, type GridPosition } from "@fragiola/pivot-table";
@@ -294,7 +297,7 @@ export const highlight = () =>
             let at: GridPosition | null = null;
             return {
                 run: {
-                    highlight: (position: GridPosition, dry: boolean) => {
+                    highlight: (position, dry) => {
                         if (!dry) {
                             at = position;
                             kit.changed();

@@ -352,11 +352,9 @@ export function dragAndDrop(
 
             return {
                 run: {
-                    grab: ({ field }: { field: string }, dry: boolean) =>
-                        grab(field, dry),
-                    drop: (_: undefined, dry: boolean) => finish(true, dry),
-                    "cancel-drag": (_: undefined, dry: boolean) =>
-                        finish(false, dry),
+                    grab: ({ field }, dry) => grab(field, dry),
+                    drop: (_, dry) => finish(true, dry),
+                    "cancel-drag": (_, dry) => finish(false, dry),
                 },
                 get: { drag: () => drag },
                 keydown(event, target) {
