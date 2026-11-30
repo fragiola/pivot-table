@@ -257,8 +257,10 @@ The package keeps no history: undo and redo are app code over these events or ov
 ## Batch commands
 
 `batch` runs a list of commands as one commit, all or none: if one fails, nothing of the batch is
-left behind and the result is that command's error. Listeners hear one event. Inside a batch, a
-later command sees what the earlier ones did.
+left behind and the result is that command's error, its `path` under the command's place in the
+list: `/commands/1/valueId` when the second command names no such value, `/commands/1` when its
+error has no path of its own. Listeners hear one event. Inside a batch, a later command sees what
+the earlier ones did.
 
 ```ts
 model.run("batch", {

@@ -404,7 +404,8 @@ this way, in the app.
 `{ ok: false, error }`. Each command's `value` is on [its reference](/docs/api/commands)
 (`value.add` gives `{ valueId }`, `batch` gives `{ results }`). A `CommandError` is `code`,
 `message`, and the optional `path` (a JSON path into the payload) and `issues` (the payload's
-`ValidationIssue`s).
+`ValidationIssue`s). In a batch, the failing command's `path` and `issues` sit under its place
+in the list, `/commands/<i>` (`/commands/1/valueId`).
 
 | `CommandErrorCode` | when |
 | --- | --- |

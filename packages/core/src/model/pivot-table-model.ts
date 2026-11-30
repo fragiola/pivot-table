@@ -173,6 +173,18 @@ function invalid(value: unknown, schema: JsonSchema, path = "") {
     );
 }
 
+/** A reducer's failure placed under an inner command's path (`/commands/<i>` in a batch). */
+function under(path: string, result: CommandResult): CommandResult {
+    if (result.ok || !path) return result;
+    const { error } = result;
+    return fail(
+        error.code,
+        error.message,
+        path + (error.path ?? ""),
+        error.issues?.map((issue) => ({ ...issue, path: path + issue.path })),
+    );
+}
+
 /** Adds to a set, returning the removal (`use`, `subscribe`). */
 const adder =
     <V>(set: Set<V>) =>
@@ -293,7 +305,7 @@ export function createPivotTableModel<
             return (
                 (context.payload !== payload &&
                     invalid(context.payload, definition.payloadSchema, path)) ||
-                definition.reduce(context.payload as never, core)
+                under(path, definition.reduce(context.payload as never, core))
             );
         };
         return invalid(payload, definition.payloadSchema, path) || step(0);

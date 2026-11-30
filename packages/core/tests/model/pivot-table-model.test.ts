@@ -361,6 +361,49 @@ describe("batches and dry runs", () => {
         });
     });
 
+    it("puts a refused inner command's error under its /commands/<i> path", () => {
+        const model = modelOf();
+        expect(
+            model.run("batch", {
+                commands: [
+                    {
+                        command: "field.move",
+                        payload: { field: "fruit", to: { area: "rows" } },
+                    },
+                    { command: "value.remove", payload: { valueId: "nope" } },
+                ],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "not_found", path: "/commands/1/valueId" },
+        });
+        expect(
+            model.run("batch", {
+                commands: [
+                    {
+                        command: "batch",
+                        payload: {
+                            commands: [
+                                {
+                                    command: "group.toggle",
+                                    payload: { axis: "rows", key: [] },
+                                },
+                            ],
+                        },
+                    },
+                ],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "refused", path: "/commands/0/commands/0/key" },
+        });
+        // outside a batch the path stays the command's own
+        expect(model.run("value.remove", { valueId: "nope" })).toMatchObject({
+            ok: false,
+            error: { path: "/valueId" },
+        });
+    });
+
     it("check says what would happen and changes nothing", () => {
         const model = modelOf();
         const before = model.get("pivot-table-json");
