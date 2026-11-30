@@ -146,7 +146,7 @@ describe("project.json", () => {
             contract: 1,
             slug: "pivot-table",
             title: "Pivot Table",
-            frameworks: ["react", "vue"],
+            frameworks: ["react", "vue", "angular"],
             defaultFramework: "react",
             repository: "https://github.com/fragiola/pivot-table",
         });

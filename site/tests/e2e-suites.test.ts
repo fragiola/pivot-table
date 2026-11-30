@@ -89,8 +89,9 @@ describe("the E2E suites a change runs", () => {
     });
 
     it("finds the examples apps with a Playwright config, and none in a missing folder", () => {
-        // examples/react and examples/vue (the React and Vue Epics); examples/shared has no config: every app runs its specs
-        expect(examplesFrameworks()).toEqual(["react", "vue"]);
+        // examples/angular, examples/react and examples/vue (the adapters' Epics); examples/shared has
+        // no config: every app runs its specs
+        expect(examplesFrameworks()).toEqual(["angular", "react", "vue"]);
         // a change confined to Vue runs only examples vue, among the apps there are
         expect(
             e2eSuites(
