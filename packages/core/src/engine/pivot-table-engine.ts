@@ -94,6 +94,8 @@ export interface PivotTableEngine<
         flush(): void;
         /** listens to view changes (the tab stop, a drag, a window): the parts read again */
         subscribe(listener: () => void): () => void;
+        /** replaces the options in place (a new `pageSize` prop): nothing renders again */
+        setOptions(options: PivotTableEngineOptions): void;
         readonly model: PivotTableModel;
     };
 }
@@ -172,9 +174,11 @@ export function createPivotTableEngine<
     M extends Pick<PivotTableModel, "dispatch">,
 >(
     model: M,
-    options: PivotTableEngineOptions = {},
+    initialOptions: PivotTableEngineOptions = {},
 ): PivotTableEngine<FeaturesOf<M>> {
     const base = model as unknown as PivotTableModel;
+    // read at each key, so a new one applies with no new engine
+    let options = initialOptions;
     let root: HTMLElement | undefined;
     let anchor: Anchor | undefined;
     let pending: { field: string } | "stop" | undefined;
@@ -526,6 +530,9 @@ export function createPivotTableEngine<
         subscribe: announcements.add,
         adapter: Object.freeze({
             model: base,
+            setOptions(next: PivotTableEngineOptions) {
+                options = next;
+            },
             flush() {
                 for (const part of parts) part.rendered?.();
                 flush();

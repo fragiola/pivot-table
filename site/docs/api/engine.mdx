@@ -139,7 +139,7 @@ const stop = engine.subscribe((announcement) => console.log(announcement.kind));
 | `get` | `get(key, payload?)` | an engine read |
 | `is` | `is(key, payload?): boolean` | an engine question (`EngineIsMap`: none of its own, the verb is there for the features') |
 | `subscribe` | `subscribe(listener: (announcement: Announcement) => void): () => void` | the announcements, for the app's live region; returns the unsubscription |
-| `adapter` | `{ attach, flush, subscribe, model }` | what only an adapter calls ([below](#the-adapter-surface)) |
+| `adapter` | `{ attach, flush, subscribe, setOptions, model }` | what only an adapter calls ([below](#the-adapter-surface)) |
 
 ## `run` actions
 
@@ -380,6 +380,7 @@ needs it.
 | `attach` | `attach(root: HTMLElement): () => void` | binds the root element (its `ownerDocument` and `defaultView` are the engine's DOM and frames); returns the detach. While attached, the engine hears the keys, the focus and the pointer presses under the root, and the model's commits |
 | `flush` | `flush(): void` | after a render: focuses a stop or a field waiting for its element, and lets the features measure |
 | `subscribe` | `subscribe(listener: () => void): () => void` | listens to view changes (the tab stop, a drag, a window): the parts read their attributes again |
+| `setOptions` | `setOptions(options: PivotTableEngineOptions): void` | replaces the engine's options in place (the root's new `pageSize` prop): no new engine, nothing renders again |
 | `model` | `PivotTableModel` | the engine's model |
 
 The stops are found by `data-pivot-table-part` (`cell`, `header-cell`) and their

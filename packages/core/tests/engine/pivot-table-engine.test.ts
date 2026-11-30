@@ -54,7 +54,7 @@ describe("the engine's surface", () => {
             ["adapter", "can", "check", "get", "is", "run", "subscribe"].sort(),
         );
         expect(Object.keys(engine.adapter).sort()).toEqual(
-            ["attach", "flush", "model", "subscribe"].sort(),
+            ["attach", "flush", "model", "setOptions", "subscribe"].sort(),
         );
         expect(Object.isFrozen(engine)).toBe(true);
     });
@@ -163,6 +163,16 @@ describe("the keyboard of a compact table (a treegrid)", () => {
             [9, 2],
             [6, 2],
         ]);
+    });
+
+    it("takes a new page size in place", () => {
+        const { engine, focus, walk } = setup(nested, { pageSize: 3 });
+        focus(1, 2);
+        expect(walk("PageDown")).toEqual([[4, 2]]);
+        engine.adapter.setOptions({ pageSize: 5 });
+        expect(walk("PageDown")).toEqual([[9, 2]]);
+        engine.adapter.setOptions({});
+        expect(walk("PageUp")).toEqual([[0, 2]]); // the default 10, to the head
     });
 
     it("collapses with Left, goes to the parent, expands with Right and goes in", () => {
