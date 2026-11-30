@@ -372,7 +372,6 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
   window's spacers are a part (`spacer`, `part-attributes-by { part, axis, side }`: `aria-hidden`,
   `data-axis`, `data-side`), and the drop indicator's record carries `aria-hidden` (the live region
   announces the drag).
-
 - **v1 follow-ups** (Issue #21, Epic #24).
   - **A batch's inner failure sits under `/commands/<i>`**: the model prefixes the error `path` (and
     its `issues`' paths) of an inner command's reducer with the inner path, as it already did for an
@@ -436,7 +435,7 @@ adds `DropIndicator`, `/virtualization` adds `useVirtualWindow`, `/derive`, `/ex
   are nodes or a function of the state. The parts render the D6 roles and spread the D7 records of
   the engine's attribute keys (`tabindex`, `colspan`, `rowspan` as React names), structural style only
   from `style-by`. Every primitive keeps the contract (`tests/contract.test.tsx`).
-- **Part hooks** (`src/hooks/`): `usePivotTable` (the model and the engine), `useField`, `useValue`,
+- **Part hooks** (`src/hooks/`): `usePivotTable` (the model and the engine), `usePivotTableState` (a selection), `useField`, `useValue`,
   `useHeaderCell`, `useCell` (`{ state, props }`, the primitives' own), `useGroupToggle`
   (`{ state, props, toggle }` on the app's button: `aria-expanded`, `tabIndex` -1, the click runs
   `group.toggle`), `useFieldFilter` (the field's values with counts and `included`, `filtered`, a
