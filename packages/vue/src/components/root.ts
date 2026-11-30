@@ -144,6 +144,7 @@ const RootElement = defineComponent(
                     store.emit();
                 }),
                 engine.adapter.subscribe(store.emit),
+                engine.adapter.subscribe(store.preview.emit, "drag-preview"),
                 engine.subscribe((announcement) =>
                     props.heard("announce", announcement),
                 ),

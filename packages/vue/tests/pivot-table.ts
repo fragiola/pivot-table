@@ -6,7 +6,7 @@
 // the tests' own (the package has none).
 import { mount } from "@vue/test-utils";
 import { type Component, type ComponentOptions, defineComponent } from "vue";
-import { DropIndicator } from "../src/drag-and-drop";
+import { DragPreview, DropIndicator } from "../src/drag-and-drop";
 import {
     type AnyFeature,
     type AreaName,
@@ -82,6 +82,7 @@ export const PRIMITIVES: Record<string, Component> = {
         ]),
     ),
     DropIndicator: DropIndicator as Component,
+    DragPreview: DragPreview as Component,
 };
 
 /**

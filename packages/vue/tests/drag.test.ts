@@ -1,7 +1,8 @@
 // Drag and drop of the fields (`dragAndDrop()` on `/drag-and-drop`) as the Vue parts render it:
 // by pointer (the drop indicator only while the drag points at its area, at its index; one commit
 // at the drop), by keyboard (Space grabs, the arrows go through the places, Enter drops, the focus
-// back on the field), Escape cancelling, and the state on the root, the area and the field.
+// back on the field), Escape cancelling, and the state on the root, the area and the field; the
+// indicator's line from the core (the app's style over it) and the preview following the pointer.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dragAndDrop } from "../src/drag-and-drop";
 import type { Announcement } from "../src/index";
@@ -85,8 +86,9 @@ const Indicated = view(
     "Indicated",
     `<App :model="model" @announce="heard.push($event)">
         <DropIndicator v-for="area in AREAS" :key="area" :area="area">
-            <template #render="{ props, state }"><div v-bind="props" :class="'at-' + state.index" /></template>
+            <template #render="{ props, state }"><div v-bind="props" :class="'at-' + state.index" style="inline-size: 2px; block-size: 4px" /></template>
         </DropIndicator>
+        <DragPreview class="preview" v-slot="{ field, from }">{{ field }} from {{ from }}</DragPreview>
     </App>`,
     {
         props: ["model", "heard"],
@@ -191,5 +193,58 @@ describe("dragging a field by keyboard", () => {
         expect(heard.at(-1)).toMatchObject({ kind: "drop", field: "genre" });
         expect(document.activeElement).toBe(field("genre"));
         expect(field("genre")?.dataset.area).toBe("cols");
+    });
+});
+
+describe("the drop indicator's line", () => {
+    it("is placed by the core in the gap, the app's style merged over it", async () => {
+        const { root } = await setup();
+        // format (unused) onto the columns, after year (10-60)
+        await pointer("pointerdown", field("format") as Element, 20, 20);
+        await pointer("pointermove", root, 25, 220);
+        await pointer("pointermove", root, 90, 220);
+        await runFrames();
+        const indicator = parts("drop-indicator")[0] as HTMLElement;
+        expect(indicator.style.position).toBe("absolute");
+        expect(indicator.style.insetInlineStart).toBe("60px");
+        expect(indicator.style.insetBlockStart).toBe("10px");
+        // the app's own block size over the core's
+        expect(indicator.style.blockSize).toBe("4px");
+        expect(indicator.style.inlineSize).toBe("2px");
+        expect(indicator.dataset.orientation).toBe("vertical");
+        await pointer("pointerup", root, 90, 220);
+    });
+});
+
+describe("the drag preview", () => {
+    it("follows the pointer during a pointer drag only", async () => {
+        const { root } = await setup();
+        expect(parts("drag-preview")).toEqual([]);
+        const { left } = (field("format") as Element).getBoundingClientRect();
+        await pointer("pointerdown", field("format") as Element, left + 5, 20);
+        await pointer("pointermove", root, 25, 220);
+        const [element, ...others] = parts("drag-preview");
+        expect(others).toEqual([]);
+        expect(element?.textContent).toBe("format from unused");
+        expect(element?.className).toBe("preview");
+        expect(element?.getAttribute("aria-hidden")).toBe("true");
+        expect(element?.dataset.field).toBe("format");
+        expect(element?.style.position).toBe("fixed");
+        expect(element?.style.pointerEvents).toBe("none");
+        expect(element?.style.transform).toBe("translate(20px, 210px)");
+        await pointer("pointermove", root, 90, 230);
+        await runFrames();
+        expect(element?.style.transform).toBe("translate(85px, 220px)");
+        await pointer("pointerup", root, 90, 230);
+        expect(parts("drag-preview")).toEqual([]);
+    });
+
+    it("renders nothing during a keyboard drag", async () => {
+        await setup();
+        field("genre")?.focus();
+        await press(" ");
+        expect(parts("drop-indicator")).toHaveLength(1);
+        expect(parts("drag-preview")).toEqual([]);
+        await press("Escape");
     });
 });

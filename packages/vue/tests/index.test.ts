@@ -85,7 +85,7 @@ describe("@fragiola/pivot-table-vue", () => {
         mirrors(virtual, coreVirtual);
         expect(
             Object.keys(dragAndDrop).filter((name) => !(name in coreDrag)),
-        ).toEqual(["DropIndicator"]);
+        ).toEqual(["DragPreview", "DropIndicator"]);
         expect(
             Object.keys(virtual).filter((name) => !(name in coreVirtual)),
         ).toEqual(["useVirtualWindow"]);

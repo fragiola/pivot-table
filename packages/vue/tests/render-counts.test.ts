@@ -2,7 +2,8 @@
 // renders again only when its own value or attributes change. Collapsing a group renders no cell
 // outside it again (the cells it moves update their position, never their content); changing one
 // filter value renders only the cells whose value changed; a drag's frame renders only the drop
-// indicator; a focus move only the two stops; a new page-size nothing; `usePivotTableState` only
+// indicator, and a pointer move that keeps the place only the drag preview; a focus move only the
+// two stops; a new page-size nothing; `usePivotTableState` only
 // when its selection changes.
 import { fireEvent } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -187,6 +188,101 @@ describe("a drag frame", () => {
             "format",
             "genre",
         ]);
+    });
+});
+
+describe("a pointer move", () => {
+    let frames: FrameRequestCallback[] = [];
+    beforeEach(() => {
+        frames = [];
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+            function layout(this: Element) {
+                const area = this.closest('[data-pivot-table-part="area"]');
+                const top =
+                    AREAS.indexOf(area?.getAttribute("data-area") as never) *
+                    100;
+                if (this === area || !area) {
+                    return {
+                        top,
+                        bottom: top + 100,
+                        left: 0,
+                        right: 600,
+                    } as DOMRect;
+                }
+                const j = [...area.children].indexOf(this);
+                return {
+                    top: top + 10,
+                    bottom: top + 40,
+                    left: 10 + j * 60,
+                    right: 60 + j * 60,
+                } as DOMRect;
+            },
+        );
+        vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+            frames.push(cb);
+            return frames.length;
+        });
+        vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+    const move = (target: Element, type: string, x: number, y: number) => {
+        target.dispatchEvent(
+            new PointerEvent(type, {
+                bubbles: true,
+                clientX: x,
+                clientY: y,
+                pointerId: 1,
+                isPrimary: true,
+                button: 0,
+            }),
+        );
+        const now = frames;
+        frames = [];
+        for (const cb of now) cb(0);
+    };
+
+    it("renders only the drag preview when the place stays", async () => {
+        const model = modelOf({}, { features: [dragAndDrop()] });
+        await mountApp(
+            { model },
+            {
+                mixins,
+                component: view(
+                    "Previewed",
+                    `<App :model="model"><DropIndicator area="rows" /><DragPreview><PreviewChip /></DragPreview></App>`,
+                    {
+                        props: ["model"],
+                        components: {
+                            App,
+                            PreviewChip: view(
+                                "PreviewChip",
+                                "<span>chip</span>",
+                            ),
+                        },
+                    },
+                ),
+            },
+        );
+        const root = parts("root")[0] as HTMLElement;
+        const field = document.querySelector(
+            '[data-field="format"]',
+        ) as Element;
+        move(field, "pointerdown", 20, 20);
+        move(root, "pointermove", 25, 120);
+        move(root, "pointermove", 66, 120);
+        await flush();
+        const preview = parts("drag-preview")[0] as HTMLElement;
+        const before = preview.style.transform;
+        // between branch and genre still: the place is the same
+        const { byName } = await countRenders(() =>
+            move(root, "pointermove", 68, 125),
+        );
+        expect(preview.style.transform).not.toBe(before);
+        expect(byName).toEqual({ PivotTableDragPreview: 1 });
+        move(root, "pointerup", 68, 125);
+        await flush();
     });
 });
 
