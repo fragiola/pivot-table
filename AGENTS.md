@@ -23,7 +23,7 @@ rendering; each framework has a thin adapter.
 | `packages/core` | `@fragiola/pivot-table` | the pivot configuration document (v1) and its JSON Schema, the records source and the fields configuration, the aggregators, the staged computation, the model and its command bus (commands with JSON Schemas, `get`/`is` keys), the engine (cell keyboard, focus, part attributes, announcements as data), the feature registry with `dragAndDrop()` and `virtualization()`, and the `/derive`, `/export` and `/aggregators/stats` subpaths | DOM only, zero runtime deps |
 | `packages/react`, `packages/vue`, `packages/angular` | `@fragiola/pivot-table-react`, `-vue`, `-angular` | the primitives and part hooks over the core, the core re-exported (Epics 2-4) | the core (`workspace:*`, published as the exact version); the framework as a peer |
 | `apps/playground` | `playground`, private | the dev app: every example in place, dev-only scenarios, the bare and stress fixtures for Playwright | the React adapter |
-| `examples/shared`, `examples/react`, `examples/vue` | `examples-shared`, `examples-react`, `examples-vue`, private | the examples' metadata, themes, embed protocol, manifest, loaders and Playwright specs; the React and the Vue embed apps and their examples | the React adapter; the Vue adapter |
+| `examples/shared`, `examples/react`, `examples/vue`, `examples/angular` | `examples-shared`, `examples-react`, `examples-vue`, `examples-angular`, private | the examples' metadata, themes, embed protocol, manifest, loaders and Playwright specs; the React, Vue and Angular embed apps and their examples | the React adapter; the Vue adapter; the Angular adapter |
 | `site` | `site`, private | the site export (fragiola.com/pivot-table, contract v1.9) with the docs, and the repository's script tests | the examples apps (built into the export) |
 
 Today `packages/core` (the document, the records and fields, the aggregators with
@@ -34,8 +34,14 @@ primitives and part hooks, [The React adapter](#the-react-adapter)), `packages/v
 primitives and composables in Vue, [The Vue adapter](#the-vue-adapter)), `packages/angular` (the
 same parts as directives and injection functions in zoneless Angular,
 [The Angular adapter](#the-angular-adapter)), `apps/playground`,
-`examples/shared`, `examples/react` and `examples/vue` ([The examples](#the-examples)) and `site` (the site export,
-the docs and the script tests, [The site export](#the-site-export)) exist.
+`examples/shared`, `examples/react`, `examples/vue` and `examples/angular`
+([The examples](#the-examples)) and `site` (the site export, the docs in React, Vue and Angular and
+the script tests, [The site export](#the-site-export)) exist.
+
+**v1 is complete** (Epics #5, #9, #12 and #15): the core, the React, Vue and Angular adapters,
+every example in each framework against the same e2e suite, and the docs. It reaches people on
+fragiola.com first, through its registration in www (fragiola/www#110); it is **not on npm** (D12:
+no release workflow, every package `0.0.0`).
 
 ## Non-negotiable rules
 
@@ -610,7 +616,8 @@ entry the others share, and the same file names (`.directive.ts`) under `src/lib
   ng-packagr, then `scripts/check-dist.ts` (Query Builder's) drops ng-packagr's manifests from
   `dist` and checks the bundles import only Angular, the core and the package. The pins are Query
   Builder's (Angular 22.2.6, `@angular/build` 22.2.7, ng-packagr 22.2.6, Analog 2.9.7); the smoke
-  app takes them from `packages/angular` until `examples/angular` exists (Issue #14), as Vue's did.
+  app took them from `packages/angular` until `examples/angular` came (Issue #14): now they are
+  `examples/angular`'s, what an Angular app installs, as Vue's are `examples/vue`'s.
 - **Source layout as Query Builder's** (Issue #13): the root entry in `src/` (`src/public-api.ts`,
   `src/lib/{directives,inject,utils}`), each secondary entry point a folder of its own at the
   package's root (`drag-and-drop/`, `virtualization/`, `derive/`, `export/`, `aggregators/stats/`),
@@ -654,6 +661,38 @@ entry the others share, and the same file names (`.directive.ts`) under `src/lib
   guards the Angular bundles (`ANGULAR_SUBPATHS`, the root `fesm2022/fragiola-pivot-table-angular.mjs`,
   sources by package folder, the `internal` bundle followed by name) and every entry's bare imports:
   no entry imports another subpath by name (`@fragiola/pivot-table/virtualization`, the adapter's own).
+- **The Angular examples: a component per row, header and cell** (Issue #14, #13's decision on
+  embedded views): each example's `index.ts` holds the root and the table, and its `tr`s are
+  `<tr *pivotTableRows="let row" [pivotTableRow]="row.rowIndex" tableRow>`; `table-row.ts` stamps
+  the row's parts (`*pivotTableRowCell`) with `[headerCell]` and `[tableCell]` OnPush components
+  on the `th` and `td`, reading `inject(PivotTableHeaderCell).state` / `inject(PivotTableCell).state`.
+  A header's indentation is a host `[style]` from a `computed` with an `equal` on `--depth`, so a
+  focus move or a collapse refreshes no row. React's contexts are `InjectionToken`s in a sibling
+  `.ts` (`heatmap/scope.ts` a `Signal<Scope>`, `drill-down/drill.ts`); a component standing for a
+  fragment, or one in a `fill` example's height chain (`large-data`), is `host: { class: "contents" }`
+  (the only host class the copies test allows). `controlled-and-persistence` writes `[config]` +
+  `(configChange)` (it saves every change; the file shows the `[(config)]` form).
+- **`styles.ts` is React's, a style type of its own** (Issue #14): Angular has no `CSSProperties`,
+  so React's `import type { CSSProperties } from "react"` becomes a local
+  `type CSSProperties = Record<string, string | number>` (what `[style]` takes);
+  `tests/examples.test.ts` checks every copy through that one change.
+- **The Angular kit is Query Builder's, Calendar's dialog and a new kbd** (Issue #14): badge,
+  clickable, fields, text, checkbox, field, popover, segmented control, select and switch from Query
+  Builder's `examples/angular`, the dialog and its layer parts from Calendar's, `kbd` (`kitKbd`,
+  `kitKbdGroup`) new; the switch takes its `[kitFieldChoice]`'s control id, so the field's label
+  names it (as Vue's). The embed is Calendar's Angular embed with its overlay promotion.
+- **The heatmap spec polls the scope change** (Issue #14): a click on a scope radio updates an app
+  signal, which zoneless Angular renders in its own scheduler's turn, after Playwright's `click`
+  returns; the spec reads the count with `expect.poll` instead of once (no framework is slower to
+  a person's eye).
+- **The docs show Angular beside React and Vue** (Issue #14): a `<Framework name="angular">` after
+  each `<Framework name="vue">`, standalone OnPush components with inline templates, the rows and
+  cells components of their own; `api/angular.mdx` ("Angular directives", after "Vue primitives")
+  maps React's props and lists every directive (selector, inputs, outputs, `exportAs`), structural
+  template, injection function and type; `tests/docs-reference.test.ts`'s Angular block keeps it
+  equal to the sources, and its subpath check covers `packages/angular/<subpath>/public-api.ts`. A
+  `(keydown)` that must hear after the engine sits on an element around the root. The site keywords
+  trade `crosstab` for `angular` (eight at most); the landing's title names the three frameworks.
 
 ## The site export
 
@@ -661,7 +700,7 @@ entry the others share, and the same file names (`.directive.ts`) under `src/lib
 --out <dir>` writes what fragiola.com builds `/pivot-table` from, and `pnpm site:dev` serves the
 embed with hot reload on **5199** for www in dev. Contract: `../www/CONTRACT.md` **v1.9**.
 
-- **Files**: `project.json` (`frameworks: ["react", "vue"]`; Angular joins with its Epic), `examples.json`
+- **Files**: `project.json` (`frameworks: ["react", "vue", "angular"]`), `examples.json`
   (the levels `basics`, `interaction`, `data` and the five themes), `docs/config.json` (the sidebar:
   Getting started, Concepts, Guides, API: primitives, API: core, More), `docs/**/*.mdx`, `export.ts`
   (builds the packages and each framework's embed for `<base>/embed/<framework>/`, copies the docs,
@@ -677,16 +716,18 @@ embed with hot reload on **5199** for www in dev. Contract: `../www/CONTRACT.md`
   sources: every export of the React package and its feature entries, each part's exact `## Props`
   and `## State` rows and part name, each hook's section and fields, every `get`/`is` key, model
   member, option, field, line and error code, every engine and feature key, the document's fields,
-  every aggregator and subpath export, the React mirrors of the subpaths, every example linked and
-  every example's `docs` link a page), `tests/dev-proxy.test.ts`.
+  every aggregator and subpath export, the React, Vue and Angular mirrors of the subpaths, every
+  example linked and every example's `docs` link a page; its Vue and Angular blocks keep
+  `api/vue.mdx` and `api/angular.mdx` equal to those packages), `tests/dev-proxy.test.ts`.
 - **Docs**: no page lists a limitation or a missing feature; what is missing is tracked locally in
   `~/organizations/fragiola/todo/pivot-table.md`. `api/commands.mdx` is generated (`check:commands`).
 
 ## The examples
 
 `examples/shared` (`examples-shared`, private, imports no framework) holds what every framework's
-examples share; `examples/react` (`examples-react`) is the React embed app and `examples/vue`
-(`examples-vue`, Epic #12) the Vue one, every example id in single-file components; `apps/playground`
+examples share; `examples/react` (`examples-react`) is the React embed app, `examples/vue`
+(`examples-vue`, Epic #12) the Vue one, every example id in single-file components, and
+`examples/angular` (`examples-angular`, Epic #15) the Angular one, in standalone components; `apps/playground`
 renders the React examples in place. All from Query Builder's (itself Calendar's), with the guidelines'
 `docs/site.md#examples`; `examples/react/src/examples/README.md` is the authoring guide.
 
@@ -708,7 +749,7 @@ renders the React examples in place. All from Query Builder's (itself Calendar's
   `--pt-header-weight`, `--pt-header-case`, `--pt-toggle-size`, `--pt-drop-width`, `--pt-shadow`,
   `--pt-motion`, `--pt-focus-width`; per palette `--pt-line`, `--pt-header-bg`, `--pt-cell-bg`,
   `--pt-total-bg`, `--pt-hover-bg`, `--pt-drop`, `--pt-heat` (the palette values are Query
-  Builder's). `tests/themes.test.ts` (both packages) and `e2e/themes.spec.ts` hold the contract.
+  Builder's). `tests/themes.test.ts` (each app) and `e2e/themes.spec.ts` hold the contract.
 - **Fragiola UI is vendored** (`examples/react/scripts/vendor-fragiola.ts`, `pnpm --filter
   examples-react vendor`, committed copies, `#/` imports): badge, checkbox, clickable, dialog, field,
   input, kbd, popover, segmented-control, select, separator, switch, text and their dependencies.
@@ -716,20 +757,28 @@ renders the React examples in place. All from Query Builder's (itself Calendar's
   `resize` / `theme` messages, and overlay promotion (`overlay-promotion.ts`, Calendar's port of
   `../ui`'s): drill-down's records dialog, opened from code by a cell, is promoted over the site's
   page. `EMBED_BASE` / `EMBED_OUT_DIR` build it for the site export (#8) and the e2e server.
-  `examples/vue/src/embed/` is the same embed in Vue (Calendar's), with the same protocol, markup
-  and overlay promotion.
+  `examples/vue/src/embed/` and `examples/angular/src/embed/` are the same embed in Vue and in
+  Angular (Calendar's), with the same protocol, markup and overlay promotion.
 - **The Vue app** (`examples/vue`, Issue #11): each example is `src/examples/<slug>/index.vue` and
   its SFCs, `styles.ts`, the framework-free siblings and `_kit/` copied from React's (the Vue
   package for the React one), checked by `tests/examples.test.ts`; the Fragiola UI kit as Vue ports
   over Reka UI (`src/components`, `tests/vendored.test.ts`); `vue-tsc` on TypeScript 6.0.3 for its
   `typecheck`. Its versions are the Vue smoke app's pins (`check:package`).
+- **The Angular app** (`examples/angular`, Issue #14, Query Builder's): each example is
+  `src/examples/<slug>/index.ts` (default-exporting an OnPush standalone component) and its
+  components, each row (`[tableRow]` on the `tr`), header (`[headerCell]`) and cell (`[tableCell]`)
+  an OnPush component of its own on its element; `styles.ts`, the siblings and `_kit/` copied from
+  React's, checked by `tests/examples.test.ts`; the kit as Angular directives and components
+  (Query Builder's and Calendar's, a new `kbd`; `tests/vendored.test.ts`); zoneless, `ngc` on
+  TypeScript 6.0.3 for its `typecheck`. Its versions are the Angular smoke app's pins.
 - **E2E**: the shared specs (`examples/shared/e2e`: smoke with axe in the five themes and a Reset,
   the iframe protocol, the themes' shapes, `examples/<slug>.spec.ts`) run against
   `examples/react`'s production build (`examplesE2eConfig("react")`, port 4330, base
-  `/pivot-table/embed/react/`), and against `examples/vue`'s (`examplesE2eConfig("vue")`, port
-  4331, base `/pivot-table/embed/vue/`). They reach the examples only through part attributes,
-  roles, accessible names, text and test ids. React and Vue are `COMPLETE_FRAMEWORKS` members: a
-  missing example fails. The playground's suite (`apps/playground/e2e`) renders every example and scenario in the
+  `/pivot-table/embed/react/`), against `examples/vue`'s (`examplesE2eConfig("vue")`, port
+  4331, base `/pivot-table/embed/vue/`) and against `examples/angular`'s
+  (`examplesE2eConfig("angular")`, port 4332, base `/pivot-table/embed/angular/`). They reach the
+  examples only through part attributes, roles, accessible names, text and test ids. React, Vue and
+  Angular are the `COMPLETE_FRAMEWORKS`: a missing example fails. The playground's suite (`apps/playground/e2e`) renders every example and scenario in the
   shell and drives the fixtures: `fixtures/bare` (no feature, native elements: roles, keyboard,
   toggles, announcements, axe) and `fixtures/stress` (`dragAndDrop()` + `virtualization()` over
   20,000 records).
@@ -772,18 +821,18 @@ renders the React examples in place. All from Query Builder's (itself Calendar's
 | `pnpm check:layout` | the source layout check (`scripts/check-layout.ts`, from Dockable through Query Builder): every tracked name kebab-case, a package's `src/` root holds only its entries |
 | `pnpm check:commands` | builds the core and fails when `site/docs/api/commands.mdx` differs from what `packages/core/scripts/generate-command-docs.ts` writes from the catalogue (every example run on a sample); `pnpm --filter @fragiola/pivot-table generate:commands` rewrites it |
 | `pnpm check:fix` | Biome check with auto-fix |
-| `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit; `packages/vue` and `examples/vue`: `vue-tsc` on TypeScript 6.0.3) |
-| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock), `react` and `vue` (jsdom, the core from its sources; the server test in node; Vue's templates compiled at runtime), the examples apps' contract tests (`examples-shared`, `examples-react`, `examples-vue`, `playground`) and `site` (the repository's script tests) |
+| `pnpm typecheck` | `pnpm -r typecheck` (TypeScript 7, no emit; `packages/vue` and `examples/vue`: `vue-tsc` on TypeScript 6.0.3; `packages/angular` and `examples/angular`: `ngc` on TypeScript 6.0.3, strict templates) |
+| `pnpm test` | Vitest projects: `core` (node; jsdom per file with a docblock), `react`, `vue` and `angular` (jsdom, the core from its sources; the server test in node; Vue's templates compiled at runtime; Angular's components by the Analog plugin, TestBed zoneless), the examples apps' contract tests (`examples-shared`, `examples-react`, `examples-vue`, `examples-angular`, `playground`) and `site` (the repository's script tests) |
 | `pnpm bench` | the benches (`**/*.bench.ts`), a report: no median fails it |
 | `pnpm build` | `pnpm -r build` (tsdown), then `scripts/check-dts.ts` (no `any` in the built declarations) and `scripts/check-bundle.ts` (the bundle guard, the core's and the adapters' entries: the root carries no subpath's code, a subpath no other's, by source maps) |
 | `pnpm size` | the min + gzip size of every public entry and built file, a report: after `pnpm build`; no size fails it |
-| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`), checks an adapter pins the core at its exact version, and runs its smoke app (a scratch app outside the workspace that installs the adapter's tarball only, typechecks, builds and loads its dev server: React's a Vite + React app; Vue's a Vite + Vue app of single-file components checked by `vue-tsc` against the published types; React's pins the React package's devDependencies, Vue's examples/vue's) |
+| `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`), checks an adapter pins the core at its exact version, and runs its smoke app (a scratch app outside the workspace that installs the adapter's tarball only, typechecks, builds and loads its dev server: React's a Vite + React app; Vue's a Vite + Vue app of single-file components checked by `vue-tsc` against the published types; Angular's a zoneless Vite + Angular app of standalone components checked by `ngc` with strict templates; React's pins the React package's devDependencies, Vue's examples/vue's, Angular's examples/angular's) |
 | `pnpm changeset` | adds a changeset: every PR that changes what a package ships (`changedFilePatterns` in `.changeset/config.json`) carries one; every package is in one `fixed` group (`@fragiola/*`) |
 | `pnpm release:version` | `changeset version`: only a release workflow runs it (none yet: releasing comes after the user validates the library on fragiola.com) |
 | `pnpm dev` | the playground (`apps/playground`, port 5173): every example in place with hot reload and the five themes, the scenarios, the fixtures |
 | `pnpm site:export --base /pivot-table --out <dir>` | the site export (contract v1.9): builds the packages and the embed, writes the docs, manifest and gallery config, validates the output and exits non-zero on any problem; it only replaces a previous export |
-| `pnpm site:dev` | the embeds with hot reload under `/pivot-table/embed/react/` and `/pivot-table/embed/vue/` behind one proxy on port 5199 (`--base`, `--port`), for www in dev |
-| `pnpm e2e` | the Playwright suites, one after another: the playground's (`apps/playground`), then each examples app's (`examples/react`, `examples/vue`: each builds its embed against the packages' `dist`, so build them first); Chromium; `@playwright/test` 1.65.1 |
+| `pnpm site:dev` | the embeds with hot reload under `/pivot-table/embed/react/`, `/pivot-table/embed/vue/` and `/pivot-table/embed/angular/` behind one proxy on port 5199 (`--base`, `--port`), for www in dev |
+| `pnpm e2e` | the Playwright suites, one after another: the playground's (`apps/playground`), then each examples app's (`examples/react`, `examples/vue`, `examples/angular`: each builds its embed against the packages' `dist`, so build them first); Chromium; `@playwright/test` 1.65.1 |
 
 ## CI
 
@@ -807,7 +856,7 @@ that is. Jobs:
   `--no-renames`.
 - **E2E (playground)** and **E2E (examples <framework>)** run in
   `mcr.microsoft.com/playwright:v<version>-noble` (`--user 1001`), its tag the version of
-  `@playwright/test` the apps pin (1.65.1: `apps/playground`, `examples/shared`, `examples/react`, `examples/vue`),
+  `@playwright/test` the apps pin (1.65.1: `apps/playground`, `examples/shared`, `examples/react`, `examples/vue`, `examples/angular`),
   with no browser install. The examples job builds the packages first.
 - **Site export** runs `pnpm site:export --base /pivot-table --out "$RUNNER_TEMP/site-export"`
   (no `../www` in CI: the pinned contract version).
@@ -837,6 +886,10 @@ examples/react/     examples-react          src/examples/<slug>/ and _kit/, src/
 examples/vue/       examples-vue            src/examples/<slug>/ (index.vue and SFCs) and _kit/, src/embed/ (main,
                                             overlay promotion), src/components (the Fragiola UI kit over Reka UI),
                                             src/lib|styles (copies of React's), tests/ (examples, themes, vendored)
+examples/angular/   examples-angular        src/examples/<slug>/ (index.ts and its standalone components) and _kit/,
+                                            src/embed/ (main, overlay promotion), src/components (the Fragiola UI kit
+                                            as Angular directives and components), src/lib|styles (copies of React's),
+                                            tests/ (examples, themes, vendored)
 packages/react/     @fragiola/pivot-table-react  src/: components/, hooks/, utils/, parts.ts, context.ts, and the
                                             subpaths drag-and-drop/, virtualization/, derive/, export/,
                                             aggregators/stats/; tests/ by behaviour (pivot-table.tsx: the

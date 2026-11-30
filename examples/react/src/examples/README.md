@@ -58,9 +58,10 @@ in sidebar order; the site export contract calls a category a `level`).
    `data-pivot-table-part`, the position and state attributes (`data-row-index`, `data-axis`,
    `data-collapsed`, …), roles, accessible names, text and test ids, so every framework's embed
    runs it unchanged.
-4. Write it in `examples/vue` too (`index.vue` and its single-file components, the same
-   `styles.ts`), and in Angular's app once it exists: a framework of `COMPLETE_FRAMEWORKS`
-   (`examples/shared/e2e/available.ts`, React and Vue) that lacks it fails its spec.
+4. Write it in `examples/vue` too (`index.vue` and its single-file components) and in
+   `examples/angular` (`index.ts` and its standalone components, each row and cell an OnPush
+   component of its own), the same `styles.ts`: a framework of `COMPLETE_FRAMEWORKS`
+   (`examples/shared/e2e/available.ts`: React, Vue and Angular) that lacks it fails its spec.
 
 ## Anatomy of an example
 
