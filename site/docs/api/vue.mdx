@@ -154,7 +154,7 @@ computed refs: a template unwraps them when you destructure them (`v-bind="props
 | composable | gives |
 | --- | --- |
 | `usePivotTable<T, F>()` | `UsePivotTableResult<T, F>`: `{ model, engine }`, no reactive state |
-| `usePivotTableState<T, F, S>(selector, { isEqual?, model? })` | a `ComputedRef<S>` of `selector(model)`, changed only when the selection changes |
+| `usePivotTableState<T, F, S>(selector, options?: UsePivotTableStateOptions)` | a `ComputedRef<S>` of `selector(model)`, changed only when the selection changes |
 | `useField<T>(field)` | `UseFieldResult<T>`: `{ state, props }`, `state` a `ComputedRef<FieldState<T>>` |
 | `useValue<T>(valueId)` | `UseValueResult<T>`: `{ state, props }`, `state` a `ComputedRef<ValueState<T>>` |
 | `useHeaderCell(cell)` | `UseHeaderCellResult`: `{ state, props }` of a `HeaderGridCell`, `state` a `ComputedRef<HeaderCellState>` |
@@ -210,6 +210,7 @@ Every type of the core comes with the package. Its own:
 | `CellProps`, `CellSlots`, `CellState`, `ValueGridCell` | `PivotTable.Cell`'s, and the cell part of a row |
 | `DropIndicatorProps`, `DropIndicatorSlots`, `DropIndicatorState` | `DropIndicator`'s, from `@fragiola/pivot-table-vue/drag-and-drop` |
 | `UsePivotTableResult`, `UseFieldResult`, `UseValueResult`, `UseHeaderCellResult`, `UseCellResult`, `UseGroupToggleResult`, `UseFieldFilterResult`, `UseValueControlsResult`, `UseOrderControlResult` | what the composables give |
+| `UsePivotTableStateOptions` | the options of `usePivotTableState`: `isEqual`, `model` |
 | `FieldState`, `ValueState`, `GroupToggleState`, `FieldFilterState`, `ValueControlsState`, `OrderControlState` | the composables' state |
 | `PivotTableRef`, `PivotTableHandle` | `createPivotTableRef`'s ref and its `current` |
 | `TypedPivotTable` | `typedPivotTable`'s namespace |

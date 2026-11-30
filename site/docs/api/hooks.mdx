@@ -131,6 +131,8 @@ same, so selecting a key's result needs no `isEqual`; a selector that builds a n
 does. Keep the selector pure. Reading `model.get(...)` straight in render, through
 `usePivotTable`, would show a stale value until the component renders for another reason.
 
+Its options, a `UsePivotTableStateOptions<T, F, S>`:
+
 | option | type | description |
 | --- | --- | --- |
 | `isEqual` | `(a: S, b: S) => boolean` | whether two selections are the same, so the component does not re-render (`Object.is`) |

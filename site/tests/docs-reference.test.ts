@@ -283,7 +283,7 @@ describe("the React reference", () => {
             ...exportedNames(index),
             ...exportedNames(virtualizationEntry),
         ].filter((name) => /^use[A-Z]/.test(name));
-        expect(hooks.length).toBe(11);
+        expect(hooks.length).toBe(12);
         for (const hook of hooks) {
             expect(mdx, `## ${hook} on api/hooks.mdx`).toMatch(
                 new RegExp(`^## \`?${hook}\`?$`, "m"),

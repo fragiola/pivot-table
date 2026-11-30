@@ -217,7 +217,7 @@ directive of yours that writes them on its host.
 | injection function | gives |
 | --- | --- |
 | `injectPivotTable<T, F>()` | `InjectPivotTableResult<T, F>`: `{ model, engine }`, each a signal, another value only for another model |
-| `injectPivotTableState<T, F, S>(selector, { isEqual?, model? })` | a `Signal<S>` of `selector(model)`, changed only when the selection changes |
+| `injectPivotTableState<T, F, S>(selector, options?: InjectPivotTableStateOptions)` | a `Signal<S>` of `selector(model)`, changed only when the selection changes |
 | `injectField<T>(field)` | `InjectFieldResult<T>`: `{ state, props, style }`, `state` a `Signal<FieldState<T>>` |
 | `injectValue<T>(valueId)` | `InjectValueResult<T>`: `{ state, props }`, `state` a `Signal<ValueState<T>>` |
 | `injectHeaderCell(cell)` | `InjectHeaderCellResult`: `{ state, props, style }` of a `HeaderGridCell`, `state` a `Signal<HeaderCellState>` |
@@ -298,6 +298,7 @@ Every type of the core comes with the package. Its own:
 | `ValueControlsState`, `InjectValueControlsResult` | `injectValueControls`' state and result |
 | `OrderControlState`, `InjectOrderControlResult` | `injectOrderControl`'s state and result |
 | `InjectPivotTableResult` | what `injectPivotTable` gives |
+| `InjectPivotTableStateOptions` | the options of `injectPivotTableState`: `isEqual`, `model` |
 | `PivotTableRef`, `PivotTableHandle` | `createPivotTableRef`'s ref and its `current` |
 | `ValueOrGetter` | an entity as an injection function takes it: a value or a getter |
 | `Attributes` | the attributes a part (and an injection function's `props`) holds, with no absent key |
