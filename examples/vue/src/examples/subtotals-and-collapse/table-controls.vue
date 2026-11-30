@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { usePivotTable } from "@fragiola/pivot-table-vue";
+import { usePivotTable, usePivotTableState } from "@fragiola/pivot-table-vue";
 import { ChevronsDownUp, ChevronsUpDown } from "@lucide/vue";
-import { ref } from "vue";
 import { Clickable } from "#/components/atoms/clickable";
 import { Field } from "#/components/ui/field";
 import { Switch } from "#/components/ui/switch";
@@ -18,12 +17,12 @@ const TOTALS = [
 
 type TotalKey = (typeof TOTALS)[number]["key"];
 
-const { subtotals, rows, cols } = model.get("pivot-table-json").totals;
-const totals = ref({ subtotals, rows, cols });
+const totals = usePivotTableState(
+    (model) => model.get("pivot-table-json").totals,
+);
 
 function set(key: TotalKey, on: boolean) {
-    const result = model.run("totals.set", { [key]: on });
-    if (result.ok) totals.value = result.value;
+    model.run("totals.set", { [key]: on });
 }
 
 function collapseAll() {

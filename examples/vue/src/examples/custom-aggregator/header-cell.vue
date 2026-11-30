@@ -3,9 +3,8 @@ import {
     type HeaderGridCell,
     PivotTable,
     useHeaderCell,
-    usePivotTable,
+    usePivotTableState,
 } from "@fragiola/pivot-table-vue";
-import { computed } from "vue";
 import { headerLabel, valueLabel } from "../_kit/fields";
 import GroupToggle from "./group-toggle.vue";
 import * as styles from "./styles";
@@ -18,9 +17,9 @@ const LABELS: Readonly<Record<string, string>> = {
 
 // A header's label, after its collapse toggle when it is a group; its indentation reads its state.
 const props = defineProps<{ cell: HeaderGridCell }>();
-const { model } = usePivotTable();
 const { state } = useHeaderCell(() => props.cell);
-const label = computed(() => {
+// the label is a selection of the model: it changes only when the words do
+const label = usePivotTableState((model) => {
     const config = model.get("pivot-table-json");
     const value = config.values.find((each) => each.id === state.value.valueId);
     return state.value.kind === "value" && value

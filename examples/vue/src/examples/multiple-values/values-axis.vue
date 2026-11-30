@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { type Axis, usePivotTable } from "@fragiola/pivot-table-vue";
-import { ref } from "vue";
+import { usePivotTable, usePivotTableState } from "@fragiola/pivot-table-vue";
 import { SegmentedControl } from "#/components/ui/segmented-control";
 
 // Where the values go: a header level of the columns, or of the rows.
-const props = defineProps<{ initial: Axis }>();
 const { model } = usePivotTable();
-const axis = ref<Axis>(props.initial);
+const axis = usePivotTableState(
+    (model) => model.get("pivot-table-json").valuesAxis,
+);
 
 const AXES = [
     { value: "cols", label: "Across" },
@@ -15,7 +15,7 @@ const AXES = [
 
 function setAxis(value: unknown) {
     if (value !== "rows" && value !== "cols") return;
-    if (model.run("values.set-axis", { axis: value }).ok) axis.value = value;
+    model.run("values.set-axis", { axis: value });
 }
 </script>
 

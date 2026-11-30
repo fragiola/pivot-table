@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
     useCell,
-    usePivotTable,
+    usePivotTableState,
     type ValueGridCell,
 } from "@fragiola/pivot-table-vue";
 import { computed, inject } from "vue";
@@ -14,11 +14,12 @@ import * as styles from "./styles";
 const props = defineProps<{ cell: ValueGridCell }>();
 const { state, props: cellProps } = useCell(() => props.cell);
 const drill = inject(DRILL, () => {});
-const { model } = usePivotTable();
+// the values, a selection of the model: a new aggregator or field shows at once
+const values = usePivotTableState(
+    (model) => model.get("pivot-table-json").values,
+);
 const text = computed(() => {
-    const value = model
-        .get("pivot-table-json")
-        .values.find((each) => each.id === state.value.valueId);
+    const value = values.value.find((each) => each.id === state.value.valueId);
     return formatValue(
         state.value.value,
         styleOf(state.value.kind, value?.fields ?? []),

@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { usePivotTable } from "@fragiola/pivot-table-vue";
-import { ref } from "vue";
+import { usePivotTable, usePivotTableState } from "@fragiola/pivot-table-vue";
 import { SegmentedControl } from "#/components/ui/segmented-control";
 
-type RowLayout = "tabular" | "compact";
-
 // The row layout: a column per row field, or one tree column.
-const props = defineProps<{ initial: RowLayout }>();
 const { model } = usePivotTable();
-const layout = ref<RowLayout>(props.initial);
+const layout = usePivotTableState(
+    (model) => model.get("pivot-table-json").rowLayout,
+);
 
 const LAYOUTS = [
     { value: "tabular", label: "Tabular" },
@@ -17,7 +15,7 @@ const LAYOUTS = [
 
 function setLayout(value: unknown) {
     if (value !== "tabular" && value !== "compact") return;
-    if (model.run("layout.set", { rowLayout: value }).ok) layout.value = value;
+    model.run("layout.set", { rowLayout: value });
 }
 </script>
 

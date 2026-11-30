@@ -19,7 +19,7 @@ import {
     toTsv,
 } from "@fragiola/pivot-table-react/export";
 import { ChevronRight, ClipboardCopy, Download } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Clickable } from "#/components/atoms/clickable";
 import { headerLabel, SALES_FIELDS, valueLabel } from "../_kit/fields";
 import { formatValue, styleOf } from "../_kit/format";
@@ -60,12 +60,14 @@ export default function Export() {
     const [model] = useState(() =>
         createPivotTableModel(CONFIG, { records: SALES, fields: SALES_FIELDS }),
     );
-    // the CSV, written again after every change of the table
-    const csv = useSyncExternalStore(model.subscribe, () =>
-        toCsv(model.get("table"), {
-            format: formatFor(model),
-            guardFormulas: true,
-        }),
+    // the CSV, a selection of the model: written again after every change of the table
+    const csv = usePivotTableState(
+        (each) =>
+            toCsv(each.get("table"), {
+                format: formatFor(each),
+                guardFormulas: true,
+            }),
+        { model },
     );
     const [status, setStatus] = useState("");
     const tsv = () =>
