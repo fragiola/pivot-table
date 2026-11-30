@@ -188,6 +188,10 @@
                 {
                     "label": "Vue primitives",
                     "path": "api/vue"
+                },
+                {
+                    "label": "Angular directives",
+                    "path": "api/angular"
                 }
             ]
         },
