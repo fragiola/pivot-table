@@ -1,0 +1,149 @@
+{
+    "name": "@fragiola/pivot-table-angular",
+    "version": "0.0.0",
+    "description": "Composable, headless Angular directives and injection functions for @fragiola/pivot-table: an accessible pivot table you assemble and style yourself.",
+    "keywords": [
+        "angular",
+        "pivot-table",
+        "pivot",
+        "crosstab",
+        "headless",
+        "accessibility"
+    ],
+    "license": "MIT",
+    "type": "module",
+    "author": {
+        "name": "Mauro de Souza",
+        "email": "maurodesouza.me@gmail.com",
+        "url": "https://github.com/maurodesouza"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/fragiola/pivot-table.git",
+        "directory": "packages/angular"
+    },
+    "homepage": "https://fragiola.com/pivot-table",
+    "bugs": {
+        "url": "https://github.com/fragiola/pivot-table/issues"
+    },
+    "sideEffects": false,
+    "exports": {
+        ".": {
+            "@fragiola/source": "./src/public-api.ts",
+            "types": "./dist/types/fragiola-pivot-table-angular.d.ts",
+            "import": "./dist/fesm2022/fragiola-pivot-table-angular.mjs",
+            "default": "./dist/fesm2022/fragiola-pivot-table-angular.mjs"
+        },
+        "./internal": {
+            "@fragiola/source": "./internal/public-api.ts",
+            "types": "./dist/types/fragiola-pivot-table-angular-internal.d.ts",
+            "import": "./dist/fesm2022/fragiola-pivot-table-angular-internal.mjs",
+            "default": "./dist/fesm2022/fragiola-pivot-table-angular-internal.mjs"
+        },
+        "./aggregators/stats": {
+            "@fragiola/source": "./aggregators/stats/public-api.ts",
+            "types": "./dist/types/fragiola-pivot-table-angular-aggregators-stats.d.ts",
+            "import": "./dist/fesm2022/fragiola-pivot-table-angular-aggregators-stats.mjs",
+            "default": "./dist/fesm2022/fragiola-pivot-table-angular-aggregators-stats.mjs"
+        },
+        "./derive": {
+            "@fragiola/source": "./derive/public-api.ts",
+            "types": "./dist/types/fragiola-pivot-table-angular-derive.d.ts",
+            "import": "./dist/fesm2022/fragiola-pivot-table-angular-derive.mjs",
+            "default": "./dist/fesm2022/fragiola-pivot-table-angular-derive.mjs"
+        },
+        "./export": {
+            "@fragiola/source": "./export/public-api.ts",
+            "types": "./dist/types/fragiola-pivot-table-angular-export.d.ts",
+            "import": "./dist/fesm2022/fragiola-pivot-table-angular-export.mjs",
+            "default": "./dist/fesm2022/fragiola-pivot-table-angular-export.mjs"
+        },
+        "./drag-and-drop": {
+            "@fragiola/source": "./drag-and-drop/public-api.ts",
+            "types": "./dist/types/fragiola-pivot-table-angular-drag-and-drop.d.ts",
+            "import": "./dist/fesm2022/fragiola-pivot-table-angular-drag-and-drop.mjs",
+            "default": "./dist/fesm2022/fragiola-pivot-table-angular-drag-and-drop.mjs"
+        },
+        "./virtualization": {
+            "@fragiola/source": "./virtualization/public-api.ts",
+            "types": "./dist/types/fragiola-pivot-table-angular-virtualization.d.ts",
+            "import": "./dist/fesm2022/fragiola-pivot-table-angular-virtualization.mjs",
+            "default": "./dist/fesm2022/fragiola-pivot-table-angular-virtualization.mjs"
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE"
+    ],
+    "publishConfig": {
+        "exports": {
+            ".": {
+                "types": "./dist/types/fragiola-pivot-table-angular.d.ts",
+                "import": "./dist/fesm2022/fragiola-pivot-table-angular.mjs",
+                "default": "./dist/fesm2022/fragiola-pivot-table-angular.mjs"
+            },
+            "./internal": {
+                "types": "./dist/types/fragiola-pivot-table-angular-internal.d.ts",
+                "import": "./dist/fesm2022/fragiola-pivot-table-angular-internal.mjs",
+                "default": "./dist/fesm2022/fragiola-pivot-table-angular-internal.mjs"
+            },
+            "./aggregators/stats": {
+                "types": "./dist/types/fragiola-pivot-table-angular-aggregators-stats.d.ts",
+                "import": "./dist/fesm2022/fragiola-pivot-table-angular-aggregators-stats.mjs",
+                "default": "./dist/fesm2022/fragiola-pivot-table-angular-aggregators-stats.mjs"
+            },
+            "./derive": {
+                "types": "./dist/types/fragiola-pivot-table-angular-derive.d.ts",
+                "import": "./dist/fesm2022/fragiola-pivot-table-angular-derive.mjs",
+                "default": "./dist/fesm2022/fragiola-pivot-table-angular-derive.mjs"
+            },
+            "./export": {
+                "types": "./dist/types/fragiola-pivot-table-angular-export.d.ts",
+                "import": "./dist/fesm2022/fragiola-pivot-table-angular-export.mjs",
+                "default": "./dist/fesm2022/fragiola-pivot-table-angular-export.mjs"
+            },
+            "./drag-and-drop": {
+                "types": "./dist/types/fragiola-pivot-table-angular-drag-and-drop.d.ts",
+                "import": "./dist/fesm2022/fragiola-pivot-table-angular-drag-and-drop.mjs",
+                "default": "./dist/fesm2022/fragiola-pivot-table-angular-drag-and-drop.mjs"
+            },
+            "./virtualization": {
+                "types": "./dist/types/fragiola-pivot-table-angular-virtualization.d.ts",
+                "import": "./dist/fesm2022/fragiola-pivot-table-angular-virtualization.mjs",
+                "default": "./dist/fesm2022/fragiola-pivot-table-angular-virtualization.mjs"
+            },
+            "./package.json": "./package.json"
+        }
+    },
+    "scripts": {
+        "build": "ng-packagr -p ng-package.json -c tsconfig.build.json && node scripts/check-dist.ts",
+        "typecheck": "ngc -p tsconfig.json",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "@fragiola/pivot-table": "workspace:*"
+    },
+    "peerDependencies": {
+        "@angular/core": "^22.0.0"
+    },
+    "devDependencies": {
+        "@analogjs/vite-plugin-angular": "2.9.7",
+        "@analogjs/vitest-angular": "2.9.7",
+        "@angular/build": "22.2.7",
+        "@angular/common": "22.2.6",
+        "@angular/compiler": "22.2.6",
+        "@angular/compiler-cli": "22.2.6",
+        "@angular/core": "22.2.6",
+        "@angular/platform-browser": "22.2.6",
+        "@testing-library/dom": "10.4.2",
+        "jsdom": "31.0.1",
+        "ng-packagr": "22.2.6",
+        "rxjs": "7.8.2",
+        "typescript": "6.0.3",
+        "vite": "8.3.8",
+        "vitest": "5.1.1"
+    }
+}
