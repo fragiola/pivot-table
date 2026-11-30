@@ -19,8 +19,8 @@ export interface UsePivotTableResult<
 /**
  * The enclosing `PivotTable.Root`'s model and engine (the root composable), for the app's own
  * buttons (`model.run`, `model.can`) and the engine's verbs. Call it in `setup`. It is no reactive
- * state: a component that calls it renders again only for its own reasons; read through the part
- * composables for that.
+ * state: a component that calls it renders again only for its own reasons; read what it shows
+ * through `usePivotTableState` or the part composables.
  */
 export function usePivotTable<
     T extends PivotTableTypes = DefaultTypes,

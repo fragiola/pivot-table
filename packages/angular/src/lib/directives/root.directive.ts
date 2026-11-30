@@ -124,30 +124,26 @@ export class PivotTableRoot<
     private synced: { config: unknown; document: unknown } | null = null;
     /** the records last applied (the ones the root's own model was made with) */
     private appliedRecords: unknown;
-    private last: (PivotTableInstance & { pageSize?: number }) | undefined;
+    private last: PivotTableInstance | undefined;
     private readonly application = inject(ApplicationRef);
     private readonly errorHandler = inject(ErrorHandler);
     private queued = false;
 
     /**
-     * the model's engine and store, which the parts read: another one for another model or page
-     * size (not an app's API)
+     * the model's engine and store, which the parts read: another one for another model (not an
+     * app's API); a new page size is applied to the same engine (below)
      */
     readonly instance: Signal<PivotTableInstance> = computed(() => {
         const given = this.pivotTableRoot() || undefined;
         if (!given && !this.own) this.own = untracked(() => this.makeModel());
         const model = (given ?? this.own) as unknown as PivotTableModel;
-        const pageSize = this.pageSize();
-        if (this.last?.model === model && this.last.pageSize === pageSize) {
-            return this.last;
-        }
+        if (this.last?.model === model) return this.last;
         this.last = {
             model,
             engine: createPivotTableEngine(model, {
-                pageSize,
+                pageSize: untracked(this.pageSize),
             }) as unknown as PivotTableEngine,
             store: createViewStore(),
-            ...(pageSize !== undefined && { pageSize }),
         };
         return this.last;
     });
@@ -202,6 +198,12 @@ export class PivotTableRoot<
                     for (const stop of stops) stop();
                 });
             });
+        });
+        // the page size: set on the engine in place, nothing renders again
+        effect(() => {
+            const pageSize = this.pageSize();
+            const { engine } = this.instance();
+            untracked(() => engine.adapter.setOptions({ pageSize }));
         });
         // the controlled document: applied when the input changes (or the model does), on the
         // client only, as React's effects: a server render runs no command

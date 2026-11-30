@@ -2,10 +2,12 @@
 // renders again only when its own value or attributes change. Collapsing a group renders no cell
 // outside it again (the cells it moves update their position, never their content); changing one
 // filter value renders only the cells whose value changed; a drag's frame renders only the drop
-// indicator; a focus move only the two stops.
+// indicator; a focus move only the two stops; a new page-size nothing; `usePivotTableState` only
+// when its selection changes.
 import { fireEvent } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dragAndDrop } from "../src/drag-and-drop";
+import { createPivotTableRef, usePivotTableState } from "../src/index";
 import { App, AREAS, at, modelOf, mountApp, parts, view } from "./pivot-table";
 import { COUNTER, countRenders, flush } from "./render-counter";
 
@@ -185,5 +187,101 @@ describe("a drag frame", () => {
             "format",
             "genre",
         ]);
+    });
+});
+
+describe("a new page-size", () => {
+    it("is applied to the same engine: no part renders again, PageDown moves by it", async () => {
+        const model = modelOf();
+        const ref = createPivotTableRef();
+        const wrapper = await mountApp(
+            { model, pageSize: 2, pivotTableRef: ref },
+            { mixins },
+        );
+        const engine = ref.current?.engine;
+        at(1, 1)?.focus();
+        fireEvent.keyDown(at(1, 1) as HTMLElement, { key: "PageDown" });
+        await flush();
+        expect(document.activeElement).toBe(at(3, 1));
+        const { byName } = await countRenders(async () => {
+            await wrapper.setProps({ pageSize: 5 } as never);
+        });
+        expect(ref.current?.engine).toBe(engine);
+        for (const part of [
+            "PivotTableCell",
+            "CellText",
+            "PivotTableHeaderCell",
+            "PivotTableRow",
+            "PivotTableField",
+        ]) {
+            expect(byName[part]).toBeUndefined();
+        }
+        fireEvent.keyDown(at(3, 1) as HTMLElement, { key: "PageDown" });
+        await flush();
+        expect(document.activeElement).toBe(at(8, 1));
+    });
+});
+
+describe("usePivotTableState", () => {
+    /** The document's rows, selected with `usePivotTableState`. */
+    const RowFields = view("RowFields", `<output>{{ rows.join(",") }}</output>`, {
+        setup: () => ({
+            rows: usePivotTableState(
+                (model) => model.get("pivot-table-json").rows,
+            ),
+        }),
+    });
+
+    it("updates a component when its selection changes, and not otherwise", async () => {
+        const model = modelOf();
+        await mountApp(
+            { model },
+            {
+                mixins,
+                component: view(
+                    "Selected",
+                    `<App :model="model"><RowFields /></App>`,
+                    { props: ["model"], components: { App, RowFields } },
+                ),
+            },
+        );
+        const output = document.querySelector("output") as HTMLElement;
+        expect(output.textContent).toBe("branch,genre");
+        const outside = await countRenders(() => {
+            model.run("totals.set", { rows: false });
+            model.run("group.toggle", { axis: "rows", key: ["Dockside"] });
+        });
+        expect(outside.byName.RowFields).toBeUndefined();
+        const inside = await countRenders(() => {
+            model.run("field.move", {
+                field: "format",
+                to: { area: "rows", index: 2 },
+            });
+        });
+        expect(inside.byName.RowFields).toBe(1);
+        expect(output.textContent).toBe("branch,genre,format");
+    });
+
+    it("keeps an equal selection with isEqual, and reads a model given outside a root", async () => {
+        const model = modelOf();
+        const Count = view("Count", `<span>{{ rows.length }}</span>`, {
+            setup: () => ({
+                rows: usePivotTableState(
+                    (m) => [...m.get("pivot-table-json").rows],
+                    { model, isEqual: (a, b) => a.join() === b.join() },
+                ),
+            }),
+        });
+        const wrapper = await mountApp({}, { mixins, component: Count });
+        const same = await countRenders(() => {
+            model.run("totals.set", { rows: false });
+        });
+        expect(same.byName.Count).toBeUndefined();
+        const moved = await countRenders(() => {
+            model.run("field.move", { field: "genre", to: { area: "unused" } });
+        });
+        expect(moved.byName.Count).toBe(1);
+        expect(wrapper.text()).toBe("1");
+        wrapper.unmount();
     });
 });

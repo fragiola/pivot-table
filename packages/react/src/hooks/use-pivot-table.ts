@@ -18,7 +18,8 @@ export interface UsePivotTableResult<
 
 /**
  * The enclosing `PivotTable.Root`'s model and engine (the root hook): run a command, read a key.
- * It does not re-render on a change; read through the part hooks for that.
+ * It does not re-render on a change: read what a component shows through `usePivotTableState` or
+ * the part hooks.
  */
 export function usePivotTable<
     T extends PivotTableTypes = DefaultTypes,

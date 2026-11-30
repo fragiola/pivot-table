@@ -58,6 +58,10 @@ export {
 } from "./hooks/use-pivot-table";
 export { usePivotTableRef } from "./hooks/use-pivot-table-ref";
 export {
+    type UsePivotTableStateOptions,
+    usePivotTableState,
+} from "./hooks/use-pivot-table-state";
+export {
     type UseValueResult,
     useValue,
     type ValueState,

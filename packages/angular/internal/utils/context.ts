@@ -1,8 +1,8 @@
 // What a `[pivotTableRoot]` shares with its parts, and a `[pivotTableArea]` with the parts inside it
 // (its drop indicator). The root's model and engine are erased here (a child cannot infer the root's
 // registry through injection): the typed surface is each injection function's type argument. The
-// instance is a signal: another model (or another page size) is another instance, which every part
-// reads again.
+// instance is a signal: another model is another instance, which every part reads again (a new page
+// size is set on the same engine).
 import { InjectionToken, inject, type Signal } from "@angular/core";
 import type {
     AreaName,

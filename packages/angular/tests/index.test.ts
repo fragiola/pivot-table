@@ -50,6 +50,7 @@ const OWN = [
     "injectOrderControl",
     "injectPivotTable",
     "injectPivotTableRef",
+    "injectPivotTableState",
     "injectValue",
     "injectValueControls",
 ];

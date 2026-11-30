@@ -29,6 +29,7 @@ const OWN = [
     "useOrderControl",
     "usePivotTable",
     "usePivotTableRef",
+    "usePivotTableState",
     "useValue",
     "useValueControls",
 ];
