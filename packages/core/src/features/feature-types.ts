@@ -4,7 +4,11 @@
 // points: engine actions and reads, a key before the table's own, its attributes and structural
 // styles on the parts, where the focus may go and how far a page key moves, and the root's events.
 // The verbs are typed with the keys the features add (types only, no bytes).
-import type { PartAttributes, PartName } from "../attributes/part-attributes";
+import type {
+    MutableAttributes,
+    PartAttributes,
+    PartName,
+} from "../attributes/part-attributes";
 import type { TableGrid } from "../attributes/table-grid";
 import type { CommandResult } from "../commands/command-types";
 import type {
@@ -41,8 +45,6 @@ export type KeyTarget =
     | { readonly part: "value"; readonly valueId: string }
     | { readonly part: "root" };
 
-/** A part's attributes as a feature adds to them (a copy of the model's record). */
-export type MutableAttributes = Record<string, string | number | undefined>;
 
 /** What a feature gives one engine: every hook optional. */
 export interface FeatureEngine {

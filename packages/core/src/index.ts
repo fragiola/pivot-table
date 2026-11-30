@@ -23,9 +23,13 @@ export {
 export type {
     AreaName,
     AttributesGetMap,
+    FlagAttributes,
+    MutableAttributes,
+    NumberAttributes,
     PartAttributes,
     PartName,
     StructuralPart,
+    TextAttributes,
 } from "./attributes/part-attributes";
 export type {
     GridCell,
@@ -103,7 +107,6 @@ export type {
     FeatureEngineGetOf,
     FeatureRunOf,
     KeyTarget,
-    MutableAttributes,
 } from "./features/feature-types";
 export type {
     Datatype,

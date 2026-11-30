@@ -165,6 +165,15 @@ selector re-renders only what changed.
 | `grid` | none | `TableGrid`: the table as a grid: its `rowCount` and `colCount`, its `headRowCount` and `headerColCount`, its lines and headers |
 | `row-cells-by` | `{ rowIndex, range?: GridWindow }` | `readonly GridCell[]`: the parts a row of the grid renders, in order (the corner, the header cells starting there, the cells); `range` keeps a window's lines |
 
+A `PartAttributes` (read-only) and a feature's `MutableAttributes` type the library's attributes by
+kind: `NumberAttributes` are numbers (`data-row-index`, `data-col-index`, `data-level`,
+`data-index`, `aria-level`, the ARIA indexes and counts, `colspan`, `rowspan`, `tabindex`),
+`FlagAttributes` are `""` when present and absent otherwise (`data-subtotal`, `data-total`,
+`data-collapsed`, `data-expanded`, `data-missing`, `data-continued`, `data-filtered`,
+`data-focused`, `data-dragging`, `data-drop-target`), and `TextAttributes` are text
+(`data-pivot-table-part`, `data-axis`, `data-area`, `role`, ...). An attribute the library does
+not name is a string or a number.
+
 ```ts
 const north = model.get("cell-records-by", { rowKey: ["North"], colKey: [] });
 // the North records the filters keep: every country, every year

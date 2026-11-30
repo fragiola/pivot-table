@@ -8,6 +8,7 @@
 // licence.
 import type {
     AttributesGetMap,
+    MutableAttributes,
     PartAttributes,
     PartName,
 } from "../attributes/part-attributes";
@@ -22,7 +23,6 @@ import type {
     FeatureEngineGetOf,
     FeatureRunOf,
     KeyTarget,
-    MutableAttributes,
 } from "../features/feature-types";
 import { featureOf } from "../features/keys";
 import { featuresOf } from "../features/registry";
