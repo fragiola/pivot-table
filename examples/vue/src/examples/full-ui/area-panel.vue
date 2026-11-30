@@ -4,7 +4,6 @@ import { DropIndicator } from "@fragiola/pivot-table-vue/drag-and-drop";
 import { GripVertical } from "@lucide/vue";
 import { AREA_LABELS, fieldLabel } from "../_kit/fields";
 import AxisOrder from "./axis-order.vue";
-import { placeDropLine } from "./drop-line";
 import FilterMenu from "./filter-menu.vue";
 import * as styles from "./styles";
 import ValueControls from "./value-controls.vue";
@@ -24,11 +23,7 @@ defineProps<{ area: AreaName }>();
             <template #render="{ props, children }">
                 <fieldset v-bind="props">
                     <component :is="children" />
-                    <DropIndicator :class="styles.dropLine">
-                        <template #render="{ props: line, state }">
-                            <div v-bind="line" :ref="(element) => placeDropLine(element as HTMLElement | null, state.index)" />
-                        </template>
-                    </DropIndicator>
+                    <DropIndicator :class="styles.dropLine" />
                 </fieldset>
             </template>
             <template #default="{ item }">

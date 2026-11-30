@@ -31,7 +31,6 @@ import {
 import { formatValue, styleOf } from "../_kit/format";
 import { SALES } from "../_kit/sales";
 import { AxisOrder, FilterMenu, ValueControls } from "./controls";
-import { placeDropLine } from "./drop-line";
 import * as styles from "./styles";
 
 // The whole pivot table UI, assembled from the parts: the field list's four areas, whose fields
@@ -127,18 +126,7 @@ function renderArea(props: RenderedProps) {
     return (
         <fieldset {...props}>
             {props.children}
-            <DropIndicator
-                className={styles.dropLine}
-                render={(line, state) => (
-                    <div
-                        {...line}
-                        ref={(element) => {
-                            line.ref(element);
-                            placeDropLine(element, state.index);
-                        }}
-                    />
-                )}
-            />
+            <DropIndicator className={styles.dropLine} />
         </fieldset>
     );
 }

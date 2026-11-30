@@ -1,11 +1,7 @@
 import {
-    afterRenderEffect,
     ChangeDetectionStrategy,
     Component,
     computed,
-    Directive,
-    ElementRef,
-    inject,
     input,
 } from "@angular/core";
 import {
@@ -17,21 +13,9 @@ import { DropIndicator } from "@fragiola/pivot-table-angular/drag-and-drop";
 import { LucideGripVertical } from "@lucide/angular";
 import { AREA_LABELS, fieldLabel } from "../_kit/fields";
 import { AxisOrder } from "./axis-order";
-import { placeDropLine } from "./drop-line";
 import { FilterMenu } from "./filter-menu";
 import * as styles from "./styles";
 import { ValueControls } from "./value-controls";
-
-/** Places its element, the drop line, at the gap of its index once it has rendered. */
-@Directive({ selector: "[placeDropLine]" })
-export class PlaceDropLine {
-    readonly placeDropLine = input.required<number>();
-
-    constructor() {
-        const element: HTMLElement = inject(ElementRef).nativeElement;
-        afterRenderEffect(() => placeDropLine(element, this.placeDropLine()));
-    }
-}
 
 // An area of the field list: its heading (and its axis' order), its element (a named group of
 // fields), its items, and the line where a drag would drop.
@@ -41,7 +25,6 @@ export class PlaceDropLine {
     imports: [
         PIVOT_TABLE,
         DropIndicator,
-        PlaceDropLine,
         LucideGripVertical,
         AxisOrder,
         FilterMenu,
@@ -69,7 +52,7 @@ export class PlaceDropLine {
                         <filter-menu [field]="item" />
                     </div>
                 }
-                <div *pivotTableDropIndicator="let drop" [placeDropLine]="drop.index" [class]="styles.dropLine"></div>
+                <div *pivotTableDropIndicator [class]="styles.dropLine"></div>
             </fieldset>
         </section>
     `,

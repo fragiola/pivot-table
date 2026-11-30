@@ -76,9 +76,12 @@ export const value =
 
 export const select = "w-auto min-w-28";
 
-/** Where a drag would drop: a line the app places at the index the core gives (`drop-line.ts`). */
+/**
+ * Where a drag would drop: the core places the line in the gap (D14); the app gives it its
+ * thickness and centres it on its offset (the unused area's indicator covers the area: no line).
+ */
 export const dropLine =
-    "pointer-events-none absolute z-10 w-(--pt-drop-width) -translate-x-1/2 rounded-full bg-(--pt-drop)";
+    "pointer-events-none absolute z-10 rounded-full data-orientation:bg-(--pt-drop) data-[orientation=vertical]:w-(--pt-drop-width) data-[orientation=vertical]:ms-[calc(var(--pt-drop-width)/-2)] data-[orientation=horizontal]:h-(--pt-drop-width) data-[orientation=horizontal]:mt-[calc(var(--pt-drop-width)/-2)]";
 
 export const filter = "flex w-64 flex-col gap-2";
 
