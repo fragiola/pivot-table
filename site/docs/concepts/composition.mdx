@@ -460,8 +460,11 @@ export class RowsArea {}
 
 ## The whole UI
 
-The [full UI](/examples/full-ui) example assembles every part: the four areas with draggable
-fields, a filter menu per field, an aggregator and field select per value, an order per axis, the
+The [full UI](/examples/full-ui) example assembles every part into one builder: the four areas
+frame the table (the fields aside, the columns above it, the rows beside it, the values where they
+meet), each area's whole element a drop target with a hint when it is empty, draggable fields with
+a chip following the pointer (`DragPreview`) and a line where they will drop (`DropIndicator`), a
+filter menu per field, a menu per value for its aggregator and fields, an order per axis, the
 table with its collapse toggles, and a live region that says what happened in the app's words.
 
 <Example id="full-ui" />

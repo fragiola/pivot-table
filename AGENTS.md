@@ -453,6 +453,39 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
       `left`/`top`/`height` over the core's `inset-inline-start`, so the three files go and the line's
       class sets its thickness by `data-orientation`, centred with a logical margin. The redesign
       (the preview chip, the zones) stays Issue #23's.
+  - **The Full UI builder** (Issue #23, Epic Assumptions 7 and 8).
+    - **One frame, a CSS grid**: the root is a container (`@container`); the builder is a grid whose
+      1px gaps over a `--pt-line` background are the lines between its cells. `PivotTable.Areas` is
+      `display: contents`, so each `PivotTable.Area` is a cell of the grid beside the table's cell.
+      Narrow, everything stacks; from `@xl` the fields go on top and the rows sit beside the table
+      under the values; from `@3xl` the fields are a sidebar. The zones come in reading order
+      (fields, values, columns, rows), which is also their tab order. The table's outer top and
+      inline-start lines are dropped: the frame's lines take their place.
+    - **The area's element is the whole zone** (a `fieldset` named by its heading): title, axis
+      order, items, the empty hint and the drop indicator are all inside it, so the drop target is
+      the zone. The drag's look is the zone's `::before`, an inset frame under its content
+      (`isolate`, `-z-10`): dashed in every zone while the root is `data-dragging`, solid and tinted
+      in the `data-drop-target` one. The empty zone shows a hint and no indicator (the core's line
+      for an empty area is its inline-start edge, which the zone's frame already shows); the unused
+      zone has none either (its indicator covers it).
+    - **A zone of one item keeps a vertical line** beside it: the core's rule (two or more items on
+      their own lines make a list) is kept, since this Issue changes no package code.
+    - **The source chip stays legible**: dashed accent border and tint, its icons faded, its label
+      in the accent role (a faded label failed axe's contrast check mid-drag).
+    - **Theme tokens**: `--pt-drop` moved from per palette (`--palette-accent`, near black in
+      `light`) to a vivid accent per theme, with `--pt-drop-bg` (a target's tint) and `--pt-lift`
+      (the preview's shadow), in the five themes.
+    - **A field's kind** (`_kit/fields.ts` `fieldKind`): from the datatype of the fields
+      configuration, the calendar's fields (`year`, `quarter`, `month`, `date`) as dates; `date`
+      stays a `string` datatype (a `date` one would turn its values into times in other examples).
+    - **A value's chip opens its menu** (Popover: aggregator and field selects, remove); its
+      selects keep their names (`Aggregator`, `Field`, `Field 1`…). Reka UI keeps a just-closed
+      select's layer for a moment, so the spec waits for the listbox to go before Escape.
+    - **The RTL chevron**: mirrored (`-scale-x-100`), the expanded chevron's `rotate-90` pointed it
+      up; in RTL it turns `-90deg` (every example's toggle, the three frameworks, and the
+      state-attributes page's snippet).
+    - **The RTL e2e of the drag** sets `dir="rtl"` on the embed's `<html>`: the Full UI example has
+      no direction of its own, and the engine reads the root's computed direction at the grab.
   - **The site contract test adds a page of its own** (`tests/fixture`, listed in a config section
     only the test adds) instead of replacing `api/table`, so every real page and its anchors stay.
   - **Every MDX page is compiled** with `@mdx-js/mdx` (a `site` devDependency, www's exact 3.1.1;
@@ -838,8 +871,8 @@ renders the React examples in place. All from Query Builder's (itself Calendar's
   `--pt-cell-px`, `--pt-cell-py`, `--pt-indent`, `--pt-grid-width`, `--pt-grid-style`,
   `--pt-header-weight`, `--pt-header-case`, `--pt-toggle-size`, `--pt-drop-width`, `--pt-shadow`,
   `--pt-motion`, `--pt-focus-width`; per palette `--pt-line`, `--pt-header-bg`, `--pt-cell-bg`,
-  `--pt-total-bg`, `--pt-hover-bg`, `--pt-drop`, `--pt-heat` (the palette values are Query
-  Builder's). `tests/themes.test.ts` (each app) and `e2e/themes.spec.ts` hold the contract.
+  `--pt-total-bg`, `--pt-hover-bg`, `--pt-heat` (the palette values are Query Builder's); the
+  drag's accent per theme `--pt-drop`, `--pt-drop-bg`, `--pt-lift` (Issue #23). `tests/themes.test.ts` (each app) and `e2e/themes.spec.ts` hold the contract.
 - **Fragiola UI is vendored** (`examples/react/scripts/vendor-fragiola.ts`, `pnpm --filter
   examples-react vendor`, committed copies, `#/` imports): badge, checkbox, clickable, dialog, field,
   input, kbd, popover, segmented-control, select, separator, switch, text and their dependencies.
