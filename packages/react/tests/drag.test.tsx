@@ -1,10 +1,11 @@
 // Drag and drop of the fields (`dragAndDrop()` on `/drag-and-drop`) as the React parts render it:
 // by pointer (the drop indicator only while the drag points at its area, at its index; one commit
 // at the drop), by keyboard (Space grabs, the arrows go through the places, Enter drops, the focus
-// back on the field), Escape cancelling, and the state on the root, the area and the field.
+// back on the field), Escape cancelling, and the state on the root, the area and the field; the
+// indicator's line from the core (the app's style over it) and the preview following the pointer.
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DropIndicator, dragAndDrop } from "../src/drag-and-drop";
+import { DragPreview, DropIndicator, dragAndDrop } from "../src/drag-and-drop";
 import type { Announcement } from "../src/index";
 import { App, AREAS, modelOf, parts, press } from "./pivot-table";
 
@@ -72,7 +73,7 @@ const area = (name: string) =>
         `[data-pivot-table-part="area"][data-area="${name}"]`,
     );
 
-function setup() {
+function setup(extra?: React.ReactNode) {
     const model = modelOf({}, { features: [dragAndDrop()] });
     const heard: Announcement[] = [];
     render(
@@ -85,8 +86,10 @@ function setup() {
                     key={each}
                     area={each}
                     className={(state) => `at-${state.index}`}
+                    style={{ inlineSize: "2px", blockSize: "4px" }}
                 />
             ))}
+            {extra}
         </App>,
     );
     return { model, heard, root: parts("root")[0] as HTMLElement };
@@ -179,5 +182,69 @@ describe("dragging a field by keyboard", () => {
         expect(heard.at(-1)).toMatchObject({ kind: "drop", field: "genre" });
         expect(document.activeElement).toBe(field("genre"));
         expect(field("genre")?.dataset.area).toBe("cols");
+    });
+});
+
+describe("the drop indicator's line", () => {
+    it("is placed by the core in the gap, the app's style merged over it", () => {
+        const { root } = setup();
+        // format (unused) onto the columns, after year (10-60)
+        pointer("pointerdown", field("format") as Element, 20, 20);
+        pointer("pointermove", root, 25, 220);
+        pointer("pointermove", root, 90, 220);
+        runFrames();
+        const indicator = parts("drop-indicator")[0] as HTMLElement;
+        expect(indicator.style.position).toBe("absolute");
+        expect(indicator.style.insetInlineStart).toBe("60px");
+        expect(indicator.style.insetBlockStart).toBe("10px");
+        // the app's own block size over the core's
+        expect(indicator.style.blockSize).toBe("4px");
+        expect(indicator.style.inlineSize).toBe("2px");
+        expect(indicator.dataset.orientation).toBe("vertical");
+        pointer("pointerup", root, 90, 220);
+    });
+});
+
+describe("the drag preview", () => {
+    const preview = (
+        <DragPreview
+            className="preview"
+            render={(props, state) => (
+                <div {...props}>
+                    {state.field} from {state.from}
+                </div>
+            )}
+        />
+    );
+
+    it("follows the pointer during a pointer drag only", () => {
+        const { root } = setup(preview);
+        expect(parts("drag-preview")).toEqual([]);
+        const { left } = (field("format") as Element).getBoundingClientRect();
+        pointer("pointerdown", field("format") as Element, left + 5, 20);
+        pointer("pointermove", root, 25, 220);
+        const [element, ...others] = parts("drag-preview");
+        expect(others).toEqual([]);
+        expect(element?.textContent).toBe("format from unused");
+        expect(element?.className).toBe("preview");
+        expect(element?.getAttribute("aria-hidden")).toBe("true");
+        expect(element?.dataset.field).toBe("format");
+        expect(element?.style.position).toBe("fixed");
+        expect(element?.style.pointerEvents).toBe("none");
+        expect(element?.style.transform).toBe("translate(20px, 210px)");
+        pointer("pointermove", root, 90, 230);
+        runFrames();
+        expect(element?.style.transform).toBe("translate(85px, 220px)");
+        pointer("pointerup", root, 90, 230);
+        expect(parts("drag-preview")).toEqual([]);
+    });
+
+    it("renders nothing during a keyboard drag", () => {
+        setup(preview);
+        act(() => field("genre")?.focus());
+        press(" ");
+        expect(parts("drop-indicator")).toHaveLength(1);
+        expect(parts("drag-preview")).toEqual([]);
+        press("Escape");
     });
 });

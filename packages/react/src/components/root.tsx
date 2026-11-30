@@ -157,6 +157,7 @@ export function Root<
                 store.emit();
             }),
             engine.adapter.subscribe(store.emit),
+            engine.adapter.subscribe(store.preview.emit, "drag-preview"),
             engine.subscribe((announcement) =>
                 latest.current.onAnnounce?.(announcement),
             ),

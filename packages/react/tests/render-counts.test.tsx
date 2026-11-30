@@ -1,12 +1,13 @@
 // Render-count gates (Epic #9): a cell renders again only when its own value or attributes change.
 // Collapsing a group renders no cell outside it again (the cells it moves update their position,
 // never their content); changing one filter value renders only the cells whose value changed; a
-// drag's frame renders only the drop indicator; a focus move only the two stops; a new pageSize
+// drag's frame renders only the drop indicator, and a pointer move that keeps the place only the
+// drag preview; a focus move only the two stops; a new pageSize
 // nothing; `usePivotTableState` only when its selection changes. The children
 // functions are stable (module functions), as the docs recommend.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DropIndicator, dragAndDrop } from "../src/drag-and-drop";
+import { DragPreview, DropIndicator, dragAndDrop } from "../src/drag-and-drop";
 import {
     createPivotTableRef,
     type PivotTableModel,
@@ -203,6 +204,91 @@ describe("a drag frame", () => {
         ]);
     });
 });
+
+describe("a pointer move", () => {
+    let frames: FrameRequestCallback[] = [];
+    beforeEach(() => {
+        frames = [];
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+            function layout(this: Element) {
+                const areas = ["unused", "rows", "cols", "values"];
+                const area = this.closest('[data-pivot-table-part="area"]');
+                const top =
+                    areas.indexOf(area?.getAttribute("data-area") ?? "") * 100;
+                if (this === area || !area) {
+                    return {
+                        top,
+                        bottom: top + 100,
+                        left: 0,
+                        right: 600,
+                    } as DOMRect;
+                }
+                const j = [...area.children].indexOf(this);
+                return {
+                    top: top + 10,
+                    bottom: top + 40,
+                    left: 10 + j * 60,
+                    right: 60 + j * 60,
+                } as DOMRect;
+            },
+        );
+        vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+            frames.push(cb);
+            return frames.length;
+        });
+        vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+    const move = (target: Element, type: string, x: number, y: number) =>
+        act(() => {
+            target.dispatchEvent(
+                new PointerEvent(type, {
+                    bubbles: true,
+                    clientX: x,
+                    clientY: y,
+                    pointerId: 1,
+                    isPrimary: true,
+                    button: 0,
+                }),
+            );
+            const now = frames;
+            frames = [];
+            for (const cb of now) cb(0);
+        });
+
+    it("renders only the drag preview when the place stays", () => {
+        const model = modelOf({}, { features: [dragAndDrop()] });
+        render(
+            <App model={model}>
+                <DropIndicator area="rows" />
+                <DragPreview>
+                    <PreviewChip />
+                </DragPreview>
+            </App>,
+        );
+        const root = parts("root")[0] as HTMLElement;
+        const field = document.querySelector(
+            '[data-field="format"]',
+        ) as Element;
+        move(field, "pointerdown", 20, 20);
+        move(root, "pointermove", 25, 120);
+        move(root, "pointermove", 66, 120);
+        const preview = parts("drag-preview")[0] as HTMLElement;
+        const before = preview.style.transform;
+        // between branch and genre still: the place is the same
+        const count = countRenders(() => move(root, "pointermove", 68, 125));
+        expect(preview.style.transform).not.toBe(before);
+        expect(count.byName).toEqual({ DragPreviewElement: 1 });
+        move(root, "pointerup", 68, 125);
+    });
+});
+
+/** The app's content of the drag preview, counted by the render counter. */
+function PreviewChip() {
+    return <span>chip</span>;
+}
 
 describe("a new pageSize", () => {
     it("is applied to the same engine: no part renders again, PageDown moves by it", () => {
