@@ -8,6 +8,10 @@ table on screen to the DOM (keyboard, focus, part attributes). Drag and drop and
 opt-in features; derived fields and exports are pure functions on their own subpaths. It ships no
 CSS, no text and no framework code: the React, Vue and Angular adapters render it.
 
-Not released yet: the package is in development (`0.0.0`).
+```sh
+pnpm add @fragiola/pivot-table
+```
+
+Documentation: **<https://fragiola.com/pivot-table>**. ESM only.
 
 MIT licence.

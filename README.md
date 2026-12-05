@@ -5,3 +5,19 @@ rows and columns, aggregate values (count, sum, average, median, fractions of to
 attribute values, sort, and read subtotals and grand totals. A framework-free core
 (`@fragiola/pivot-table`) with React, Vue and Angular adapters, part of the
 [Fragiola](https://fragiola.com) ecosystem.
+
+## Packages
+
+| package | what it is |
+| --- | --- |
+| `@fragiola/pivot-table` | the framework-free core: the pivot document, the model and its commands, the computation, the engine, the opt-in features and the `/derive` and `/export` helpers |
+| `@fragiola/pivot-table-react` | composable React 19 primitives and part hooks over the core |
+| `@fragiola/pivot-table-vue` | composable Vue 3.5 components and composables over the core |
+| `@fragiola/pivot-table-angular` | standalone, zoneless Angular 22 directives over the core |
+
+Documentation, guides and live examples: **<https://fragiola.com/pivot-table>**. Releases go to npm
+through Changesets and npm trusted publishing ([`docs/releasing.md`](docs/releasing.md)).
+
+## Licence
+
+MIT

@@ -16,6 +16,10 @@ own slice through signals and writes its attributes by an effect: changing a fil
 the cells whose value changed. It ships no CSS, no text and no controls of its own: the filter
 menus, pickers and buttons are yours, wired by the injection functions.
 
-Not released yet: the package is in development (`0.0.0`).
+```sh
+pnpm add @fragiola/pivot-table-angular
+```
+
+Documentation: **<https://fragiola.com/pivot-table>**. ESM only.
 
 MIT licence.

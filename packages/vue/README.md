@@ -13,6 +13,10 @@ and the `#render` scoped slot, and composables (`usePivotTable`, `useField`, `us
 value: changing a filter re-renders only the cells whose value changed. It ships no CSS, no text and
 no controls of its own: the filter menus, pickers and buttons are yours, wired by the composables.
 
-Not released yet: the package is in development (`0.0.0`).
+```sh
+pnpm add @fragiola/pivot-table-vue
+```
+
+Documentation: **<https://fragiola.com/pivot-table>**. ESM only.
 
 MIT licence.

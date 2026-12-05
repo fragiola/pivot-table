@@ -11,6 +11,10 @@ hooks (`usePivotTable`, `useField`, `useValue`, `useHeaderCell`, `useGroupToggle
 value: changing a filter re-renders only the cells whose value changed. It ships no CSS, no text and
 no controls of its own: the filter menus, pickers and buttons are yours, wired by the part hooks.
 
-Not released yet: the package is in development (`0.0.0`).
+```sh
+pnpm add @fragiola/pivot-table-react
+```
+
+Documentation: **<https://fragiola.com/pivot-table>**. ESM only.
 
 MIT licence.

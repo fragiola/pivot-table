@@ -40,8 +40,8 @@ the script tests, [The site export](#the-site-export)) exist.
 
 **v1 is complete** (Epics #5, #9, #12 and #15): the core, the React, Vue and Angular adapters,
 every example in each framework against the same e2e suite, and the docs. It reaches people on
-fragiola.com first, through its registration in www (fragiola/www#110); it is **not on npm** (D12:
-no release workflow, every package `0.0.0`).
+fragiola.com first, through its registration in www (fragiola/www#110), and is released on npm by
+the release workflow ([Releasing](#releasing)).
 
 ## Non-negotiable rules
 
@@ -193,8 +193,8 @@ maintainer.
 - **D12 www before npm.** The library registers on fragiola.com before any npm release (user
   decision; precedent `@fragiola/query-builder` D12 and fragiola/www Epic #98). Site contract
   `../www/CONTRACT.md` **v1.9** (`CONTRACT_VERSION` `"1.9"`; planned as v1.8, www moved to v1.9
-  before the export landed, Issue #8), dev port **5199**. Not now:
-  `release.yml`, npm publishing, `npm trust`, `0.0.0` stubs.
+  before the export landed, Issue #8), dev port **5199**. The npm release followed, once the user
+  validated the library on fragiola.com ([Releasing](#releasing)).
 - **D13 Repository visibility.** `fragiola/pivot-table` is public (it already existed so; www
   clones it to build fragiola.com).
 - **D14 The drag's presentation is the core's structural style** (Epic #24, Assumptions 1 and 2;
@@ -953,7 +953,7 @@ renders the React examples in place. All from Query Builder's (itself Calendar's
 | `pnpm size` | the min + gzip size of every public entry and built file, a report: after `pnpm build`; no size fails it |
 | `pnpm check:package` | builds the packages, packs them with pnpm, checks the packed `exports` are the repo's without the source condition (only `types`/`import`/`default`, targets in `dist` and in the tarball), runs `publint --strict` and `attw --profile esm-only`, fails on a package neither the core nor in `ADAPTERS` (`scripts/check-package.ts`), checks an adapter pins the core at its exact version, and runs its smoke app (a scratch app outside the workspace that installs the adapter's tarball only, typechecks, builds and loads its dev server: React's a Vite + React app; Vue's a Vite + Vue app of single-file components checked by `vue-tsc` against the published types; Angular's a zoneless Vite + Angular app of standalone components checked by `ngc` with strict templates; React's pins the React package's devDependencies, Vue's examples/vue's, Angular's examples/angular's) |
 | `pnpm changeset` | adds a changeset: every PR that changes what a package ships (`changedFilePatterns` in `.changeset/config.json`) carries one; every package is in one `fixed` group (`@fragiola/*`) |
-| `pnpm release:version` | `changeset version`: only a release workflow runs it (none yet: releasing comes after the user validates the library on fragiola.com) |
+| `pnpm release:version` | `changeset version`: only the release workflow runs it (`.github/workflows/release.yml`). Releasing: `docs/releasing.md` |
 | `pnpm dev` | the playground (`apps/playground`, port 5173): every example in place with hot reload and the five themes, the scenarios, the fixtures |
 | `pnpm site:export --base /pivot-table --out <dir>` | the site export (contract v1.9): builds the packages and the embed, writes the docs, manifest and gallery config, validates the output and exits non-zero on any problem; it only replaces a previous export |
 | `pnpm site:dev` | the embeds with hot reload under `/pivot-table/embed/react/`, `/pivot-table/embed/vue/` and `/pivot-table/embed/angular/` behind one proxy on port 5199 (`--base`, `--port`), for www in dev |
@@ -990,6 +990,16 @@ that is. Jobs:
 and its skip, that every other job skips a push, that the Playwright image tag is the pinned
 version, that no `playwright install` appears, and that no `size-budgets.json` exists. Pushing a
 change under `.github/workflows/` needs a token with the `workflow` scope, or a push over SSH.
+
+## Releasing
+
+**Releasing is a merge.** Changesets versions the four packages together (one `fixed` group) and
+`.github/workflows/release.yml` publishes them over npm trusted publishing (OIDC, provenance, no
+token) when the Version Packages PR is merged. A PR that changes what a package ships
+(`changedFilePatterns` in `.changeset/config.json`) adds a changeset (`pnpm changeset`); while
+`0.x`, a break is a `minor`, anything else a `patch`. Never run `npm`, `pnpm` or `changeset`
+publish by hand: the stubs and `npm trust` of the first release are the maintainer's steps
+(`docs/releasing.md`, which also covers adding a package and a failed publish).
 
 ## Repository layout
 
@@ -1036,8 +1046,11 @@ site/               site                    project.json, examples.json, export.
                                             workflow, size report, bundle guard, package check)
 scripts/                                    check-layout, check-dts, check-bundle, check-package, e2e-suites,
                                             source-condition, built-files, size-report, exported-names
-.changeset/                                 config.json and the pending changesets
+.changeset/                                 config.json and the pending changesets (one `fixed` group)
 .github/workflows/ci.yml                    Checks, Package, Changesets, Changes, E2E, Site export, Trigger www build
+.github/workflows/release.yml               Version Packages PR, then pack, check --tarballs and publish over
+                                            OIDC from the `npm` environment
+docs/releasing.md                           the release runbook
 ```
 
 ## Provenance
