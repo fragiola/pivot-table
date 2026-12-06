@@ -492,6 +492,20 @@ Recorded as the Issues land: what was decided, why, and what was left aside.
     Epic Assumption 6), its frontmatter blanked line for line as www does, and its fenced code blocks
     checked closed in the parsed tree (CommonMark runs an unclosed fence to the end of the page, which
     compiles when no component encloses it).
+- **Review 2026-12-06** (Epic #30).
+  - **A column spacer holds its size with `minInlineSize`** (Issue #28): it is a `td` of an
+    auto-layout table, where `inline-size` alone is a hint the table shrinks, so the scroll width
+    fell short of the offsets `reveal` asked for. `spacerStyle("cols", …)` gives both; the row
+    spacer (a `tr`) is unchanged.
+  - **The column offset is the scroll from the inline start** (Issue #28): right to left a
+    scroller's `scrollLeft` runs from 0 to a negative end, so `virtualization()` negates it where
+    it reads and writes it (`directionOf` the scroll element, read at each scroll event and
+    reveal, never cached: an app may switch `dir`).
+  - **A field's filter is an own property** (Issue #29): `filterOf(filters, field)`
+    (`src/document/filter-of.ts`) is how the reads and the filter commands ask, so a field named
+    `constructor` or `toString` has no filter until one is set.
+  - **`is("group-collapsed")` is a set lookup** (Issue #29): the collapsed keys of an axis as a
+    set of `keyOf` strings, made once per `collapsed` slice (a weak map on the frozen array).
 
 ## The React adapter
 
