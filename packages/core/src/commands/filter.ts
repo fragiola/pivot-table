@@ -1,6 +1,7 @@
 // The value filters (D3): per field, the values left out or the only ones kept. An empty exclusion
 // is no filter; an empty inclusion keeps nothing. Toggling a value of an unfiltered field leaves it
 // out; `filter.only` keeps one value; `filter.clear` drops one field's filter or every one.
+import { filterOf } from "../document/filter-of";
 import { fieldName } from "../document/pivot-table-schema";
 import type { Filter } from "../document/pivot-table-types";
 import type { Scalar } from "../document/scalar";
@@ -16,7 +17,7 @@ function setFilter(core: ModelCore, field: string, filter: Filter | undefined) {
     const { filters } = core.store.state.document;
     const next = { ...filters };
     if (!filter || ("exclude" in filter && filter.exclude.length === 0)) {
-        if (!(field in filters)) return;
+        if (!filterOf(filters, field)) return;
         delete next[field];
     } else {
         next[field] = freeze(
@@ -60,7 +61,7 @@ export const filterToggleValue = defineCommand({
     reduce({ field, value }, core) {
         const missing = unknownField(core, field, "/field");
         if (missing) return missing;
-        const filter = core.store.state.document.filters[field];
+        const filter = filterOf(core.store.state.document.filters, field);
         setFilter(
             core,
             field,
@@ -80,7 +81,7 @@ export const filterOnly = defineCommand({
     reduce({ field, value }, core) {
         const missing = unknownField(core, field, "/field");
         if (missing) return missing;
-        const filter = core.store.state.document.filters[field];
+        const filter = filterOf(core.store.state.document.filters, field);
         if (
             !filter ||
             !("include" in filter) ||
@@ -104,7 +105,7 @@ export const filterClear = defineCommand({
         const fields =
             field === undefined
                 ? Object.keys(filters)
-                : field in filters
+                : filterOf(filters, field)
                   ? [field]
                   : [];
         if (fields.length > 0) {

@@ -52,6 +52,7 @@ const STRUCTURAL_PROPERTIES: ReadonlySet<string> = new Set([
     "insetInlineStart",
     "blockSize",
     "inlineSize",
+    "minInlineSize",
     "transform",
     "pointerEvents",
     "touchAction",

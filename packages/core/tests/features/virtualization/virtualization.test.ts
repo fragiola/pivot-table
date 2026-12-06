@@ -228,6 +228,40 @@ describe("virtualization()", () => {
         ).toEqual({
             blockSize: `${engine.get("virtual-window").rows.after}px`,
         });
+        // a column spacer is a cell of an auto-layout table: its minimum holds the size
+        const after = `${engine.get("virtual-window").cols.after}px`;
+        expect(after).not.toBe("0px");
+        expect(
+            engine.get("style-by", {
+                part: "spacer",
+                axis: "cols",
+                side: "after",
+            }),
+        ).toEqual({ inlineSize: after, minInlineSize: after });
+    });
+
+    it("follows a right-to-left scroll: the scroller's scrollLeft is negative there", () => {
+        const { engine, view } = setup({}, { rowSize: 32, colSize: 96 });
+        const scroller = view.root;
+        scroller.setAttribute("dir", "rtl");
+        let scrollLeft = -960; // ten columns towards the inline end
+        Object.defineProperty(scroller, "scrollLeft", {
+            configurable: true,
+            get: () => scrollLeft,
+            set: (value: number) => {
+                scrollLeft = value;
+            },
+        });
+        scroller.dispatchEvent(new Event("scroll"));
+        const cols = engine.get("virtual-window").cols;
+        expect(cols.start).toBe(8); // ten columns out of view, two of overscan
+        expect(cols.end).toBeGreaterThan(10);
+        // the focus moved past the window: the scroll goes further towards the inline end
+        view.at(1, cols.start + 1)?.focus();
+        view.press("End");
+        expect(view.focused()).toEqual([1, 31]);
+        expect(scrollLeft).toBeLessThan(-960);
+        expect(engine.get("virtual-window").cols.end).toBe(31);
     });
 
     it("keeps the window's identity while nothing it depends on changed", () => {

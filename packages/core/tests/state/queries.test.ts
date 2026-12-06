@@ -1,6 +1,7 @@
 // The model's reads (D8): drill-down, scales, field values, fields, questions, the catalogue and
 // the table as JSON.
 import { describe, expect, it } from "vitest";
+import { createPivotTableModel, type Scalar } from "../../src/index";
 import { modelOf, type Picking } from "../fixture";
 
 const sumCrates = [{ id: "s", aggregator: "sum", fields: ["crates"] }];
@@ -285,6 +286,118 @@ describe("reads", () => {
         expect(model.get("area-items-by", { area: "cols" })).toEqual([
             "fruit",
             "season",
+        ]);
+    });
+});
+
+describe("a field named as a member of Object.prototype", () => {
+    const records = [
+        { driver: "A", constructor: "Ferrari", toString: "x", points: 25 },
+        { driver: "B", constructor: "McLaren", toString: "y", points: 18 },
+    ];
+    const model = () =>
+        createPivotTableModel(
+            {
+                version: 1,
+                rows: ["constructor"],
+                values: [{ id: "p", aggregator: "sum", fields: ["points"] }],
+            },
+            { records },
+        );
+
+    it("has no filter until one is set", () => {
+        const m = model();
+        for (const field of ["constructor", "toString"]) {
+            expect(m.get("fields").find((f) => f.name === field)).toMatchObject(
+                { filtered: false },
+            );
+            expect(m.is("field-filtered", { field })).toBe(false);
+            expect(m.get("field-attributes-by", { field })).not.toHaveProperty(
+                "data-filtered",
+            );
+        }
+        expect(
+            m.is("value-filtered", { field: "constructor", value: "Ferrari" }),
+        ).toBe(false);
+        expect(
+            m
+                .get("field-values-by", { field: "constructor" })
+                .map((each) => [each.value, each.included]),
+        ).toEqual([
+            ["Ferrari", true],
+            ["McLaren", true],
+        ]);
+    });
+
+    it("takes every filter command, and writes the document back", () => {
+        const m = model();
+        expect(m.run("filter.clear", { field: "constructor" })).toMatchObject({
+            value: { fields: [] },
+        });
+        m.run("filter.toggle-value", {
+            field: "constructor",
+            value: "Ferrari",
+        });
+        expect(m.get("pivot-table-json").filters).toEqual({
+            constructor: { exclude: ["Ferrari"] },
+        });
+        expect(
+            m.is("value-filtered", { field: "constructor", value: "Ferrari" }),
+        ).toBe(true);
+        expect(m.is("field-filtered", { field: "constructor" })).toBe(true);
+        expect(m.get("visible-rows").map((row) => row.key)).toContainEqual([
+            "McLaren",
+        ]);
+        m.run("filter.only", { field: "toString", value: "x" });
+        m.run("filter.set", { field: "constructor", exclude: [] });
+        expect(m.get("pivot-table-json").filters).toEqual({
+            toString: { include: ["x"] },
+        });
+        expect(m.run("filter.clear", { field: "toString" })).toMatchObject({
+            value: { fields: ["toString"] },
+        });
+        expect(m.get("pivot-table-json").filters).toEqual({});
+    });
+});
+
+describe('is("group-collapsed")', () => {
+    it("keeps keys of different types apart", () => {
+        const m = createPivotTableModel(
+            { version: 1, rows: ["a", "b"] },
+            {
+                records: [
+                    { a: 1, b: "x" },
+                    { a: "1", b: "x" },
+                    { a: null, b: "x" },
+                    { a: "null", b: "x" },
+                ],
+            },
+        );
+        const collapsed = (key: Scalar) =>
+            m.is("group-collapsed", { axis: "rows", key: [key] });
+        m.run("group.set-collapsed", {
+            axis: "rows",
+            key: [1],
+            collapsed: true,
+        });
+        m.run("group.set-collapsed", {
+            axis: "rows",
+            key: [null],
+            collapsed: true,
+        });
+        expect([1, "1", null, "null"].map(collapsed)).toEqual([
+            true,
+            false,
+            true,
+            false,
+        ]);
+        m.run("group.toggle", { axis: "rows", key: [1] });
+        m.run("group.toggle", { axis: "rows", key: ["null"] });
+        expect([1, "1", null, "null"].map(collapsed)).toEqual([
+            false,
+            false,
+            true,
+            true,
         ]);
     });
 });

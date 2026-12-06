@@ -42,15 +42,6 @@ export function useView<S>(
     return React.useSyncExternalStore(context.store.subscribe, get, get);
 }
 
-/** @internal a stable function that calls the latest `callback` */
-export function useEvent<A extends unknown[], R>(
-    callback: (...args: A) => R,
-): (...args: A) => R {
-    const latest = React.useRef(callback);
-    latest.current = callback;
-    return React.useCallback((...args: A) => latest.current(...args), []);
-}
-
 /** @internal `value`, or the last one this component gave while it holds the same data */
 export function useShared<V>(value: V): V {
     const last = React.useRef<{ value: V }>(null);

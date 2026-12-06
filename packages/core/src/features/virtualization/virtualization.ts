@@ -9,8 +9,10 @@
 // window scrolls it into view; PageUp and PageDown move by the rows in view. The window reads the
 // cells through `row-cells-by` only, never the whole matrix (the `table` read). Every DOM access goes
 // through the root's document and window: the scroll element's `scroll` event and its window's
-// `ResizeObserver`.
+// `ResizeObserver`. The column offset is the scroll from the inline start: right to left, a
+// scroller's `scrollLeft` runs from 0 down to a negative end, so it is read and written negated.
 import { lineId, type TableGrid } from "../../attributes/table-grid";
+import { directionOf } from "../../engine/direction";
 import { spacerStyle, stickyStyle } from "../../engine/structural-style";
 import { defineFeature } from "../define-feature";
 import type { Feature, NoKeys } from "../feature-types";
@@ -55,6 +57,10 @@ export interface VirtualizationGet {
 const ROW = '[data-pivot-table-part="row"]';
 const CELL =
     '[data-pivot-table-part="cell"],[data-pivot-table-part="header-cell"]';
+
+/** The scroll from the inline start as `scrollLeft`, and back: negated right to left. */
+const inline = (element: Element, offset: number) =>
+    directionOf(element) === "rtl" ? 0 - offset : offset;
 
 const idsCache = new WeakMap<readonly unknown[], readonly string[]>();
 /** The ids of an axis' lines, made once per lines array. */
@@ -187,7 +193,7 @@ export function virtualization(
                     scroll = next;
                     if (scroller) {
                         scroller.scrollTop = next.top;
-                        scroller.scrollLeft = next.left;
+                        scroller.scrollLeft = inline(scroller, next.left);
                     }
                     refresh();
                 },
@@ -341,12 +347,12 @@ export function virtualization(
                     readSize();
                     scroll = {
                         top: element.scrollTop,
-                        left: element.scrollLeft,
+                        left: inline(element, element.scrollLeft),
                     };
                     const onScroll = () => {
                         scroll = {
                             top: element.scrollTop,
-                            left: element.scrollLeft,
+                            left: inline(element, element.scrollLeft),
                         };
                         refresh();
                     };
