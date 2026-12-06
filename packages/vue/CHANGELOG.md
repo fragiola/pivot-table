@@ -1,5 +1,12 @@
 # @fragiola/pivot-table-vue
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [[`42f1749`](https://github.com/fragiola/pivot-table/commit/42f1749a06c742b30dc1ff60db2235eedcd58a0f)]:
+  - @fragiola/pivot-table@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

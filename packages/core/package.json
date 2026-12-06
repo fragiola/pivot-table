@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/pivot-table",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Headless, accessible pivot table: a versioned configuration over a flat record set, row and column trees with subtotals and totals, aggregators, value filters and ordering, expand/collapse and drill-down, as a typed model with a command bus, keyboard and opt-in drag and drop and virtualization.",
     "keywords": [
         "pivot-table",
