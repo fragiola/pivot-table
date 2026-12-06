@@ -15,6 +15,7 @@ export interface StructuralStyle {
     readonly insetInlineStart?: string;
     readonly blockSize?: string;
     readonly inlineSize?: string;
+    readonly minInlineSize?: string;
     readonly transform?: string;
     readonly pointerEvents?: "none";
     readonly touchAction?: "none";
@@ -32,12 +33,17 @@ export function stickyStyle(
         : { position: "sticky", insetInlineStart: px(offset) };
 }
 
-/** A spacer standing for `size` pixels of lines left out along an axis. */
+/**
+ * A spacer standing for `size` pixels of lines left out along an axis. A column spacer is a cell:
+ * in an auto-layout table a cell's inline size is only a hint, its minimum is what holds it.
+ */
 export function spacerStyle(
     axis: "rows" | "cols",
     size: number,
 ): StructuralStyle {
-    return axis === "rows" ? { blockSize: px(size) } : { inlineSize: px(size) };
+    return axis === "rows"
+        ? { blockSize: px(size) }
+        : { inlineSize: px(size), minInlineSize: px(size) };
 }
 
 /** A draggable element: the browser's own touch panning stays off it. */
