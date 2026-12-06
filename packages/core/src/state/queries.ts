@@ -22,6 +22,7 @@ import type {
 import { maskOf } from "../compute/filter-records";
 import { memo, weakSlot } from "../compute/memo";
 import type { Rules } from "../document/document-rules";
+import { filterOf } from "../document/filter-of";
 import { keyOf } from "../document/key-path";
 import type {
     Axis,
@@ -227,7 +228,8 @@ export function getters(context: ReadContext): {
                                     (["rows", "cols", "values"] as FieldArea[]),
                             ),
                             derived: column.derived,
-                            filtered: column.name in filters,
+                            filtered:
+                                filterOf(filters, column.name) !== undefined,
                         });
                     }),
             ),
@@ -329,7 +331,7 @@ export function getters(context: ReadContext): {
         fields: fieldList,
         "field-values-by": ({ field, search }) => {
             const index = computation.index();
-            const filter = doc().filters[field];
+            const filter = filterOf(doc().filters, field);
             const lists = weakSlot(valueLists, index, () => new Map());
             const id = `${field}\u0000${search ?? ""}`;
             const cached = lists.get(id);
@@ -456,6 +458,9 @@ export function getters(context: ReadContext): {
     };
 }
 
+// the collapsed groups of an axis as a set of key strings, made once per `collapsed` slice
+const collapsedIds = new WeakMap<readonly KeyPath[], ReadonlySet<string>>();
+
 /** The `is` keys' readers. */
 export function questions(context: ReadContext): {
     readonly [K in keyof IsMap]: (payload: IsMap[K]) => boolean;
@@ -463,18 +468,21 @@ export function questions(context: ReadContext): {
     const { state } = context;
     return {
         "group-collapsed": ({ axis, key }) => {
-            const id = keyOf(key);
-            return state().document.collapsed[axis].some(
-                (each) => keyOf(each) === id,
-            );
+            const keys = state().document.collapsed[axis];
+            return weakSlot(
+                collapsedIds,
+                keys,
+                () => new Set(keys.map(keyOf)),
+            ).has(keyOf(key));
         },
         "value-filtered": ({ field, value }) => {
-            const filter = state().document.filters[field];
+            const filter = filterOf(state().document.filters, field);
             if (!filter) return false;
             return "include" in filter
                 ? !filter.include.includes(value)
                 : filter.exclude.includes(value);
         },
-        "field-filtered": ({ field }) => field in state().document.filters,
+        "field-filtered": ({ field }) =>
+            filterOf(state().document.filters, field) !== undefined,
     };
 }
