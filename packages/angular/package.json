@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/pivot-table-angular",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Composable, headless Angular directives and injection functions for @fragiola/pivot-table: an accessible pivot table you assemble and style yourself.",
     "keywords": [
         "angular",

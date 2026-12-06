@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/pivot-table-vue",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Composable, headless Vue primitives and composables for @fragiola/pivot-table: an accessible pivot table you assemble and style yourself.",
     "keywords": [
         "vue",

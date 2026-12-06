@@ -1,5 +1,17 @@
 # @fragiola/pivot-table
 
+## 0.1.1
+
+### Patch Changes
+
+- [#31](https://github.com/fragiola/pivot-table/pull/31) [`42f1749`](https://github.com/fragiola/pivot-table/commit/42f1749a06c742b30dc1ff60db2235eedcd58a0f) Thanks [@maurodesouza](https://github.com/maurodesouza)! - Fixes from a review of 0.1.0:
+  
+  - `virtualization()`: the column spacer holds its width (`StructuralStyle` gains `minInlineSize`), so End, Ctrl+End and ArrowRight scroll the focused cell into view instead of stopping short.
+  - `virtualization()`: in a right-to-left table the column window follows the scroll, and the keyboard reveals columns the right way.
+  - A field named as a member of `Object.prototype` (`constructor`, `toString`, …) no longer reads as filtered, and `field-values-by` and `is("value-filtered")` no longer throw on it.
+  - `is("group-collapsed")` is a set lookup instead of a scan of every collapsed group.
+  - Internal: an unused helper of the React adapter is removed.
+
 ## 0.1.0
 
 ### Minor Changes

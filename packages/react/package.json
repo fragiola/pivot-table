@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/pivot-table-react",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Composable, headless React primitives and part hooks for @fragiola/pivot-table: an accessible pivot table you assemble and style yourself.",
     "keywords": [
         "react",
