@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { header, openExample, part } from "../helpers";
 
 // large-data: 100,000 records, about 1,200 rows: only the rows in view are rendered.
@@ -42,4 +42,71 @@ test("the keyboard moves a page down within the window, and the window follows",
     );
     expect(index).toBeGreaterThan(30);
     await expect(page.locator(":focus")).toBeInViewport();
+});
+
+/** The last column's index, from the table's count. */
+const lastCol = async (stage: Locator) =>
+    Number(await stage.getByRole("treegrid").getAttribute("aria-colcount")) - 1;
+
+/** Scrolls the table to its inline end, again while the window still grows the scroll width. */
+async function scrollToInlineEnd(stage: Locator) {
+    const root = part(stage, "root");
+    await expect(async () => {
+        const atEnd = await root.evaluate((element) => {
+            const rtl = getComputedStyle(element).direction === "rtl";
+            const end = element.scrollWidth - element.clientWidth;
+            const before = Math.abs(element.scrollLeft);
+            element.scrollLeft = rtl ? -end : end;
+            return end > 0 && Math.abs(before - end) < 2;
+        });
+        expect(atEnd).toBe(true);
+    }).toPass();
+}
+
+test("End moves the focus to the last column and scrolls it into view", async ({
+    page,
+}) => {
+    // narrow: the columns do not fit, the window leaves some out on each side
+    await page.setViewportSize({ width: 520, height: 500 });
+    const stage = await openExample(page, "large-data");
+    await part(stage, "cell").first().click();
+    await page.keyboard.press("End");
+    const focused = page.locator(":focus");
+    await expect(focused).toHaveAttribute(
+        "data-col-index",
+        String(await lastCol(stage)),
+    );
+    await expect(focused).toBeInViewport({ ratio: 0.9 });
+});
+
+test("right to left, the columns follow the scroll and End reaches the last one", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 520, height: 500 });
+    const stage = await openExample(page, "large-data");
+    // the example has no direction of its own: it takes the page's
+    await page.evaluate(() => {
+        document.documentElement.dir = "rtl";
+    });
+    const root = part(stage, "root");
+    await expect(root).toHaveCSS("direction", "rtl");
+    const last = await lastCol(stage);
+    await scrollToInlineEnd(stage);
+    await expect(
+        part(stage, "cell")
+            .and(stage.locator(`[data-col-index="${last}"]`))
+            .first(),
+    ).toBeInViewport({ ratio: 0.9 });
+
+    await root.evaluate((element) => {
+        element.scrollLeft = 0;
+    });
+    const first = part(stage, "cell")
+        .and(stage.locator('[data-col-index="1"]'))
+        .first();
+    await first.click();
+    await page.keyboard.press("End");
+    const focused = page.locator(":focus");
+    await expect(focused).toHaveAttribute("data-col-index", String(last));
+    await expect(focused).toBeInViewport({ ratio: 0.9 });
 });
