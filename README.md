@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/0a41bb0c-9c27-477a-8af7-23348eb85d72
+
 # Fragiola Pivot Table
 
 Headless, accessible pivot table for the web: summarize a flat data set by dragging attributes into
